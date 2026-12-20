@@ -153,11 +153,24 @@ async function companionPrompts(envelope) {
     assert.equal(npc.ok, true);
     assert.equal(npc.envelope.targetId, 'npc:mina');
     assert.equal(scope.companionDispatchPlan(npc.envelope, ['alicia']).skip, true);
+    const npcByName = scope.freezeUtterance({
+        text: ACTION, scope: 'whisper', targetId: 'ミナ',
+        whisperTargets: [{ id: 'npc:mina', name: 'ミナ' }],
+    });
+    assert.equal(npcByName.ok, true);
+    assert.equal(npcByName.envelope.targetId, 'npc:mina');
+    const sameName = scope.freezeUtterance({ text: ACTION, scope: 'whisper', targetId: 'ミナ', whisperTargets: roster });
+    assert.equal(sameName.ok, false);
+    assert.equal(sameName.code, 'whisper_target_ambiguous');
+    const companionId = scope.freezeUtterance({ text: ACTION, scope: 'whisper', targetId: 'mina', whisperTargets: roster });
+    assert.equal(companionId.ok, true);
+    assert.equal(companionId.envelope.targetId, 'mina');
     assert.equal(countOf(scope.publicUtteranceContent(npc.envelope, ACTION), CANARY), 0);
     assert.equal(countOf(scope.gmActionFromUtterance({ playerAction: ACTION, envelope: npc.envelope }), CANARY), 1);
     const extension = fs.readFileSync(path.join(root, 'src/extension.ts'), 'utf8');
     assert.match(extension, /resendUtterance\(utteranceEnvelope, \{ scope: 'public' \}\)/);
     assert.match(extension, /whisperTargets: whisperTargetCandidates\(\)/);
+    assert.match(extension, /push\(`npc:\$\{id\}`, npc\?\.name\)/);
     assert.match(extension, /loadExistingAcceptedTurnScope\(/);
     assert.equal(extension.includes("branchGeneration: 'current'"), false);
     const locales = ['en', 'ja', 'zh-CN', 'zh-TW'].map(name => fs.readFileSync(path.join(root, 'locales', `${name}.json`), 'utf8'));

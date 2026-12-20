@@ -1255,7 +1255,7 @@ function whisperTargetCandidates(): WhisperTargetCandidate[] {
         candidates.push(label ? { id: trimmed, name: label } : { id: trimmed });
     };
     for (const id of getPartyMemberIds()) push(id, loadCharacterById(id)?.name);
-    for (const [id, npc] of Object.entries(loadNpcRegistry().npcs)) push(id, npc?.name);
+    for (const [id, npc] of Object.entries(loadNpcRegistry().npcs)) push(`npc:${id}`, npc?.name);
     return candidates;
 }
 

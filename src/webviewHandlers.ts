@@ -39,7 +39,8 @@ export interface WebviewHandlerDeps {
         authorsNote?: string,
         entryId?: string,
         source?: { kind: 'quick_option'; optionIndex: number },
-        presentationText?: string
+        presentationText?: string,
+        utterance?: { scope?: unknown; targetId?: unknown }
     ): Promise<void>;
     cancelGmTurn(): void;
     runImageGeneration(prompt: string, mode: string, entryId?: string): Promise<void>;
@@ -232,7 +233,13 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
                     : undefined,
                 typeof message.presentationText === 'string'
                     ? clampString(message.presentationText, 2000)
-                    : undefined
+                    : undefined,
+                message.type === 'selectOption'
+                    ? { scope: 'public' }
+                    : {
+                        scope: message.utteranceScope,
+                        targetId: message.utteranceTarget,
+                    }
             );
             break;
         case 'cancelGmTurn':

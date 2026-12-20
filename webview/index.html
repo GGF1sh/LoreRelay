@@ -289,6 +289,15 @@
       </div>
       <div id="options-bar"></div>
       <div id="authors-note-row">
+        <label class="utterance-scope-label" for="utterance-scope" data-i18n="webview.utterance.label">Scope</label>
+        <select id="utterance-scope" aria-label="utterance scope">
+          <option value="public" data-i18n="webview.utterance.public" selected>Speak</option>
+          <option value="thought" data-i18n="webview.utterance.thought">Thought</option>
+          <option value="whisper" data-i18n="webview.utterance.whisper">Whisper</option>
+          <option value="covert" data-i18n="webview.utterance.covert">Covert</option>
+          <option value="direction" data-i18n="webview.utterance.direction">Direction</option>
+        </select>
+        <input type="text" id="utterance-target" hidden data-i18n-placeholder="webview.utterance.targetPlaceholder" placeholder="Addressee" />
         <input type="text" id="authors-note-input" data-i18n-placeholder="webview.authorsNote.placeholder" placeholder="Author's Note (steers next GM turn only)" />
       </div>
       <div id="quick-reply-bar">
@@ -1287,7 +1296,100 @@
     </div>
     <div class="img-gen-panel-body">
       <p class="img-gen-hint" data-i18n="webview.gameRules.hint">Saved to game_rules.json in your workspace.</p>
-      
+
+      <div class="img-gen-row" style="margin-top: 0.5rem;">
+        <h4 style="margin: 0 0 0.5rem 0;" data-i18n="webview.gameRules.protagonistSection">Protagonist and narration</h4>
+      </div>
+      <label for="gr-protagonist-control" data-i18n="webview.gameRules.protagonistControl">Protagonist control</label>
+      <select id="gr-protagonist-control" class="img-gen-input" data-field="protagonistControl">
+        <option value="legacy" data-i18n="webview.gameRules.controlPresetLegacy" selected>Previous</option>
+        <option value="manual" data-i18n="webview.gameRules.controlPresetManual">Manual</option>
+        <option value="standard" data-i18n="webview.gameRules.controlPresetStandard">Standard</option>
+        <option value="novel" data-i18n="webview.gameRules.controlPresetNovel">Novel</option>
+      </select>
+      <label for="gr-control-dialogue" data-i18n="webview.gameRules.controlDialogue">Dialogue</label>
+      <select id="gr-control-dialogue" class="img-gen-input" data-field="controlDialogue">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-control-thought" data-i18n="webview.gameRules.controlThought">Inner thought</label>
+      <select id="gr-control-thought" class="img-gen-input" data-field="controlThought">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-control-body" data-i18n="webview.gameRules.controlBody">Body reaction</label>
+      <select id="gr-control-body" class="img-gen-input" data-field="controlBody">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-control-daily" data-i18n="webview.gameRules.controlDaily">Ordinary action</label>
+      <select id="gr-control-daily" class="img-gen-input" data-field="controlDaily">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-control-romance" data-i18n="webview.gameRules.controlRomance">Romance</label>
+      <select id="gr-control-romance" class="img-gen-input" data-field="controlRomance">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-control-decision" data-i18n="webview.gameRules.controlDecision">Important decision</label>
+      <select id="gr-control-decision" class="img-gen-input" data-field="controlDecision">
+        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
+        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
+        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
+      </select>
+      <label for="gr-narrative-length" data-i18n="webview.gameRules.narrativeLength">Length</label>
+      <select id="gr-narrative-length" class="img-gen-input" data-field="narrativeLength">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="short" data-i18n="webview.gameRules.styleShort">Short</option>
+        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+        <option value="long" data-i18n="webview.gameRules.styleLong">Long</option>
+      </select>
+      <label for="gr-narrative-dialogue" data-i18n="webview.gameRules.narrativeDialogue">Dialogue ratio</label>
+      <select id="gr-narrative-dialogue" class="img-gen-input" data-field="narrativeDialogue">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="low" data-i18n="webview.gameRules.styleLow">Low</option>
+        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+        <option value="high" data-i18n="webview.gameRules.styleHigh">High</option>
+      </select>
+      <label for="gr-narrative-density" data-i18n="webview.gameRules.narrativeDensity">Description density</label>
+      <select id="gr-narrative-density" class="img-gen-input" data-field="narrativeDensity">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="light" data-i18n="webview.gameRules.styleLight">Light</option>
+        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+        <option value="dense" data-i18n="webview.gameRules.styleDense">Dense</option>
+      </select>
+      <label for="gr-narrative-pace" data-i18n="webview.gameRules.narrativePace">Pace</label>
+      <select id="gr-narrative-pace" class="img-gen-input" data-field="narrativePace">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="slow" data-i18n="webview.gameRules.styleSlow">Slow</option>
+        <option value="steady" data-i18n="webview.gameRules.styleSteady">Steady</option>
+        <option value="fast" data-i18n="webview.gameRules.styleFast">Fast</option>
+      </select>
+      <label for="gr-narrative-repetition" data-i18n="webview.gameRules.narrativeRepetition">Repetition suppression</label>
+      <select id="gr-narrative-repetition" class="img-gen-input" data-field="narrativeRepetition">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+      </select>
+      <label for="gr-narrative-choices" data-i18n="webview.gameRules.narrativeChoices">Choices</label>
+      <select id="gr-narrative-choices" class="img-gen-input" data-field="narrativeChoices">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+      </select>
+      <label for="gr-narrative-chapter" data-i18n="webview.gameRules.narrativeChapterSummary">Chapter-end summary</label>
+      <select id="gr-narrative-chapter" class="img-gen-input" data-field="narrativeChapterSummary">
+        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
+        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+      </select>
+
       <div class="img-gen-row" style="align-items: center;">
         <label for="gr-enable-rpg" data-i18n="webview.gameRules.enableRpg">Enable RPG Mechanics (HP/MP)</label>
         <input type="checkbox" id="gr-enable-rpg" data-field="enableRpgMechanics" />

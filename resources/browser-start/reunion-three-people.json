@@ -38,7 +38,15 @@
     "enableNpcRegistry": false,
     "enableStoryCombat": false,
     "aiParticipationPolicy": "always",
-    "narrativeMemoryMode": "auto"
+    "narrativeMemoryMode": "auto",
+    "protagonistControl": "standard",
+    "narrativeLength": "medium",
+    "narrativeDialogue": "medium",
+    "narrativeDensity": "medium",
+    "narrativePace": "steady",
+    "narrativeRepetition": "on",
+    "narrativeChoices": "on",
+    "narrativeChapterSummary": "off"
   },
   "settings": {
     "textAdventure.promptBudget.mode": "compact",

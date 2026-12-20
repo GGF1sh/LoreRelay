@@ -24,21 +24,44 @@
         for (const key of ['auto', 'review']) { const opt = node('option', L(key)); opt.value = key; mode.append(opt); }
         mode.value = view.mode; mode.onchange = () => send('mode', { mode: mode.value });
         const modeLabel = node('label', L('mode') + ' '); modeLabel.append(mode); body.append(modeLabel);
+        const authorToggle = button(
+            L(view.authorView ? 'protagonistView' : 'authorView'),
+            () => send('authorView', { enabled: !view.authorView })
+        );
+        authorToggle.dataset.authorViewToggle = '1';
+        body.append(authorToggle);
         const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted').map(r => r.targetId));
         const people = new Map();
+        const ensurePerson = (id, name, npcId) => {
+            if (!people.has(id)) people.set(id, { person: { id, name, ...(npcId ? { npcId } : {}) }, records: [], knowledge: [], authorKnowledge: [] });
+            return people.get(id);
+        };
         for (const record of records.filter(r => r.approval !== 'rejected' && !superseded.has(r.id))) {
-            if (!people.has(record.person.id)) people.set(record.person.id, { person: record.person, records: [] });
-            people.get(record.person.id).records.push(record);
+            ensurePerson(record.person.id, record.person.name, record.person.npcId).records.push(record);
         }
         for (const npc of view.npcs || []) {
             const id = 'npc:' + npc.id;
-            if (!people.has(id)) people.set(id, { person: { id, name: npc.name, npcId: npc.id }, records: [] });
-            people.get(id).legacy = npc.memories;
+            ensurePerson(id, npc.name, npc.id).legacy = npc.memories;
+        }
+        for (const item of view.knowledge || []) {
+            const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+            ensurePerson(item.personId, item.personName || item.personId, npcId).knowledge.push(item);
+        }
+        if (view.authorView && Array.isArray(view.authorKnowledge)) {
+            for (const item of view.authorKnowledge) {
+                const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+                ensurePerson(item.personId, item.personName || item.personId, npcId).authorKnowledge.push(item);
+            }
         }
         if (!people.size) body.append(node('p', L('empty')));
-        for (const { person, records: rows, legacy } of people.values()) {
+        for (const { person, records: rows, legacy, knowledge, authorKnowledge } of people.values()) {
             const section = node('section'); section.append(node('h4', person.name + ' · ' + L(person.npcId ? 'registered' : 'storyPerson')));
             for (const text of legacy || []) section.append(node('p', L('memory') + ': ' + text));
+            const shownKnowledge = view.authorView && authorKnowledge.length ? authorKnowledge : knowledge;
+            for (const item of shownKnowledge) {
+                const badge = view.authorView && item.confidence ? ' · ' + L(item.confidence) : '';
+                section.append(node('p', L('knowledge') + badge + ': ' + item.belief));
+            }
             for (const r of rows) {
                 const item = node('article'); item.className = 'narrative-record';
                 const overdue = r.due && r.status === 'open' && Number.isFinite(view.worldTurn) && view.worldTurn > r.due.value;

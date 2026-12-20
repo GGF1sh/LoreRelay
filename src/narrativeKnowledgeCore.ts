@@ -1,0 +1,233 @@
+import { createHash } from 'crypto';
+
+type UtteranceScope = 'public' | 'thought' | 'whisper' | 'covert' | 'direction';
+
+export interface NarrativeFact {
+    id: string;
+    subjectRef: string;
+    content: string;
+    visibility: 'limited' | 'gm';
+    evidence: string;
+    replacesId?: string;
+}
+export interface NarrativeBelief {
+    id: string;
+    factId: string;
+    personId: string;
+    belief: string;
+    confidence: 'confirmed' | 'suspected' | 'mistaken';
+    channel: 'experience' | 'witness' | 'told' | 'rumor' | 'guess';
+    quote: string;
+    quoteHash: string;
+    anchorId: string;
+    approval: 'accepted' | 'pending' | 'rejected';
+    replacesId?: string;
+}
+export interface KnowledgeUtterance {
+    entryId: string;
+    scope: UtteranceScope;
+    speakerId: string;
+    targetId?: string;
+    participantIds: string[];
+}
+export interface NarrativeKnowledge {
+    format: 1;
+    facts: NarrativeFact[];
+    beliefs: NarrativeBelief[];
+    utterances: KnowledgeUtterance[];
+}
+type Entry = {
+    id: string;
+    content: string;
+    role: string;
+    excludedFromPrompt?: boolean;
+    utterance?: {
+        text?: unknown;
+        scope?: unknown;
+        speakerId?: unknown;
+        targetId?: unknown;
+        participantIds?: unknown;
+    };
+};
+const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value) ?? '').digest('hex');
+const text = (value: unknown, max = 500): string => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const WEAK = /(ない|ません|できない|しない|だろうか|かしら|もし|仮に|と思う|とは限ら|don't|do not|cannot|can't|won't|if\b|what if|\?|？)/i;
+const CONFIDENCE = ['confirmed', 'suspected', 'mistaken'] as const;
+const CHANNEL = ['experience', 'witness', 'told', 'rumor', 'guess'] as const;
+const empty = (): NarrativeKnowledge => ({ format: 1, facts: [], beliefs: [], utterances: [] });
+
+export function readNarrativeKnowledge(raw: unknown): { knowledge: NarrativeKnowledge; shouldPersist: boolean } {
+    if (raw == null) return { knowledge: empty(), shouldPersist: false };
+    const doc = object(raw);
+    if (!Object.keys(doc).length) return { knowledge: empty(), shouldPersist: false };
+    const facts: NarrativeFact[] = [];
+    for (const value of (Array.isArray(doc.facts) ? doc.facts : []).slice(0, 2000)) {
+        const fact = object(value);
+        const content = text(fact.content);
+        const id = text(fact.id, 100);
+        if (!id || !content || (fact.visibility !== 'limited' && fact.visibility !== 'gm')) continue;
+        facts.push({
+            id, subjectRef: text(fact.subjectRef, 120), content, visibility: fact.visibility, evidence: text(fact.evidence),
+            ...(text(fact.replacesId, 100) ? { replacesId: text(fact.replacesId, 100) } : {}),
+        });
+    }
+    const beliefs: NarrativeBelief[] = [];
+    for (const value of (Array.isArray(doc.beliefs) ? doc.beliefs : []).slice(0, 2000)) {
+        const belief = object(value);
+        if (!text(belief.id, 100) || !text(belief.factId, 100) || !text(belief.personId, 120) || !text(belief.belief)
+            || !CONFIDENCE.includes(belief.confidence as typeof CONFIDENCE[number])
+            || !CHANNEL.includes(belief.channel as typeof CHANNEL[number])
+            || !/^[a-f0-9]{64}$/.test(String(belief.quoteHash || ''))
+            || !['accepted', 'pending', 'rejected'].includes(String(belief.approval))) continue;
+        beliefs.push({
+            id: text(belief.id, 100), factId: text(belief.factId, 100), personId: text(belief.personId, 120),
+            belief: text(belief.belief), confidence: belief.confidence as NarrativeBelief['confidence'],
+            channel: belief.channel as NarrativeBelief['channel'], quote: text(belief.quote), quoteHash: String(belief.quoteHash),
+            anchorId: text(belief.anchorId, 128), approval: belief.approval as NarrativeBelief['approval'],
+            ...(text(belief.replacesId, 100) ? { replacesId: text(belief.replacesId, 100) } : {}),
+        });
+    }
+    const utterances: KnowledgeUtterance[] = [];
+    for (const value of (Array.isArray(doc.utterances) ? doc.utterances : []).slice(0, 2000)) {
+        const row = object(value);
+        if (!text(row.entryId, 128) || !['public', 'thought', 'whisper', 'covert', 'direction'].includes(String(row.scope))) continue;
+        utterances.push({
+            entryId: text(row.entryId, 128), scope: row.scope as UtteranceScope, speakerId: text(row.speakerId, 120) || 'player',
+            ...(text(row.targetId, 120) ? { targetId: text(row.targetId, 120) } : {}),
+            participantIds: Array.isArray(row.participantIds) ? row.participantIds.map(id => text(id, 120)).filter(Boolean).slice(0, 64) : [],
+        });
+    }
+    return { knowledge: { format: 1, facts, beliefs, utterances }, shouldPersist: true };
+}
+
+const SECRET_SCOPES = new Set<UtteranceScope>(['thought', 'whisper', 'covert', 'direction']);
+
+function hostUtterance(entry: Entry): KnowledgeUtterance | undefined {
+    const raw = entry.utterance;
+    if (!raw || typeof raw.scope !== 'string' || !SECRET_SCOPES.has(raw.scope as UtteranceScope)) return undefined;
+    const targetId = text(raw.targetId, 120);
+    return {
+        entryId: entry.id,
+        scope: raw.scope as UtteranceScope,
+        speakerId: text(raw.speakerId, 120) || 'player',
+        ...(targetId ? { targetId } : {}),
+        participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.map(id => text(id, 120)).filter(Boolean).slice(0, 64) : [],
+    };
+}
+
+/** The player's own line. A non-public log stores the secret on the envelope, not in public content. */
+function evidenceText(entry: Entry): string {
+    const uttered = hostUtterance(entry);
+    const secret = uttered && typeof entry.utterance?.text === 'string' ? entry.utterance.text.trim() : '';
+    return secret || entry.content;
+}
+
+function precedingUser(entries: Entry[], anchorId: string): Entry | undefined {
+    const index = entries.findIndex(entry => entry.id === anchorId);
+    const previous = index > 0 ? entries[index - 1] : undefined;
+    return previous?.role === 'user' ? previous : undefined;
+}
+
+/** Host envelopes win for the same entry. Public speech stays out of this list. */
+function mergeUtterances(entries: Entry[], stored: KnowledgeUtterance[]): KnowledgeUtterance[] {
+    const storedById = new Map<string, KnowledgeUtterance>();
+    for (const row of stored) {
+        if (row.scope !== 'public' && row.entryId && !storedById.has(row.entryId)) storedById.set(row.entryId, row);
+    }
+    const merged: KnowledgeUtterance[] = [];
+    for (const entry of entries) {
+        const row = hostUtterance(entry) ?? storedById.get(entry.id);
+        if (row) merged.push(row);
+    }
+    return merged.slice(0, 2000);
+}
+
+function quoteSupported(belief: NarrativeBelief, entries: Entry[], byId: Map<string, Entry>): boolean {
+    if (!belief.quote || digest(belief.quote) !== belief.quoteHash) return false;
+    const anchor = byId.get(belief.anchorId);
+    if (!anchor || anchor.excludedFromPrompt) return false;
+    const user = precedingUser(entries, belief.anchorId);
+    if (user?.excludedFromPrompt) return false;
+    return anchor.content.includes(belief.quote) || Boolean(user && evidenceText(user).includes(belief.quote));
+}
+
+/** Missing anchors drop that version only. Edited or hidden evidence returns to pending and is not republished. */
+export function reconcileNarrativeKnowledge(raw: unknown, entries: Entry[]): NarrativeKnowledge {
+    const { knowledge, shouldPersist } = readNarrativeKnowledge(raw);
+    const source = shouldPersist ? knowledge : empty();
+    const utterances = mergeUtterances(entries, source.utterances);
+    if (!shouldPersist && utterances.length === 0) return empty();
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    return {
+        format: 1,
+        facts: source.facts,
+        beliefs: source.beliefs.flatMap(belief => {
+            if (!byId.has(belief.anchorId)) return [];
+            if (quoteSupported(belief, entries, byId)) return [belief];
+            return [{ ...belief, approval: belief.approval === 'rejected' ? 'rejected' as const : 'pending' as const }];
+        }),
+        utterances,
+    };
+}
+
+export function activeBeliefs(knowledge: NarrativeKnowledge): NarrativeBelief[] {
+    const live = knowledge.beliefs.filter(belief => belief.approval === 'accepted');
+    const latest = new Map<string, NarrativeBelief>();
+    for (const belief of live) latest.set(`${belief.personId}\n${belief.factId}`, belief);
+    return [...latest.values()];
+}
+
+export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string): NarrativeKnowledge | undefined {
+    const prior = readNarrativeKnowledge(state.narrativeKnowledge);
+    const entries = Array.isArray(state.entries) ? state.entries.filter((entry: any) => entry && typeof entry.id === 'string' && typeof entry.content === 'string') as Entry[] : [];
+    const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, entries);
+    const list = Array.isArray(proposals) ? proposals.slice(0, 8) : [];
+    if (!prior.shouldPersist && list.length === 0 && knowledge.facts.length === 0 && knowledge.beliefs.length === 0 && knowledge.utterances.length === 0) return undefined;
+    const gmIndex = entries.findIndex(entry => entry.id === turnId && entry.role === 'gm');
+    const gm = gmIndex >= 0 ? entries[gmIndex] : undefined;
+    const user = gmIndex > 0 && entries[gmIndex - 1].role === 'user' ? entries[gmIndex - 1] : undefined;
+    for (const raw of list) {
+        const proposal = object(raw);
+        const content = text(proposal.content);
+        const quote = text(proposal.quote);
+        const personId = text(proposal.personId, 120);
+        if (!content || !quote || !personId || !gm) continue;
+        if (!CONFIDENCE.includes(proposal.confidence as typeof CONFIDENCE[number])) continue;
+        if (!CHANNEL.includes(proposal.channel as typeof CHANNEL[number])) continue;
+        const source = proposal.sourceRole === 'user' ? user : proposal.sourceRole === 'gm' ? gm : undefined;
+        const evidence = source && proposal.sourceRole === 'user' ? evidenceText(source) : source?.content;
+        if (!source || source.excludedFromPrompt || !evidence?.includes(quote)) continue;
+        if (proposal.confidence === 'confirmed' && proposal.channel === 'told' && source.role !== 'user') continue;
+        const id = 'nk_' + digest([turnId, personId, content, quote]).slice(0, 32);
+        if (knowledge.beliefs.some(belief => belief.id === id) || knowledge.beliefs.length >= 2000) continue;
+        const factId = 'fact_' + digest([text(proposal.subjectRef, 120), content]).slice(0, 32);
+        if (!knowledge.facts.some(fact => fact.id === factId)) {
+            knowledge.facts.push({
+                id: factId,
+                subjectRef: text(proposal.subjectRef, 120),
+                content,
+                visibility: proposal.visibility === 'gm' ? 'gm' : 'limited',
+                evidence: quote,
+            });
+        }
+        const weak = WEAK.test(quote) || proposal.confidence !== 'confirmed';
+        knowledge.beliefs.push({
+            id, factId, personId, belief: text(proposal.belief) || content,
+            confidence: proposal.confidence as NarrativeBelief['confidence'],
+            channel: proposal.channel as NarrativeBelief['channel'],
+            quote, quoteHash: digest(quote), anchorId: gm.id,
+            approval: mode === 'review' || weak || proposal.visibility === 'public' ? 'pending' : 'accepted',
+        });
+    }
+    if (!prior.shouldPersist && knowledge.facts.length === 0 && knowledge.beliefs.length === 0 && knowledge.utterances.length === 0) return undefined;
+    return knowledge;
+}
+
+/** Public surfaces and other companions receive no one else's limited belief text. */
+export function projectKnowledge(knowledge: NarrativeKnowledge, viewerId: string | undefined, surface: 'public' | 'companion' | 'gm'): string[] {
+    if (surface === 'public') return [];
+    return activeBeliefs(knowledge)
+        .filter(belief => surface === 'gm' || belief.personId === viewerId)
+        .map(belief => belief.belief);
+}

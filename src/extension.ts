@@ -78,7 +78,7 @@ import { initVlmQueue } from './vlmQueue';
 import { generateAndSaveWorldForge, worldForgeFileExists, getDefaultGeneratorInput } from './worldForgeGenerator';
 import { bootstrapNpcRegistryFromForge, isWorldForgeEnabled, loadWorldForge, loadWorldForgeDocument, clearWorldForgeCache } from './worldForge';
 import { captureWorldGenesisRollback } from './worldGenesisRollback';
-import { clearNpcRegistryCache } from './npcRegistry';
+import { clearNpcRegistryCache, loadNpcRegistry } from './npcRegistry';
 import {
     applyWorldGenesisPreview,
     buildWorldGenesisPrefill,
@@ -101,6 +101,15 @@ import {
     setMemoryBackend
 } from './memoryService';
 import { interceptPlayerAction } from './companionAgent';
+import {
+    companionDispatchPlan,
+    freezeUtterance,
+    gmActionFromUtterance,
+    publicUtteranceContent,
+    resendUtterance,
+    type UtteranceEnvelope,
+    type WhisperTargetCandidate,
+} from './utteranceScopeCore';
 import { tryExecuteDebugScenarioCommand } from './debugScenarioRunner';
 import { initOocSidekick, generateOocCommentary } from './oocSidekick';
 import { commitTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
@@ -113,7 +122,7 @@ import {
     getCachedGameState,
     checkPendingTurnResultFile,
 } from './gameStateSync';
-import { ensureAcceptedTurnScope } from './acceptedTurnReplayGuard';
+import { ensureAcceptedTurnScope, loadExistingAcceptedTurnScope } from './acceptedTurnReplayGuard';
 import { initializeGmConnectionHost } from './gmConnectionHost';
 import { initTurnResultFallback } from './turnResultFallback';
 import { isValidEntryId } from './entryId';
@@ -248,7 +257,9 @@ import {
     removeFromParty,
     killPortraitProcess,
     killExpressionProcess,
-    getCharacters
+    getCharacters,
+    getPartyMemberIds,
+    loadCharacterById
 } from './characterManager';
 import { adaptCharacterToWorld } from './characterWorldAdapter';
 import { exportSagaToHtml } from './exportHtml';
@@ -1223,6 +1234,31 @@ function formatPlayerActionWithNote(playerAction: string, authorsNote?: string):
     return `[Author's Note: ${note}]\n${playerAction}`;
 }
 
+function currentBranchGeneration(): string {
+    const workspacePath = getWorkspacePath();
+    if (!workspacePath) return '';
+    try {
+        return loadExistingAcceptedTurnScope(workspacePath)?.timelineEpochId ?? '';
+    } catch {
+        return '';
+    }
+}
+
+function whisperTargetCandidates(): WhisperTargetCandidate[] {
+    const candidates: WhisperTargetCandidate[] = [];
+    const seen = new Set<string>();
+    const push = (id: string, name?: string) => {
+        const trimmed = id.trim();
+        if (!trimmed || seen.has(trimmed)) return;
+        seen.add(trimmed);
+        const label = name?.trim();
+        candidates.push(label ? { id: trimmed, name: label } : { id: trimmed });
+    };
+    for (const id of getPartyMemberIds()) push(id, loadCharacterById(id)?.name);
+    for (const [id, npc] of Object.entries(loadNpcRegistry().npcs)) push(id, npc?.name);
+    return candidates;
+}
+
 /**
  * プレイヤーの発言を game_state.json に即座に追記する（GM実行前）。
  * 以前は空ワークスペースの最初のターンだけ(ファイル新規作成時のみ)実行していたため、
@@ -1234,7 +1270,7 @@ function formatPlayerActionWithNote(playerAction: string, authorsNote?: string):
  * 一致させることで、後で gameStateUpdate が返ってきた際に applyGameState() の
  * 既存ID重複チェックに引っかかり、同じ発言が二重に描画されるのを防ぐ。
  */
-function persistPlayerInputEntry(playerAction: string, entryId?: string): void {
+function persistPlayerInputEntry(playerAction: string, entryId?: string, utterance?: UtteranceEnvelope): void {
     const statePath = getGameStatePath();
     if (!statePath) {
         return;
@@ -1258,7 +1294,8 @@ function persistPlayerInputEntry(playerAction: string, entryId?: string): void {
         id: (entryId && isValidEntryId(entryId)) ? entryId : `user-${Date.now()}`,
         role: 'user',
         sender: 'Player',
-        content: playerAction
+        content: playerAction,
+        ...(utterance ? { utterance } : {}),
     });
     state.entries = entries;
 
@@ -1286,7 +1323,8 @@ async function handlePlayerInput(
     authorsNote?: string,
     entryId?: string,
     source?: { kind: 'quick_option'; optionIndex: number },
-    presentationText?: string
+    presentationText?: string,
+    utterance?: { scope?: unknown; targetId?: unknown }
 ): Promise<void> {
     if (typeof text !== 'string') {
         vscode.window.showErrorMessage(t('extension.error.invalidInput'));
@@ -1326,7 +1364,7 @@ async function handlePlayerInput(
     activeGameplayRequestCount += 1;
     activeGameplayMutationLease = acquired.lease;
     try {
-        const result = await handleAcceptedPlayerInput(trimmed, authorsNote, entryId, source, presentationText);
+        const result = await handleAcceptedPlayerInput(trimmed, authorsNote, entryId, source, presentationText, utterance);
         if (result?.relayRequestId) {
             retainRelayGameplayLease(workspaceKey, result.relayRequestId, acquired.lease);
             retainedForRelay = true;
@@ -1352,7 +1390,8 @@ async function handleAcceptedPlayerInput(
     authorsNote?: string,
     entryId?: string,
     source?: { kind: 'quick_option'; optionIndex: number },
-    presentationText?: string
+    presentationText?: string,
+    utterance?: { scope?: unknown; targetId?: unknown }
 ): Promise<{ relayRequestId?: string } | undefined> {
     let trimmed = initialText;
 
@@ -1397,7 +1436,39 @@ async function handleAcceptedPlayerInput(
         ? `${source.optionIndex + 1}. ${trimmed}`
         : trimmed;
     const visiblePlayerText = presentationText?.trim() || persistedPlayerText;
-    persistPlayerInputEntry(visiblePlayerText, entryId);
+    const frozenUtterance = freezeUtterance({
+        text: trimmed,
+        scope: utterance?.scope,
+        targetId: utterance?.targetId,
+        speakerId: 'player',
+        participantIds: getPartyMemberIds(),
+        adventureGeneration: String(readStateRevision((state ?? undefined) as Record<string, unknown> | undefined)),
+        branchGeneration: currentBranchGeneration(),
+        whisperTargets: whisperTargetCandidates(),
+    });
+    if (!frozenUtterance.ok) {
+        if (frozenUtterance.code !== 'empty') {
+            const warningKey = frozenUtterance.code === 'whisper_target_ambiguous'
+                ? 'extension.warning.whisperTargetAmbiguous'
+                : frozenUtterance.code === 'whisper_target_unknown'
+                    ? 'extension.warning.whisperTargetUnknown'
+                    : 'extension.warning.whisperNeedsTarget';
+            vscode.window.showWarningMessage(t(warningKey));
+            panel?.webview.postMessage({
+                type: 'utteranceRejected',
+                text: trimmed,
+                authorsNote: processedAuthorsNote ?? '',
+                utteranceScope: 'whisper',
+                utteranceTarget: typeof utterance?.targetId === 'string' ? utterance.targetId : '',
+            });
+        }
+        return;
+    }
+    const utteranceEnvelope = frozenUtterance.envelope;
+    const persistedContent = utteranceEnvelope.scope === 'public'
+        ? visiblePlayerText
+        : publicUtteranceContent(utteranceEnvelope, visiblePlayerText);
+    persistPlayerInputEntry(persistedContent, entryId, utteranceEnvelope.scope === 'public' ? undefined : utteranceEnvelope);
     const config = vscode.workspace.getConfiguration('textAdventure');
     const relayMode = config.get<boolean>('antigravityRelay.enabled', false);
     const route = await routeGameplayInput(
@@ -1410,7 +1481,14 @@ async function handleAcceptedPlayerInput(
                 if (!workspacePath) {
                     throw new Error(t('extension.error.workspaceRequired'));
                 }
-                const breakdown = buildGmPromptBreakdown(playerAction);
+                const relayAction = utteranceEnvelope.scope === 'public'
+                    ? playerAction
+                    : gmActionFromUtterance({
+                        playerAction,
+                        envelope: resendUtterance(utteranceEnvelope, { scope: 'public' }),
+                        authorsNote: processedAuthorsNote,
+                    });
+                const breakdown = buildGmPromptBreakdown(relayAction);
                 const history = getGameEntryHistory();
                 const createdAt = new Date().toISOString();
                 const turnIndex = history.filter(e => e.role === 'gm').length + 1;
@@ -1424,11 +1502,11 @@ async function handleAcceptedPlayerInput(
                 }
                 const requestId = buildAntigravityRelayRequestId({
                     workspacePath,
-                    playerAction,
+                    playerAction: relayAction,
                     createdAt,
                     turnIndex,
                 });
-                const payload = buildAntigravityRelayPayload(playerAction, breakdown, availableOptions, {
+                const payload = buildAntigravityRelayPayload(relayAction, breakdown, availableOptions, {
                     requestId,
                     createdAt,
                     targetOutput: ANTIGRAVITY_RELAY_EXPECTED_OUTPUT,
@@ -1440,7 +1518,7 @@ async function handleAcceptedPlayerInput(
                     createdAt,
                     workspacePath,
                     workspaceIdentity,
-                    playerAction,
+                    playerAction: relayAction,
                     minimalContext: { promptContext: breakdown },
                     availableOptions,
                 });
@@ -1454,8 +1532,22 @@ async function handleAcceptedPlayerInput(
                 if (consumeGmBridgeCancellationRequest()) {
                     return;
                 }
-                let actionForGm = formatPlayerActionWithNote(playerAction, processedAuthorsNote);
-                actionForGm = await interceptPlayerAction(actionForGm);
+                let actionForGm = playerAction;
+                if (typeof utteranceEnvelope === 'undefined' || utteranceEnvelope.scope === 'public') {
+                    actionForGm = await interceptPlayerAction(playerAction);
+                    actionForGm = formatPlayerActionWithNote(actionForGm, processedAuthorsNote);
+                } else {
+                    const plan = companionDispatchPlan(utteranceEnvelope, getPartyMemberIds());
+                    if (!plan.skip) {
+                        actionForGm = await interceptPlayerAction(playerAction, { audienceIds: plan.audienceIds });
+                    }
+                    actionForGm = gmActionFromUtterance({
+                        playerAction,
+                        envelope: resendUtterance(utteranceEnvelope, { scope: 'public' }),
+                        authorsNote: processedAuthorsNote,
+                        companionAction: actionForGm,
+                    });
+                }
                 if (consumeGmBridgeCancellationRequest()) {
                     return;
                 }

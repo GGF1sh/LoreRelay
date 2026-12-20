@@ -11,7 +11,14 @@ import { loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
 import { buildChronicleForWorkspace } from './chronicleLoader';
 import { readWorldStateSnapshotReadOnly } from './worldState';
 import { t } from './i18n';
-import { narrativeDigest, narrativeEntries, reconcileNarrativeMemory, activeNarrativeRecords, type NarrativeRecord } from './narrativeMemoryCore';
+import {
+    narrativeDigest,
+    narrativeEntries,
+    reconcileNarrativeMemory,
+    activeNarrativeRecords,
+    projectProtagonistView,
+    type NarrativeRecord,
+} from './narrativeMemoryCore';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 import { loadExistingAcceptedTurnScope, getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 
@@ -20,23 +27,48 @@ function read(workspace: string): Record<string, any> {
     return JSON.parse(fs.readFileSync(path.join(workspace, 'game_state.json'), 'utf8'));
 }
 function witness(workspace: string, state: unknown): string { return narrativeDigest([workspace, loadExistingAcceptedTurnScope(workspace), state]); }
-export function narrativeMemoryView(workspace: string): Record<string, unknown> {
-    const state = read(workspace), memory = reconcileNarrativeMemory(state.narrativeMemory, narrativeEntries(state));
+export function narrativeMemoryView(
+    workspace: string,
+    options?: { authorView?: boolean; authorAuthorized?: boolean }
+): Record<string, unknown> {
+    const state = read(workspace);
+    const entries = narrativeEntries(state);
     const npcs = loadNpcRegistry().npcs;
+    const npcNames = Object.fromEntries(Object.entries(npcs).map(([id, n]) => [id, n.name]));
+    const authorView = Boolean(options?.authorView && options?.authorAuthorized);
+    const projected = projectProtagonistView(state, { authorView, npcNames });
     const world = readWorldStateSnapshotReadOnly().state;
-    const currentIds = new Set(narrativeEntries(state).map(e => e.id));
+    const currentIds = new Set(entries.map(e => e.id));
     // Chronicle source can retain undone events; recap only current-source events.
     const recent = buildChronicleForWorkspace(workspace).flatMap(c => c.events)
         .filter(e => (e.kind === 'travel' || e.kind === 'quest')
             && e.gmTurn !== undefined && currentIds.has('turn-' + e.gmTurn)).slice(-3).map(e => e.text);
-    return { type: 'narrativeMemoryView', token: witness(workspace, state), mode: loadGameRules().narrativeMemoryMode ?? 'auto',
-        records: memory.records, worldTurn: world?.worldTurn,
-        npcs: Object.entries(npcs).map(([id, n]) => ({ id, name: n.name,
-            memories: n.memories.filter(m => !memory.records.some(r => r.person.npcId === id && r.content === m.content)).map(m => m.content) })),
-        resume: { location: state.world?.currentLocationId ?? state.status?.location ?? '', recent,
-            promises: activeNarrativeRecords(memory).filter(r => r.kind === 'promise' && r.status === 'open').slice(0, 5),
+    return {
+        type: 'narrativeMemoryView',
+        token: witness(workspace, state),
+        mode: loadGameRules().narrativeMemoryMode ?? 'auto',
+        records: projected.records,
+        knowledge: projected.knowledge,
+        authorView,
+        ...(authorView && projected.authorKnowledge ? { authorKnowledge: projected.authorKnowledge } : {}),
+        worldTurn: world?.worldTurn,
+        npcs: Object.entries(npcs).map(([id, n]) => ({
+            id,
+            name: n.name,
+            memories: n.memories
+                .filter(m => !projected.records.some(r => r.person.npcId === id && r.content === m.content))
+                .map(m => m.content),
+        })),
+        resume: {
+            location: state.world?.currentLocationId ?? state.status?.location ?? '',
+            recent,
+            promises: activeNarrativeRecords({ format: 1, records: projected.records })
+                .filter(r => r.kind === 'promise' && r.status === 'open')
+                .slice(0, 5),
             // Explicitly navigate existing UI, never turn a suggestion into execution.
-            actions: ['conversation', 'map', 'actions'] } };
+            actions: ['conversation', 'map', 'actions'],
+        },
+    };
 }
 
 /** Native dialogs collect edits; authority is revalidated after every asynchronous prompt. */
@@ -46,6 +78,14 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
     if (!workspace) return;
     try {
         if (message.action === 'view') { post(narrativeMemoryView(workspace)); return; }
+        if (message.action === 'authorView') {
+            const wantAuthor = message.enabled === true;
+            if (!wantAuthor) { post(narrativeMemoryView(workspace, { authorView: false, authorAuthorized: false })); return; }
+            const authorized = await authorize();
+            if (getWorkspacePath() !== workspace) return;
+            post(narrativeMemoryView(workspace, { authorView: authorized, authorAuthorized: authorized }));
+            return;
+        }
         const state = read(workspace), token = witness(workspace, state);
         if (message.token !== token) throw new Error(label('stale'));
         const entries = narrativeEntries(state), memory = reconcileNarrativeMemory(state.narrativeMemory, entries);

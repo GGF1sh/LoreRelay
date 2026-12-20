@@ -8,8 +8,18 @@ const pkg = require('../package.json');
 const { DEFAULT_GAME_RULES, normalizeGameRules } = require('../out/gameRulesCore');
 const { parseBrowserSetup } = require('../out/browserSetupCore');
 const config = pkg.contributes.configuration.properties;
+const choice = ['inherit', 'allow', 'forbid'];
 const enums = {
     narrativeMemoryMode: ['auto', 'review'],
+    protagonistControl: ['legacy', 'manual', 'standard', 'novel'],
+    controlDialogue: choice, controlThought: choice, controlBody: choice, controlDaily: choice, controlRomance: choice, controlDecision: choice,
+    narrativeLength: ['inherit', 'short', 'medium', 'long'],
+    narrativeDialogue: ['inherit', 'low', 'medium', 'high'],
+    narrativeDensity: ['inherit', 'light', 'medium', 'dense'],
+    narrativePace: ['inherit', 'slow', 'steady', 'fast'],
+    narrativeRepetition: ['inherit', 'on', 'off'],
+    narrativeChoices: ['inherit', 'on', 'off'],
+    narrativeChapterSummary: ['inherit', 'on', 'off'],
     diceDifficulty: ['Easy', 'Normal', 'Hard'], travelEncounterDensity: ['low', 'medium', 'high'],
     economyProfile: ['abundant', 'plentiful', 'normal', 'scarce', 'barren'],
     merchantTravelMode: ['instant_free', 'world_time'],

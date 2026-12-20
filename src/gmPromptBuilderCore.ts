@@ -502,6 +502,7 @@ export function clampSimulationPromptModule(
 /** Lower numbers are evicted first when total context exceeds targetChars. */
 export const PROMPT_CHUNK_PRIORITIES: Record<string, number> = {
     gameRules: 100,
+    narrativeGuidance: 99,
     narrativeTime: 98,
     campaignKit: 94,
     discoveryLedger: 93,
@@ -540,6 +541,7 @@ export function resolvePromptChunkPriority(id: string): number {
 /** Tier 0 — system constraints; never evicted or truncated by budget logic. */
 export const PROMPT_NEVER_EVICT_CHUNK_IDS = [
     'gameRules',
+    'narrativeGuidance',
     'narrativeTime',
     'director',
 ] as const;

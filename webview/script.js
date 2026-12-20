@@ -1194,6 +1194,9 @@ function applyGameState(state, fullHistory) {
 // ===== メッセージ描画 =====
 /** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
 function getMessageDisplayContent(entry) {
+  if (entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string') {
+    return entry.utterance.text;
+  }
   const content = entry.content;
   if (entry.role !== 'gm' || typeof content !== 'string') return content;
   // Ambiguous code/path-bearing messages stay verbatim rather than guessing which escapes are prose.
@@ -1665,6 +1668,7 @@ function renderOptions(options) {
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
+        utteranceScope: 'public',
         entryId
       });
       clearAuthorsNote();
@@ -2072,6 +2076,44 @@ function getAuthorsNote() {
   return el ? el.value.trim() : '';
 }
 
+function readUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  const scope = scopeEl && scopeEl.value ? scopeEl.value : 'public';
+  return { utteranceScope: scope, utteranceTarget: targetEl ? targetEl.value.trim() : '' };
+}
+
+function resetUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl) scopeEl.value = 'public';
+  if (targetEl) {
+    targetEl.value = '';
+    targetEl.hidden = true;
+  }
+}
+
+function restoreUtteranceForm(pending) {
+  if (!pending) return;
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl && pending.utteranceScope) scopeEl.value = pending.utteranceScope;
+  if (targetEl) {
+    targetEl.value = pending.utteranceTarget || '';
+    targetEl.hidden = scopeEl?.value !== 'whisper';
+  }
+}
+
+function syncUtteranceTarget() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (!targetEl) return;
+  targetEl.hidden = !scopeEl || scopeEl.value !== 'whisper';
+}
+
+const utteranceScopeEl = document.getElementById('utterance-scope');
+if (utteranceScopeEl) utteranceScopeEl.addEventListener('change', syncUtteranceTarget);
+
 function clearAuthorsNote() {
   const el = document.getElementById('authors-note-input');
   if (el) el.value = '';
@@ -2082,13 +2124,19 @@ function sendFreeInput() {
   stopListening();
   const text = freeInput.value.trim();
   if (!text) return;
+  const utterance = readUtteranceForm();
+  if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    return;
+  }
   window.speechSynthesis?.cancel();
   const entryId = `user-${Date.now()}`;
-  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote() };
+  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
   // Share this id with the extension so the persisted entry it later sends back
   // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
-  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId });
+  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
   clearAuthorsNote();
+  resetUtteranceForm();
   const entry = { id: entryId, role: 'user', content: text, sender: T('webview.sender.player') };
   messageHistory.push(entry);
   renderMessage(entry);
@@ -2153,8 +2201,9 @@ function saveState() {
   const draftText = freeInput ? freeInput.value : '';
   const noteEl = document.getElementById('authors-note-input');
   const authorsNoteText = noteEl ? noteEl.value : '';
+  const utterance = readUtteranceForm();
   const storySummary = document.getElementById('story-summary')?.value || '';
-  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, storySummary });
+  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, utteranceScope: utterance.utteranceScope, utteranceTarget: utterance.utteranceTarget, storySummary });
 }
 
 // ===== 画像生成ローディング =====
@@ -2344,6 +2393,14 @@ function hideGmLoading(success) {
     setRelayUiState('idle');
   }
   if (success === false) {
+    if (window.gmPendingInput && freeInput && !freeInput.value) {
+      freeInput.value = window.gmPendingInput.text;
+      const note = document.getElementById('authors-note-input');
+      if (note && !note.value) note.value = window.gmPendingInput.authorsNote || '';
+      restoreUtteranceForm(window.gmPendingInput);
+      autoGrowFreeInput();
+      saveState();
+    }
     addSystemMessage(T('webview.gm.failed'));
   }
 }
@@ -4912,8 +4969,35 @@ window.addEventListener('message', (event) => {
         enableNpcRelationships: document.getElementById('gr-npc-relationships'),
         enableTravelEncounters: document.getElementById('gr-travel-encounters'),
         travelEncounterDensity: document.getElementById('gr-travel-density'),
-        simIntervalTurns: document.getElementById('gr-sim-interval')
+        simIntervalTurns: document.getElementById('gr-sim-interval'),
+        protagonistControl: document.getElementById('gr-protagonist-control'),
+        controlDialogue: document.getElementById('gr-control-dialogue'),
+        controlThought: document.getElementById('gr-control-thought'),
+        controlBody: document.getElementById('gr-control-body'),
+        controlDaily: document.getElementById('gr-control-daily'),
+        controlRomance: document.getElementById('gr-control-romance'),
+        controlDecision: document.getElementById('gr-control-decision'),
+        narrativeLength: document.getElementById('gr-narrative-length'),
+        narrativeDialogue: document.getElementById('gr-narrative-dialogue'),
+        narrativeDensity: document.getElementById('gr-narrative-density'),
+        narrativePace: document.getElementById('gr-narrative-pace'),
+        narrativeRepetition: document.getElementById('gr-narrative-repetition'),
+        narrativeChoices: document.getElementById('gr-narrative-choices'),
+        narrativeChapterSummary: document.getElementById('gr-narrative-chapter')
     };
+    const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary'];
+    const controlFallback = { protagonistControl: 'legacy' };
+    let controlReady = false;
+    function showControl(rules) {
+        for (const key of controlKeys) {
+            const input = inputs[key];
+            if (!input) continue;
+            const value = rules?.[key];
+            const fallback = controlFallback[key] || 'inherit';
+            input.value = typeof value === 'string' && [...input.options].some(option => option.value === value) ? value : fallback;
+        }
+        controlReady = true;
+    }
 
     let saveTimeout = null;
     const pacingPreset = document.getElementById('gr-pacing-preset');
@@ -5005,6 +5089,9 @@ window.addEventListener('message', (event) => {
             travelEncounterDensity: inputs.travelEncounterDensity ? inputs.travelEncounterDensity.value : 'medium',
             simIntervalTurns: inputs.simIntervalTurns ? (parseInt(inputs.simIntervalTurns.value, 10) || 5) : 5
         };
+        if (controlReady) {
+            for (const key of controlKeys) if (inputs[key] && inputs[key].value) rules[key] = inputs[key].value;
+        }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();
     }
@@ -5062,6 +5149,7 @@ window.addEventListener('message', (event) => {
             if (rules.enableTravelEncounters !== undefined && inputs.enableTravelEncounters) inputs.enableTravelEncounters.checked = rules.enableTravelEncounters;
             if (rules.travelEncounterDensity !== undefined && inputs.travelEncounterDensity) inputs.travelEncounterDensity.value = rules.travelEncounterDensity;
             if (rules.simIntervalTurns !== undefined && inputs.simIntervalTurns) inputs.simIntervalTurns.value = rules.simIntervalTurns;
+            showControl(rules);
 
             if (message.eventCatalog) {
                 renderEventCatalog(message.eventCatalog, rules.excludedEventIds || []);
@@ -7050,21 +7138,44 @@ function escapeHtml(str) {
         for (const key of ['auto', 'review']) { const opt = node('option', L(key)); opt.value = key; mode.append(opt); }
         mode.value = view.mode; mode.onchange = () => send('mode', { mode: mode.value });
         const modeLabel = node('label', L('mode') + ' '); modeLabel.append(mode); body.append(modeLabel);
+        const authorToggle = button(
+            L(view.authorView ? 'protagonistView' : 'authorView'),
+            () => send('authorView', { enabled: !view.authorView })
+        );
+        authorToggle.dataset.authorViewToggle = '1';
+        body.append(authorToggle);
         const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted').map(r => r.targetId));
         const people = new Map();
+        const ensurePerson = (id, name, npcId) => {
+            if (!people.has(id)) people.set(id, { person: { id, name, ...(npcId ? { npcId } : {}) }, records: [], knowledge: [], authorKnowledge: [] });
+            return people.get(id);
+        };
         for (const record of records.filter(r => r.approval !== 'rejected' && !superseded.has(r.id))) {
-            if (!people.has(record.person.id)) people.set(record.person.id, { person: record.person, records: [] });
-            people.get(record.person.id).records.push(record);
+            ensurePerson(record.person.id, record.person.name, record.person.npcId).records.push(record);
         }
         for (const npc of view.npcs || []) {
             const id = 'npc:' + npc.id;
-            if (!people.has(id)) people.set(id, { person: { id, name: npc.name, npcId: npc.id }, records: [] });
-            people.get(id).legacy = npc.memories;
+            ensurePerson(id, npc.name, npc.id).legacy = npc.memories;
+        }
+        for (const item of view.knowledge || []) {
+            const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+            ensurePerson(item.personId, item.personName || item.personId, npcId).knowledge.push(item);
+        }
+        if (view.authorView && Array.isArray(view.authorKnowledge)) {
+            for (const item of view.authorKnowledge) {
+                const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+                ensurePerson(item.personId, item.personName || item.personId, npcId).authorKnowledge.push(item);
+            }
         }
         if (!people.size) body.append(node('p', L('empty')));
-        for (const { person, records: rows, legacy } of people.values()) {
+        for (const { person, records: rows, legacy, knowledge, authorKnowledge } of people.values()) {
             const section = node('section'); section.append(node('h4', person.name + ' · ' + L(person.npcId ? 'registered' : 'storyPerson')));
             for (const text of legacy || []) section.append(node('p', L('memory') + ': ' + text));
+            const shownKnowledge = view.authorView && authorKnowledge.length ? authorKnowledge : knowledge;
+            for (const item of shownKnowledge) {
+                const badge = view.authorView && item.confidence ? ' · ' + L(item.confidence) : '';
+                section.append(node('p', L('knowledge') + badge + ': ' + item.belief));
+            }
             for (const r of rows) {
                 const item = node('article'); item.className = 'narrative-record';
                 const overdue = r.due && r.status === 'open' && Number.isFinite(view.worldTurn) && view.worldTurn > r.due.value;
@@ -24211,6 +24322,52 @@ window.worldGenesisExperience = (() => {
 
 /* --- 90-bootstrap.js --- */
 // ===== Initialization =====
+function showConsistencyWarning(warnings) {
+  const existing = document.getElementById('consistency-warning');
+  if (existing) existing.remove();
+  const rows = Array.isArray(warnings) ? warnings.filter(warning => warning && typeof warning.evidence === 'string' && warning.evidence.trim()) : [];
+  if (!rows.length || !chatLog) return;
+  const box = document.createElement('div');
+  box.id = 'consistency-warning';
+  box.className = 'msg system';
+  const sender = document.createElement('div');
+  sender.className = 'msg-sender';
+  sender.style.color = '#ffd700';
+  sender.textContent = T('webview.consistency.title');
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  for (const warning of rows.slice(0, 4)) {
+    const line = document.createElement('p');
+    line.textContent = warning.evidence;
+    body.appendChild(line);
+  }
+  const note = document.createElement('p');
+  const actions = document.createElement('div');
+  const finish = (text) => {
+    actions.remove();
+    if (!text) { box.remove(); return; }
+    note.textContent = text;
+    body.appendChild(note);
+  };
+  for (const [key, follow] of [
+    ['webview.consistency.correct', 'webview.consistency.correctNote'],
+    ['webview.consistency.register', 'webview.consistency.registerNote'],
+    ['webview.consistency.ignore', ''],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'glass-btn';
+    button.textContent = T(key);
+    button.addEventListener('click', () => finish(follow ? T(follow) : ''));
+    actions.appendChild(button);
+  }
+  body.appendChild(actions);
+  box.appendChild(sender);
+  box.appendChild(body);
+  chatLog.appendChild(box);
+  if (typeof scrollToBottom === 'function') scrollToBottom();
+}
+
 function updateRelayToggleButton(enabled) {
   const relayToggleBtn = document.getElementById('relay-toggle-btn');
   if (!relayToggleBtn) return;
@@ -24423,6 +24580,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const noteEl = document.getElementById('authors-note-input');
     if (savedState.authorsNoteText && noteEl) {
       noteEl.value = savedState.authorsNoteText;
+    }
+    if (savedState.utteranceScope && typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: savedState.utteranceScope, utteranceTarget: savedState.utteranceTarget || '' });
     }
     const summaryEl = document.getElementById('story-summary');
     if (typeof savedState.storySummary === 'string' && summaryEl) {
@@ -25111,6 +25271,19 @@ window.addEventListener('message', (event) => {
     setBgmManifest(msg.tracks, msg.defaultVolume, msg.enabled);
   } else if (msg.type === 'sfxManifest') {
     setSfxManifest(msg.sounds, msg.defaultVolume, msg.enabled);
+  } else if (msg.type === 'consistencyWarning') {
+    showConsistencyWarning(msg.warnings);
+  } else if (msg.type === 'utteranceRejected') {
+    if (typeof hideGmLoading === 'function') hideGmLoading(true);
+    if (freeInput && !freeInput.value) freeInput.value = msg.text || '';
+    const note = document.getElementById('authors-note-input');
+    if (note && !note.value) note.value = msg.authorsNote || '';
+    if (typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: msg.utteranceScope || 'whisper', utteranceTarget: msg.utteranceTarget || '' });
+    }
+    if (typeof autoGrowFreeInput === 'function') autoGrowFreeInput();
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    if (typeof saveState === 'function') saveState();
   } else if (msg.type === 'gmStart' || msg.type === 'grokStart') {
     showGmLoading();
   } else if (msg.type === 'gmEnd' || msg.type === 'grokEnd') {
@@ -25122,6 +25295,7 @@ window.addEventListener('message', (event) => {
         freeInput.value = window.gmPendingInput.text;
         const note = document.getElementById('authors-note-input');
         if (note && !note.value) note.value = window.gmPendingInput.authorsNote;
+        if (typeof restoreUtteranceForm === 'function') restoreUtteranceForm(window.gmPendingInput);
         autoGrowFreeInput();
         saveState();
       }

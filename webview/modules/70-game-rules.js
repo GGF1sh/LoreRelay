@@ -39,8 +39,35 @@
         enableNpcRelationships: document.getElementById('gr-npc-relationships'),
         enableTravelEncounters: document.getElementById('gr-travel-encounters'),
         travelEncounterDensity: document.getElementById('gr-travel-density'),
-        simIntervalTurns: document.getElementById('gr-sim-interval')
+        simIntervalTurns: document.getElementById('gr-sim-interval'),
+        protagonistControl: document.getElementById('gr-protagonist-control'),
+        controlDialogue: document.getElementById('gr-control-dialogue'),
+        controlThought: document.getElementById('gr-control-thought'),
+        controlBody: document.getElementById('gr-control-body'),
+        controlDaily: document.getElementById('gr-control-daily'),
+        controlRomance: document.getElementById('gr-control-romance'),
+        controlDecision: document.getElementById('gr-control-decision'),
+        narrativeLength: document.getElementById('gr-narrative-length'),
+        narrativeDialogue: document.getElementById('gr-narrative-dialogue'),
+        narrativeDensity: document.getElementById('gr-narrative-density'),
+        narrativePace: document.getElementById('gr-narrative-pace'),
+        narrativeRepetition: document.getElementById('gr-narrative-repetition'),
+        narrativeChoices: document.getElementById('gr-narrative-choices'),
+        narrativeChapterSummary: document.getElementById('gr-narrative-chapter')
     };
+    const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary'];
+    const controlFallback = { protagonistControl: 'legacy' };
+    let controlReady = false;
+    function showControl(rules) {
+        for (const key of controlKeys) {
+            const input = inputs[key];
+            if (!input) continue;
+            const value = rules?.[key];
+            const fallback = controlFallback[key] || 'inherit';
+            input.value = typeof value === 'string' && [...input.options].some(option => option.value === value) ? value : fallback;
+        }
+        controlReady = true;
+    }
 
     let saveTimeout = null;
     const pacingPreset = document.getElementById('gr-pacing-preset');
@@ -132,6 +159,9 @@
             travelEncounterDensity: inputs.travelEncounterDensity ? inputs.travelEncounterDensity.value : 'medium',
             simIntervalTurns: inputs.simIntervalTurns ? (parseInt(inputs.simIntervalTurns.value, 10) || 5) : 5
         };
+        if (controlReady) {
+            for (const key of controlKeys) if (inputs[key] && inputs[key].value) rules[key] = inputs[key].value;
+        }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();
     }
@@ -189,6 +219,7 @@
             if (rules.enableTravelEncounters !== undefined && inputs.enableTravelEncounters) inputs.enableTravelEncounters.checked = rules.enableTravelEncounters;
             if (rules.travelEncounterDensity !== undefined && inputs.travelEncounterDensity) inputs.travelEncounterDensity.value = rules.travelEncounterDensity;
             if (rules.simIntervalTurns !== undefined && inputs.simIntervalTurns) inputs.simIntervalTurns.value = rules.simIntervalTurns;
+            showControl(rules);
 
             if (message.eventCatalog) {
                 renderEventCatalog(message.eventCatalog, rules.excludedEventIds || []);

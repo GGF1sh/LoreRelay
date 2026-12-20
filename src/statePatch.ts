@@ -27,6 +27,7 @@ import { validateGameState } from './validateGameState';
 import { t } from './i18n';
 import { commitGameState } from './stateManager';
 import { appendNarrativeProposals } from './narrativeMemoryCore';
+import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { loadGameRules } from './gameRules';
@@ -718,6 +719,9 @@ export function processTurnResult(
             throw new Error('Accepted Turn side-effect deferral is already active');
         }
         let state = readGameStateRecord(statePath);
+        const hostKnowledge = Object.prototype.hasOwnProperty.call(state, 'narrativeKnowledge')
+            ? state.narrativeKnowledge
+            : undefined;
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
 
@@ -830,6 +834,17 @@ export function processTurnResult(
             commitState.narrativeMemory = appendNarrativeProposals(commitState, turnResult.narrativeMemoryProposals,
                 loadGameRules().narrativeMemoryMode ?? 'auto', names, turnResult.turnId, turnResult.playerAction ?? '');
         }
+        if (hostKnowledge === undefined) delete commitState.narrativeKnowledge;
+        else commitState.narrativeKnowledge = hostKnowledge;
+        const knowledge = applyNarrativeKnowledgeProposals(
+            commitState,
+            turnResult.narrativeKnowledgeProposals,
+            loadGameRules().narrativeMemoryMode ?? 'auto',
+            turnResult.turnId,
+            turnResult.playerAction ?? '',
+        );
+        if (knowledge) commitState.narrativeKnowledge = knowledge;
+        else delete commitState.narrativeKnowledge;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

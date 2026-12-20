@@ -1,4 +1,11 @@
 import { createHash } from 'crypto';
+import {
+    reconcileNarrativeKnowledge,
+    activeBeliefs,
+    projectKnowledge,
+    type NarrativeBelief,
+    type KnowledgeUtterance,
+} from './narrativeKnowledgeCore';
 
 export interface NarrativePerson { id: string; name: string; npcId?: string }
 export interface NarrativeRecord {
@@ -93,22 +100,500 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
     }
     return memory;
 }
-export function narrativePrompt(state: Record<string, any>, hint: string, maxChars: number): string {
-    const memory = reconcileNarrativeMemory(state.narrativeMemory, narrativeEntries(state));
-    const records = activeNarrativeRecords(memory);
-    const score = (r: NarrativeRecord) => (r.kind === 'correction' ? 100 : 0)
-        + (hint.includes(r.person.name) ? 30 : 0) + (r.locationId === state.world?.currentLocationId ? 10 : 0)
-        + (r.kind === 'promise' && r.status === 'open' ? 5 : 0);
-    const header = '[Player-approved corrections and narrative memories — canonical state takes precedence]\n';
-    const lines: string[] = [];
-    for (const r of records.sort((a,b) => score(b)-score(a))) {
-        const line = `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}] ${r.person.name}: ${r.content}`
-            + (r.due ? ` (world day ${r.due.value})` : '');
-        if (header.length + lines.join('\n').length + line.length + 1 > maxChars) continue;
-        lines.push(line);
-        if (lines.length >= 10) break;
+export type NarrativeViewerSurface = 'gm' | 'companion' | 'public';
+
+export interface NarrativeSelectionOptions {
+    hint?: string;
+    playerAction?: string;
+    maxChars: number;
+    surface?: NarrativeViewerSurface;
+    viewerId?: string;
+    targetId?: string;
+    lastSpeakerId?: string;
+    sceneParticipantIds?: readonly string[];
+    moved?: boolean;
+    branchChanged?: boolean;
+    maxItems?: number;
+    npcNames?: Record<string, string>;
+    npcLocations?: Record<string, string | undefined>;
+}
+
+export interface NarrativeSelectedItem {
+    id: string;
+    category: 'correction' | 'belief' | 'promise' | 'memory';
+    personId: string;
+    personName: string;
+    text: string;
+    line: string;
+    reserved?: boolean;
+    score: number;
+    recency: number;
+    sourceId?: string;
+}
+
+export interface NarrativeExcludedItem {
+    id: string;
+    category: 'correction' | 'belief' | 'promise' | 'memory';
+    reason: 'budget' | 'contradicted';
+}
+
+export interface NarrativeSelectionResult {
+    surface: NarrativeViewerSurface;
+    viewerId?: string;
+    resolvedTargetIds: string[];
+    targetResolution: 'explicit_target' | 'unique_name' | 'location_disambiguated' | 'last_speaker' | 'ambiguous' | 'none';
+    selected: NarrativeSelectedItem[];
+    excluded: NarrativeExcludedItem[];
+    excludedSourceIds: Set<string>;
+    promptText: string;
+}
+
+export interface ProjectedProtagonistBelief {
+    id: string;
+    personId: string;
+    personName: string;
+    belief: string;
+    channel: NarrativeBelief['channel'];
+}
+
+export interface ProjectedAuthorBelief extends ProjectedProtagonistBelief {
+    factId: string;
+    confidence: NarrativeBelief['confidence'];
+    visibility: 'limited' | 'gm';
+}
+
+const CATEGORY_ORDER: Readonly<Record<NarrativeSelectedItem['category'], number>> = {
+    correction: 0,
+    belief: 1,
+    promise: 2,
+    memory: 3,
+};
+
+function isSameLocation(a: unknown, b: unknown): boolean {
+    const la = text(a, 100);
+    const lb = text(b, 100);
+    return Boolean(la && lb && la === lb);
+}
+
+function extractQueryTokens(query: string): string[] {
+    const raw = query.match(/[A-Za-z0-9_]{2,}|[\u3040-\u30ff\u3400-\u9fff]{2,}/g) ?? [];
+    return [...new Set(raw.map(token => token.toLowerCase()))];
+}
+
+function countTokenHits(haystack: string, tokens: readonly string[]): number {
+    if (!tokens.length || !haystack) return 0;
+    const lower = haystack.toLowerCase();
+    let hits = 0;
+    for (const token of tokens) {
+        if (lower.includes(token)) hits += 1;
     }
-    return lines.length ? header + lines.join('\n') : '';
+    return hits;
+}
+
+function isUtteranceAuthorized(
+    utterance: KnowledgeUtterance | undefined,
+    surface: NarrativeViewerSurface,
+    viewerId: string | undefined,
+): boolean {
+    if (!utterance || utterance.scope === 'public') return true;
+    if (surface === 'gm') return true;
+    if (!viewerId) return false;
+    return utterance.speakerId === viewerId || utterance.targetId === viewerId;
+}
+
+/**
+ * Shared speaker-aware selection for both gmPromptBuilder and narrativeMemoryCore.
+ * Enforces authorization before ranking, reserves 1 slot for a relevant correction
+ * and 1 slot for the target party's open promise within budget, never matches two
+ * undefined locations, and never leaks unauthorized secret counts or text.
+ */
+export function selectNarrativeContext(
+    state: Record<string, any>,
+    options: NarrativeSelectionOptions,
+): NarrativeSelectionResult {
+    const surface: NarrativeViewerSurface = options.surface ?? 'gm';
+    const viewerId = text(options.viewerId, 120) || undefined;
+    const maxChars = Math.max(0, Number.isFinite(options.maxChars) ? Math.floor(options.maxChars) : 0);
+    const maxItems = Math.max(1, Number.isFinite(options.maxItems) ? Math.floor(options.maxItems!) : 10);
+    const entries = narrativeEntries(state);
+    const entryIndex = new Map<string, number>(entries.map((entry, idx) => [entry.id, idx]));
+    const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
+    const allActiveRecords = activeNarrativeRecords(memory);
+    const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, entries);
+    const utteranceByEntryId = new Map<string, KnowledgeUtterance>(
+        knowledge.utterances.map(u => [u.entryId, u]),
+    );
+
+    // 1. Authorization BEFORE ranking (zero leakage of unauthorized items or counts).
+    const authorizedRecords = allActiveRecords.filter(record =>
+        isUtteranceAuthorized(utteranceByEntryId.get(record.sourceId), surface, viewerId),
+    );
+    const allowedBeliefTexts = new Set(projectKnowledge(knowledge, viewerId, surface));
+    const authorizedBeliefs: NarrativeBelief[] = surface === 'public'
+        ? []
+        : activeBeliefs(knowledge).filter(belief =>
+            (surface === 'gm' || belief.personId === viewerId) && allowedBeliefTexts.has(belief.belief),
+        );
+
+    const currentLocationId = text(state.world?.currentLocationId, 100) || undefined;
+    const personNames = new Map<string, string>();
+    const personLocations = new Map<string, Set<string>>();
+    const registerPerson = (id: string, name: string, loc?: string) => {
+        if (!id) return;
+        if (name && !personNames.has(id)) personNames.set(id, name);
+        if (loc) {
+            if (!personLocations.has(id)) personLocations.set(id, new Set());
+            personLocations.get(id)!.add(loc);
+        }
+    };
+    if (options.npcNames) {
+        for (const [npcId, name] of Object.entries(options.npcNames)) {
+            registerPerson('npc:' + npcId, text(name, 100), text(options.npcLocations?.[npcId], 100) || undefined);
+        }
+    }
+    for (const record of authorizedRecords) {
+        registerPerson(record.person.id, record.person.name, record.locationId);
+    }
+
+    // 2. Target resolution (explicit target -> unique name -> location/participant disambiguation -> same-scene last speaker).
+    const query = (text(options.playerAction, 2000) || text(options.hint, 2000)).trim();
+    const queryTokens = extractQueryTokens(query);
+    const sceneParticipants = (options.sceneParticipantIds ?? []).map(id => text(id, 120)).filter(Boolean);
+    const explicitTargetId = text(options.targetId, 120) || undefined;
+    let resolvedTargetIds: string[] = [];
+    let targetResolution: NarrativeSelectionResult['targetResolution'] = 'none';
+
+    const locationCompatible = (personId: string): boolean => {
+        if (!currentLocationId) return true;
+        const locs = personLocations.get(personId);
+        return !locs || locs.size === 0 || locs.has(currentLocationId);
+    };
+
+    if (explicitTargetId) {
+        resolvedTargetIds = [explicitTargetId];
+        targetResolution = 'explicit_target';
+    } else {
+        const mentionedIds = [...personNames.entries()]
+            .filter(([, name]) => Boolean(name) && query.includes(name))
+            .map(([id]) => id);
+        if (mentionedIds.length === 1) {
+            resolvedTargetIds = mentionedIds;
+            targetResolution = 'unique_name';
+        } else if (mentionedIds.length > 1) {
+            let narrowed = sceneParticipants.length
+                ? mentionedIds.filter(id => sceneParticipants.includes(id))
+                : mentionedIds;
+            if (narrowed.length > 1 && currentLocationId) {
+                const atLoc = narrowed.filter(id => personLocations.get(id)?.has(currentLocationId));
+                if (atLoc.length > 0) narrowed = atLoc;
+            }
+            if (narrowed.length === 1) {
+                resolvedTargetIds = narrowed;
+                targetResolution = 'location_disambiguated';
+            } else {
+                resolvedTargetIds = [];
+                targetResolution = 'ambiguous';
+            }
+        } else if (!options.moved && !options.branchChanged) {
+            // Name omitted / pronoun: use confirmed last speaker in the same scene; never guess across move/branch/multiple candidates.
+            const explicitLast = text(options.lastSpeakerId, 120) || undefined;
+            if (explicitLast && locationCompatible(explicitLast)) {
+                resolvedTargetIds = [explicitLast];
+                targetResolution = 'last_speaker';
+            } else {
+                const recentUtterance = [...knowledge.utterances]
+                    .filter(u => u.scope !== 'direction' && isUtteranceAuthorized(u, surface, viewerId))
+                    .sort((a, b) => (entryIndex.get(b.entryId) ?? -1) - (entryIndex.get(a.entryId) ?? -1))[0];
+                let utteranceCandidate: string | undefined;
+                if (recentUtterance) {
+                    if (recentUtterance.targetId && recentUtterance.targetId !== 'player') {
+                        utteranceCandidate = recentUtterance.targetId;
+                    } else if (recentUtterance.speakerId && recentUtterance.speakerId !== 'player') {
+                        utteranceCandidate = recentUtterance.speakerId;
+                    } else {
+                        const others = recentUtterance.participantIds.filter(id => id !== 'player');
+                        if (others.length === 1) utteranceCandidate = others[0];
+                        else if (others.length > 1) targetResolution = 'ambiguous';
+                    }
+                }
+                if (utteranceCandidate && locationCompatible(utteranceCandidate)) {
+                    resolvedTargetIds = [utteranceCandidate];
+                    targetResolution = 'last_speaker';
+                } else if (targetResolution !== 'ambiguous') {
+                    const lastGm = [...entries].reverse().find(e => e.role === 'gm' && !e.excludedFromPrompt);
+                    if (lastGm) {
+                        const lastGmMatches = [...personNames.entries()]
+                            .filter(([id, name]) => Boolean(name) && lastGm.content.includes(name) && locationCompatible(id))
+                            .map(([id]) => id);
+                        if (lastGmMatches.length === 1) {
+                            resolvedTargetIds = lastGmMatches;
+                            targetResolution = 'last_speaker';
+                        } else if (lastGmMatches.length > 1) {
+                            targetResolution = 'ambiguous';
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    const isTargetPerson = (personId: string, personName: string): boolean => {
+        if (resolvedTargetIds.length > 0) return resolvedTargetIds.includes(personId);
+        if (targetResolution === 'ambiguous') return false;
+        return Boolean(personName && query.includes(personName));
+    };
+
+    // 3. Build scored candidate list from authorized records & beliefs.
+    type Candidate = NarrativeSelectedItem & { isTarget: boolean; isOpenPromise: boolean };
+    const candidates: Candidate[] = [];
+
+    for (const r of authorizedRecords) {
+        const isTarget = isTargetPerson(r.person.id, r.person.name);
+        const locMatch = isSameLocation(r.locationId, currentLocationId);
+        const contentHits = countTokenHits(r.content, queryTokens);
+        const recency = entryIndex.get(r.anchorId) ?? entryIndex.get(r.sourceId) ?? 0;
+        const isOpenPromise = r.kind === 'promise' && r.status === 'open';
+        const score = (isTarget ? 40 : 0)
+            + (locMatch ? 12 : 0)
+            + Math.min(20, contentHits * 5)
+            + (isOpenPromise ? 15 : 0);
+        const line = surface === 'companion'
+            ? `[${r.kind}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '')
+            : `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '');
+        candidates.push({
+            id: r.id,
+            category: r.kind,
+            personId: r.person.id,
+            personName: r.person.name,
+            text: r.content,
+            line,
+            score,
+            recency,
+            sourceId: r.sourceId,
+            isTarget,
+            isOpenPromise,
+        });
+    }
+
+    for (const b of authorizedBeliefs) {
+        const personName = personNames.get(b.personId) ?? b.personId;
+        const isTarget = isTargetPerson(b.personId, personName) || (viewerId !== undefined && b.personId === viewerId);
+        const contentHits = countTokenHits(b.belief, queryTokens);
+        const recency = entryIndex.get(b.anchorId) ?? 0;
+        const score = (isTarget ? 45 : 0) + Math.min(20, contentHits * 5) + (b.confidence === 'confirmed' ? 10 : 5);
+        // Never expose "mistaken" label to the character themselves; GM/author surface sees confidence.
+        const line = surface === 'companion'
+            ? `[belief] ${b.belief}`
+            : `[belief; ${b.personId}; ${b.confidence}] ${personName}: ${b.belief}`;
+        candidates.push({
+            id: b.id,
+            category: 'belief',
+            personId: b.personId,
+            personName,
+            text: b.belief,
+            line,
+            score,
+            recency,
+            sourceId: b.anchorId,
+            isTarget,
+            isOpenPromise: false,
+        });
+    }
+
+    // 4. Budget packing: reserve 1 slot for best relevant correction & 1 slot for target open promise first.
+    const header = surface === 'companion'
+        ? '[Character memory & knowledge — only what this character knows]\n'
+        : '[Player-approved corrections and narrative memories — canonical state takes precedence]\n';
+    const beliefRuleLine = surface === 'gm'
+        ? '[Speaker knowledge — only the named person holds each belief; unlisted characters treat it as unknown]'
+        : '';
+
+    const selectedIds = new Set<string>();
+    const selected: NarrativeSelectedItem[] = [];
+    let hasBelief = false;
+
+    const currentLength = (extraLine: string, addingBelief: boolean): number => {
+        const extraRule = (!hasBelief && addingBelief && beliefRuleLine) ? beliefRuleLine.length + 1 : 0;
+        const existingLen = selected.reduce((sum, item) => sum + item.line.length + 1, 0);
+        const ruleLen = (hasBelief && beliefRuleLine) ? beliefRuleLine.length + 1 : 0;
+        return header.length + ruleLen + extraRule + existingLen + extraLine.length;
+    };
+
+    const tryAdd = (cand: Candidate, reserved = false): boolean => {
+        if (selectedIds.has(cand.id) || selected.length >= maxItems) return false;
+        const addingBelief = cand.category === 'belief';
+        if (currentLength(cand.line, addingBelief) > maxChars) return false;
+        selectedIds.add(cand.id);
+        if (addingBelief) hasBelief = true;
+        selected.push({
+            id: cand.id,
+            category: cand.category,
+            personId: cand.personId,
+            personName: cand.personName,
+            text: cand.text,
+            line: cand.line,
+            ...(reserved ? { reserved: true } : {}),
+            score: cand.score,
+            recency: cand.recency,
+            ...(cand.sourceId ? { sourceId: cand.sourceId } : {}),
+        });
+        return true;
+    };
+
+    const byScoreAndRecency = (a: Candidate, b: Candidate) => (b.score - a.score) || (b.recency - a.recency);
+
+    // Reserve slot 1: best relevant correction.
+    const bestCorrection = candidates.filter(c => c.category === 'correction').sort(byScoreAndRecency)[0];
+    if (bestCorrection) tryAdd(bestCorrection, true);
+
+    // Reserve slot 2: target party's open promise (or best open promise if target wasn't ambiguous).
+    const openPromises = candidates.filter(c => c.isOpenPromise).sort((a, b) =>
+        (Number(b.isTarget) - Number(a.isTarget)) || byScoreAndRecency(a, b),
+    );
+    const reservedPromise = openPromises.find(c => c.isTarget)
+        ?? (targetResolution !== 'ambiguous' ? openPromises[0] : undefined);
+    if (reservedPromise) tryAdd(reservedPromise, true);
+
+    // Fill remaining budget by priority tier + relevance + recency.
+    const tierWeight = (c: Candidate): number => {
+        if (c.category === 'belief') return 35;
+        if (c.category === 'correction') return 30;
+        if (c.category === 'promise') return c.isOpenPromise ? 25 : 12;
+        return 10;
+    };
+    const remaining = candidates
+        .filter(c => !selectedIds.has(c.id))
+        .sort((a, b) => {
+            const rankA = (a.isTarget ? 100 : 0) + tierWeight(a) + a.score;
+            const rankB = (b.isTarget ? 100 : 0) + tierWeight(b) + b.score;
+            return (rankB - rankA) || (b.recency - a.recency);
+        });
+
+    const excluded: NarrativeExcludedItem[] = [];
+    for (const cand of remaining) {
+        if (!tryAdd(cand, false)) {
+            excluded.push({ id: cand.id, category: cand.category, reason: 'budget' });
+        }
+    }
+
+    // Order selected lines by canonical hierarchy: correction -> belief -> promise -> memory.
+    selected.sort((a, b) =>
+        (CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category])
+        || (b.score - a.score)
+        || (b.recency - a.recency),
+    );
+
+    // Contradicted old descriptions remain excluded even when a correction could not fit in budget.
+    const excludedSourceIds = new Set<string>(
+        authorizedRecords.filter(r => r.kind === 'correction').map(r => r.sourceId),
+    );
+
+    let promptText = '';
+    if (selected.length > 0) {
+        const bodyLines: string[] = [];
+        if (hasBelief && beliefRuleLine) bodyLines.push(beliefRuleLine);
+        for (const item of selected) bodyLines.push(item.line);
+        promptText = header + bodyLines.join('\n');
+    }
+
+    return {
+        surface,
+        ...(viewerId ? { viewerId } : {}),
+        resolvedTargetIds,
+        targetResolution,
+        selected,
+        excluded,
+        excludedSourceIds,
+        promptText,
+    };
+}
+
+/**
+ * Host-side projection for the character screen.
+ * Protagonist view returns only records and beliefs the protagonist knows (0 other people's secrets,
+ * 0 hidden counts, no "mistaken" flags). Author view requires prior host authorization.
+ */
+export function projectProtagonistView(
+    state: Record<string, any>,
+    options: { authorView?: boolean; npcNames?: Record<string, string> } = {},
+): {
+    records: NarrativeRecord[];
+    knowledge: ProjectedProtagonistBelief[];
+    authorKnowledge?: ProjectedAuthorBelief[];
+} {
+    const entries = narrativeEntries(state);
+    const entryIndex = new Map<string, number>(entries.map((e, i) => [e.id, i]));
+    const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
+    const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, entries);
+    const utteranceByEntryId = new Map<string, KnowledgeUtterance>(
+        knowledge.utterances.map(u => [u.entryId, u]),
+    );
+    const factById = new Map(knowledge.facts.map(f => [f.id, f]));
+
+    const personNames = new Map<string, string>();
+    if (options.npcNames) {
+        for (const [npcId, name] of Object.entries(options.npcNames)) {
+            if (name) personNames.set('npc:' + npcId, name);
+        }
+    }
+    for (const r of memory.records) {
+        if (!personNames.has(r.person.id)) personNames.set(r.person.id, r.person.name);
+    }
+
+    const visibleRecords = options.authorView
+        ? memory.records
+        : memory.records.filter(r => isUtteranceAuthorized(utteranceByEntryId.get(r.sourceId), 'public', 'player'));
+
+    const playerOwnTexts = new Set(projectKnowledge(knowledge, 'player', 'companion'));
+    const liveBeliefs = activeBeliefs(knowledge);
+
+    const isPlayerToldUtterance = (belief: NarrativeBelief): boolean => {
+        if (belief.channel !== 'told') return false;
+        const fact = factById.get(belief.factId);
+        if (fact?.visibility === 'gm') return false;
+        const anchorIdx = entryIndex.get(belief.anchorId);
+        return knowledge.utterances.some(u => {
+            if (u.speakerId !== 'player' || u.targetId !== belief.personId) return false;
+            if (u.entryId === belief.anchorId) return true;
+            const uIdx = entryIndex.get(u.entryId);
+            return anchorIdx !== undefined && uIdx !== undefined && uIdx <= anchorIdx && anchorIdx - uIdx <= 1;
+        });
+    };
+
+    const protagonistKnowledge: ProjectedProtagonistBelief[] = [];
+    for (const b of liveBeliefs) {
+        const isOwn = b.personId === 'player' && playerOwnTexts.has(b.belief);
+        const isSharedByPlayer = b.personId !== 'player' && isPlayerToldUtterance(b);
+        if (!isOwn && !isSharedByPlayer) continue;
+        protagonistKnowledge.push({
+            id: b.id,
+            personId: b.personId,
+            personName: personNames.get(b.personId) ?? b.personId,
+            belief: b.belief,
+            channel: b.channel,
+        });
+    }
+
+    if (!options.authorView) {
+        return { records: visibleRecords, knowledge: protagonistKnowledge };
+    }
+
+    const authorKnowledge: ProjectedAuthorBelief[] = liveBeliefs.map(b => ({
+        id: b.id,
+        factId: b.factId,
+        personId: b.personId,
+        personName: personNames.get(b.personId) ?? b.personId,
+        belief: b.belief,
+        confidence: b.confidence,
+        channel: b.channel,
+        visibility: factById.get(b.factId)?.visibility ?? 'limited',
+    }));
+
+    return { records: visibleRecords, knowledge: protagonistKnowledge, authorKnowledge };
+}
+
+export function narrativePrompt(state: Record<string, any>, hint: string, maxChars: number): string {
+    return selectNarrativeContext(state, { hint, playerAction: hint, maxChars, surface: 'gm' }).promptText;
 }
 export function correctedSourceIds(state: Record<string, any>): Set<string> {
     return new Set(activeNarrativeRecords(reconcileNarrativeMemory(state.narrativeMemory, narrativeEntries(state)))

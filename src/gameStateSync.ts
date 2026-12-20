@@ -6,6 +6,7 @@ import * as crypto from 'crypto';
 import type { GameEntry, GameState, HiddenDiceEntry, ProfileUpdate, SceneSprite } from './types/GameState';
 import { applyNpcMemoryUpdates, parseNpcMemoryUpdatesFromGameState } from './npcRegistry';
 import { loadGameRules } from './gameRules';
+import { findConsistencyWarnings } from './protagonistControlCore';
 import { isValidEntryId } from './entryId';
 import { validateGameState } from './validateGameState';
 import { salvageGameStateFromUnknown } from './gameStateSanitize';
@@ -846,6 +847,34 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
         }
     } catch (e) {
         console.error('[gameStateSync] Accepted turn webview update failed', e);
+    }
+
+    try {
+        const panel = deps?.getPanel();
+        if (panel) {
+            const cached = getCachedGameState();
+            const entries = Array.isArray(cached?.entries)
+                ? (cached.entries as { content?: string }[]).map(entry => ({ content: entry?.content }))
+                : [];
+            const memory = cached?.narrativeMemory;
+            const records = memory && typeof memory === 'object' && Array.isArray((memory as { records?: unknown[] }).records)
+                ? (memory as { records: { kind?: string; id?: string; quote?: string; content?: string; approval?: string }[] }).records
+                : [];
+            const warnings = findConsistencyWarnings({
+                narration: typeof enriched.narration === 'string' ? enriched.narration : '',
+                playerAction: typeof enriched.playerAction === 'string' ? enriched.playerAction : '',
+                rules: loadGameRules(),
+                corrections: records.filter(record => record?.kind === 'correction').map(record => ({
+                    id: record.id, quote: record.quote, content: record.content, approval: record.approval,
+                })),
+                entries,
+            });
+            if (warnings.length > 0) {
+                panel.webview.postMessage({ type: 'consistencyWarning', warnings });
+            }
+        }
+    } catch (e) {
+        console.error('[gameStateSync] Consistency warning failed', e);
     }
 
     try {

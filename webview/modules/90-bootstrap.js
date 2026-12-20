@@ -1,4 +1,50 @@
 // ===== Initialization =====
+function showConsistencyWarning(warnings) {
+  const existing = document.getElementById('consistency-warning');
+  if (existing) existing.remove();
+  const rows = Array.isArray(warnings) ? warnings.filter(warning => warning && typeof warning.evidence === 'string' && warning.evidence.trim()) : [];
+  if (!rows.length || !chatLog) return;
+  const box = document.createElement('div');
+  box.id = 'consistency-warning';
+  box.className = 'msg system';
+  const sender = document.createElement('div');
+  sender.className = 'msg-sender';
+  sender.style.color = '#ffd700';
+  sender.textContent = T('webview.consistency.title');
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  for (const warning of rows.slice(0, 4)) {
+    const line = document.createElement('p');
+    line.textContent = warning.evidence;
+    body.appendChild(line);
+  }
+  const note = document.createElement('p');
+  const actions = document.createElement('div');
+  const finish = (text) => {
+    actions.remove();
+    if (!text) { box.remove(); return; }
+    note.textContent = text;
+    body.appendChild(note);
+  };
+  for (const [key, follow] of [
+    ['webview.consistency.correct', 'webview.consistency.correctNote'],
+    ['webview.consistency.register', 'webview.consistency.registerNote'],
+    ['webview.consistency.ignore', ''],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'glass-btn';
+    button.textContent = T(key);
+    button.addEventListener('click', () => finish(follow ? T(follow) : ''));
+    actions.appendChild(button);
+  }
+  body.appendChild(actions);
+  box.appendChild(sender);
+  box.appendChild(body);
+  chatLog.appendChild(box);
+  if (typeof scrollToBottom === 'function') scrollToBottom();
+}
+
 function updateRelayToggleButton(enabled) {
   const relayToggleBtn = document.getElementById('relay-toggle-btn');
   if (!relayToggleBtn) return;
@@ -211,6 +257,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const noteEl = document.getElementById('authors-note-input');
     if (savedState.authorsNoteText && noteEl) {
       noteEl.value = savedState.authorsNoteText;
+    }
+    if (savedState.utteranceScope && typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: savedState.utteranceScope, utteranceTarget: savedState.utteranceTarget || '' });
     }
     const summaryEl = document.getElementById('story-summary');
     if (typeof savedState.storySummary === 'string' && summaryEl) {
@@ -899,6 +948,19 @@ window.addEventListener('message', (event) => {
     setBgmManifest(msg.tracks, msg.defaultVolume, msg.enabled);
   } else if (msg.type === 'sfxManifest') {
     setSfxManifest(msg.sounds, msg.defaultVolume, msg.enabled);
+  } else if (msg.type === 'consistencyWarning') {
+    showConsistencyWarning(msg.warnings);
+  } else if (msg.type === 'utteranceRejected') {
+    if (typeof hideGmLoading === 'function') hideGmLoading(true);
+    if (freeInput && !freeInput.value) freeInput.value = msg.text || '';
+    const note = document.getElementById('authors-note-input');
+    if (note && !note.value) note.value = msg.authorsNote || '';
+    if (typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: msg.utteranceScope || 'whisper', utteranceTarget: msg.utteranceTarget || '' });
+    }
+    if (typeof autoGrowFreeInput === 'function') autoGrowFreeInput();
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    if (typeof saveState === 'function') saveState();
   } else if (msg.type === 'gmStart' || msg.type === 'grokStart') {
     showGmLoading();
   } else if (msg.type === 'gmEnd' || msg.type === 'grokEnd') {
@@ -910,6 +972,7 @@ window.addEventListener('message', (event) => {
         freeInput.value = window.gmPendingInput.text;
         const note = document.getElementById('authors-note-input');
         if (note && !note.value) note.value = window.gmPendingInput.authorsNote;
+        if (typeof restoreUtteranceForm === 'function') restoreUtteranceForm(window.gmPendingInput);
         autoGrowFreeInput();
         saveState();
       }

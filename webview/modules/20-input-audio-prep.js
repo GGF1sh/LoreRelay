@@ -212,6 +212,44 @@ function getAuthorsNote() {
   return el ? el.value.trim() : '';
 }
 
+function readUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  const scope = scopeEl && scopeEl.value ? scopeEl.value : 'public';
+  return { utteranceScope: scope, utteranceTarget: targetEl ? targetEl.value.trim() : '' };
+}
+
+function resetUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl) scopeEl.value = 'public';
+  if (targetEl) {
+    targetEl.value = '';
+    targetEl.hidden = true;
+  }
+}
+
+function restoreUtteranceForm(pending) {
+  if (!pending) return;
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl && pending.utteranceScope) scopeEl.value = pending.utteranceScope;
+  if (targetEl) {
+    targetEl.value = pending.utteranceTarget || '';
+    targetEl.hidden = scopeEl?.value !== 'whisper';
+  }
+}
+
+function syncUtteranceTarget() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (!targetEl) return;
+  targetEl.hidden = !scopeEl || scopeEl.value !== 'whisper';
+}
+
+const utteranceScopeEl = document.getElementById('utterance-scope');
+if (utteranceScopeEl) utteranceScopeEl.addEventListener('change', syncUtteranceTarget);
+
 function clearAuthorsNote() {
   const el = document.getElementById('authors-note-input');
   if (el) el.value = '';
@@ -222,13 +260,19 @@ function sendFreeInput() {
   stopListening();
   const text = freeInput.value.trim();
   if (!text) return;
+  const utterance = readUtteranceForm();
+  if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    return;
+  }
   window.speechSynthesis?.cancel();
   const entryId = `user-${Date.now()}`;
-  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote() };
+  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
   // Share this id with the extension so the persisted entry it later sends back
   // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
-  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId });
+  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
   clearAuthorsNote();
+  resetUtteranceForm();
   const entry = { id: entryId, role: 'user', content: text, sender: T('webview.sender.player') };
   messageHistory.push(entry);
   renderMessage(entry);
@@ -293,8 +337,9 @@ function saveState() {
   const draftText = freeInput ? freeInput.value : '';
   const noteEl = document.getElementById('authors-note-input');
   const authorsNoteText = noteEl ? noteEl.value : '';
+  const utterance = readUtteranceForm();
   const storySummary = document.getElementById('story-summary')?.value || '';
-  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, storySummary });
+  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, utteranceScope: utterance.utteranceScope, utteranceTarget: utterance.utteranceTarget, storySummary });
 }
 
 // ===== 画像生成ローディング =====
@@ -484,6 +529,14 @@ function hideGmLoading(success) {
     setRelayUiState('idle');
   }
   if (success === false) {
+    if (window.gmPendingInput && freeInput && !freeInput.value) {
+      freeInput.value = window.gmPendingInput.text;
+      const note = document.getElementById('authors-note-input');
+      if (note && !note.value) note.value = window.gmPendingInput.authorsNote || '';
+      restoreUtteranceForm(window.gmPendingInput);
+      autoGrowFreeInput();
+      saveState();
+    }
     addSystemMessage(T('webview.gm.failed'));
   }
 }

@@ -39,7 +39,21 @@
     "enableGuildParties": "ギルドのパーティを使う。enableGuildModeがtrueであること。",
     "enableRivalGuild": "ライバルギルドを使う。enableGuildModeがtrueであること。",
     "aiParticipationPolicy": "alwaysは通常のAI参加、onDemandは必要時、simulationOnlyはシミュレーション中心。通常always。",
-    "narrativeMemoryMode": "auto: automatically record evidenced memories; review: approve suggestions first"
+    "narrativeMemoryMode": "auto: automatically record evidenced memories; review: approve suggestions first",
+    "protagonistControl": "legacyは未指定の旧冒険と同じ従来動作。manualは指定した行為と不可避の結果だけ。standardは日常動作と軽い身体反応まで。novelは台詞と内心も補完できる。新規の開始JSONはstandard。",
+    "controlDialogue": "台詞。inheritはプリセットに従う。allowは補完を許す。forbidは入力にない台詞を作らない。",
+    "controlThought": "内心。inheritはプリセットに従う。allowは補完を許す。forbidは入力にない内心を作らない。",
+    "controlBody": "軽い身体反応。inheritはプリセットに従う。allowは許す。forbidは許さない。",
+    "controlDaily": "日常動作。inheritはプリセットに従う。allowは許す。forbidは許さない。",
+    "controlRomance": "恋愛の進行。inheritはプリセットに従う。allowは許す。forbidは許さない。取引・契約・約束の権限は変えない。",
+    "controlDecision": "重要な決断。inheritはプリセットに従う。allowは許す。forbidは許さない。",
+    "narrativeLength": "文章量。inheritは既存の描写設定。short、medium、long。",
+    "narrativeDialogue": "会話比率。inherit、low、medium、high。",
+    "narrativeDensity": "描写密度。inherit、light、medium、dense。",
+    "narrativePace": "進行速度。inherit、slow、steady、fast。",
+    "narrativeRepetition": "反復抑制。inherit、on、off。",
+    "narrativeChoices": "選択肢を出すか。inherit、on、off。",
+    "narrativeChapterSummary": "章末要約。inherit、on、off。"
   },
   "settings": {
     "textAdventure.bgm.enabled": "BGMの再生。素材がなければ音は鳴らない。",
@@ -58,7 +72,15 @@
         "backgroundSimulation": false,
         "enableNpcRegistry": false,
         "enableStoryCombat": false,
-        "aiParticipationPolicy": "always"
+        "aiParticipationPolicy": "always",
+        "protagonistControl": "standard",
+        "narrativeLength": "medium",
+        "narrativeDialogue": "medium",
+        "narrativeDensity": "medium",
+        "narrativePace": "steady",
+        "narrativeRepetition": "on",
+        "narrativeChoices": "on",
+        "narrativeChapterSummary": "off"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "compact",
@@ -75,7 +97,15 @@
         "enableNpcRelationships": true,
         "maxNamedNpcCount": 10,
         "maxMemoriesPerNpc": 10,
-        "enableStoryCombat": false
+        "enableStoryCombat": false,
+        "protagonistControl": "standard",
+        "narrativeLength": "medium",
+        "narrativeDialogue": "medium",
+        "narrativeDensity": "medium",
+        "narrativePace": "steady",
+        "narrativeRepetition": "on",
+        "narrativeChoices": "on",
+        "narrativeChapterSummary": "off"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "balanced"
@@ -88,7 +118,15 @@
         "diceDifficulty": "Easy",
         "enableTravelEncounters": true,
         "travelEncounterDensity": "low",
-        "playerRole": "adventurer"
+        "playerRole": "adventurer",
+        "protagonistControl": "standard",
+        "narrativeLength": "medium",
+        "narrativeDialogue": "medium",
+        "narrativeDensity": "medium",
+        "narrativePace": "steady",
+        "narrativeRepetition": "on",
+        "narrativeChoices": "on",
+        "narrativeChapterSummary": "off"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto",
@@ -102,7 +140,15 @@
         "enableCommerceUi": true,
         "economyProfile": "plentiful",
         "merchantTravelMode": "instant_free",
-        "playerRole": "merchant"
+        "playerRole": "merchant",
+        "protagonistControl": "standard",
+        "narrativeLength": "medium",
+        "narrativeDialogue": "medium",
+        "narrativeDensity": "medium",
+        "narrativePace": "steady",
+        "narrativeRepetition": "on",
+        "narrativeChoices": "on",
+        "narrativeChapterSummary": "off"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto"

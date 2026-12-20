@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import { reconcileNarrativeMemory } from './narrativeMemoryCore';
+import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { GameEntry } from './types/GameState';
@@ -308,6 +310,7 @@ async function writeRestoredGameState(
     }
     Object.assign(newState, attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory));
     if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, getGameEntryHistory());
+    if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, getGameEntryHistory());
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -507,10 +510,17 @@ export async function handleRegenerateLastTurn(): Promise<void> {
         return;
     }
     let lastUserAction: string | undefined;
+    let lastUtterance: UtteranceEnvelope | undefined;
     const trimmed = truncateHistoryOneTurn([...getGameEntryHistory()]);
     for (let i = trimmed.length - 1; i >= 0; i--) {
         if (trimmed[i].role === 'user') {
-            lastUserAction = trimmed[i].content;
+            const utterance = trimmed[i].utterance;
+            if (utterance?.text && utterance.scope) {
+                lastUtterance = utterance;
+                lastUserAction = utterance.text;
+            } else {
+                lastUserAction = trimmed[i].content;
+            }
             break;
         }
     }
@@ -528,7 +538,13 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     if (!restored) {
         return;
     }
-    const regenPrompt = t('gm.prompt.regenerate', { action: lastUserAction });
+    const regenAction = lastUtterance
+        ? gmActionFromUtterance({
+            playerAction: lastUtterance.text,
+            envelope: resendUtterance(lastUtterance, { scope: 'public' }),
+        })
+        : lastUserAction;
+    const regenPrompt = t('gm.prompt.regenerate', { action: regenAction });
     const provider = getGmProvider();
     if (provider === 'clipboard') {
         await fallbackToClipboard(regenPrompt, provider);

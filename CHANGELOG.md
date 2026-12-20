@@ -9,6 +9,19 @@
 
 ## [Unreleased]
 
+## [1.92.0] - 2026-12-20
+
+### Added
+- Five utterance scopes: public speech, inner thought, whisper, covert action, and a GM direction. A whisper must name one known character or NPC. An unknown or ambiguous addressee is kept as a draft and is not sent as ordinary speech. Companions outside the addressee do not receive the secret, and a later send cannot downgrade the frozen scope.
+- Optional narrative knowledge for what a person has grounds to believe. Quotes come from that turn's player text or the private envelope. Edited or hidden evidence returns to pending and the old secret is not shown again. Saves without this field stay unchanged.
+- Speaker-specific selection shared by the confirmation screen and the GM send. The character screen shows the protagonist's own view. The author view still requires the existing permission and an explicit toggle.
+- Protagonist narration presets and individual settings, in four languages. An old adventure with no setting keeps the previous behavior. A new browser-start adventure uses the standard preset. A contradiction warning does not change the save.
+
+### Fixed
+- The author's note stays off companion calls. Protagonist guidance is one selected prompt chunk, so the confirmation screen, budget, and delivery receipt describe the same text.
+
+Draft play candidate. Knowledge updates do not grant money, items, trust, movement, or time. Model compliance and the real GM scenario remain separate checks. No tag, Release, or VSIX.
+
 ## [1.91.0] - 2026-10-19
 
 ### Added

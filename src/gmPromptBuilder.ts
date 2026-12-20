@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
-import { narrativePrompt, correctedSourceIds } from './narrativeMemoryCore';
+import {
+    correctedSourceIds,
+    selectNarrativeContext,
+    type NarrativeSelectionOptions,
+    type NarrativeSelectionResult,
+} from './narrativeMemoryCore';
+import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
@@ -31,6 +37,7 @@ import {
     runSkillScript
 } from './skillScriptRunner';
 import { loadGameRules } from './gameRules';
+import { narrativeGuidance } from './protagonistControlCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { previewMarketTravel } from './deterministicMarketTravel';
 import type { GameStateWorld } from './types/GameState';
@@ -273,6 +280,7 @@ const CATEGORY_BUDGET_SHADOW_BUDGETS: Readonly<Record<ContextCategory, {
 
 const CATEGORY_BUDGET_SHADOW_CATEGORY_BY_CHUNK_ID: Readonly<Record<string, ContextCategory>> = Object.freeze({
     gameRules: 'system_rules',
+    narrativeGuidance: 'system_rules',
     narrativeTime: 'system_rules',
     director: 'current_scene',
     partyDirector: 'current_scene',
@@ -562,11 +570,59 @@ function formatMemoryPromptFromChunks(matches: MemoryChunk[], maxCharsPerMatch: 
     return parts.join('\n');
 }
 
+function collectNpcSelectionMetadata(): {
+    npcNames: Record<string, string>;
+    npcLocations: Record<string, string | undefined>;
+} {
+    const npcNames: Record<string, string> = {};
+    const npcLocations: Record<string, string | undefined> = {};
+    if (!loadGameRules().enableNpcRegistry) {
+        return { npcNames, npcLocations };
+    }
+    const registry = loadNpcRegistry();
+    for (const [id, npc] of Object.entries(registry.npcs)) {
+        npcNames[id] = npc.name;
+        npcLocations[id] = npc.locationId;
+    }
+    return { npcNames, npcLocations };
+}
+
+/**
+ * Shared narrative/knowledge selection entry point used by both Context Inspector
+ * and production prompt assembly so confirmation and actual send always agree.
+ */
+export function selectPromptNarrativeContext(
+    state: Record<string, unknown>,
+    options: Omit<NarrativeSelectionOptions, 'npcNames' | 'npcLocations'> & {
+        npcNames?: Record<string, string>;
+        npcLocations?: Record<string, string | undefined>;
+    }
+): NarrativeSelectionResult {
+    const meta = options.npcNames ? undefined : collectNpcSelectionMetadata();
+    return selectNarrativeContext(state, {
+        ...options,
+        npcNames: options.npcNames ?? meta?.npcNames,
+        npcLocations: options.npcLocations ?? meta?.npcLocations,
+    });
+}
+
 function buildMemoryContextForPrompt(ws: string, playerAction: string, hintText: string, policy: PromptBudgetPolicy): string {
     const state = readGameStateForPrompt() ?? {};
-    const curated = narrativePrompt(state, playerAction, policy.memoryChars);
-    const old = formatMemoryPromptFromChunks(resolveMemoryMatches(ws, playerAction, hintText, policy), policy.memoryChars);
-    return curated ? (curated + '\n' + old.slice(0, Math.max(0, policy.memoryChars - curated.length - 1))).slice(0, policy.memoryChars) : old;
+    const selection = selectPromptNarrativeContext(state, {
+        playerAction,
+        hint: hintText,
+        maxChars: policy.memoryChars,
+        surface: 'gm',
+    });
+    const curated = selection.promptText;
+    const rawMatches = resolveMemoryMatches(ws, playerAction, hintText, policy);
+    const matches = selection.excludedSourceIds.size > 0
+        ? rawMatches.filter((m) => !selection.excludedSourceIds.has(m.id))
+        : rawMatches;
+    const old = formatMemoryPromptFromChunks(matches, policy.memoryChars);
+    return curated
+        ? (curated + '\n' + old.slice(0, Math.max(0, policy.memoryChars - curated.length - 1))).slice(0, policy.memoryChars)
+        : old;
 }
 
 function relationshipLabel(rel: RelationshipType): string {
@@ -1303,8 +1359,14 @@ export function getTriggeredLoreLabels(hintText: string, maxEntries = 5): string
 }
 
 function buildHintText(playerAction: string, policy: PromptBudgetPolicy): string {
+    const state = readGameStateForPrompt() ?? {};
+    const excluded = correctedSourceIds(state);
+    const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, getGameEntryHistory());
+    const directionIds = new Set(
+        knowledge.utterances.filter((u) => u.scope === 'direction').map((u) => u.entryId)
+    );
     const recent = getGameEntryHistory()
-        .filter((e) => !e.excludedFromPrompt && !correctedSourceIds(readGameStateForPrompt() ?? {}).has(e.id))
+        .filter((e) => !e.excludedFromPrompt && !excluded.has(e.id) && !directionIds.has(e.id))
         .slice(-3)
         .map((e) => e.content);
     return buildHintTextFromContents(recent, playerAction, policy.hintChars);
@@ -1671,6 +1733,7 @@ function buildInspectorPromptAssembly(
         : { npcBonds: '', playerBonds: '', factionRelations: '' };
 
     considerInspectorChunk('gameRules', 'Game Rules', buildGameRulesPromptContext);
+    considerInspectorChunk('narrativeGuidance', 'Narrative Guidance', () => narrativeGuidance(loadGameRules()));
     considerInspectorChunk('narrativeTime', 'Narrative Time', buildNarrativeTimePromptContext);
     considerInspectorChunk('campaignKit', 'Campaign Kit', buildCampaignKitPromptContext);
     considerInspectorChunk('discoveryLedger', 'Discoveries', buildDiscoveryLedgerPromptContext);
@@ -1915,6 +1978,7 @@ function buildGmPromptChunkSpecsWithMeta(
     };
 
     considerPromptChunk(meta, 'gameRules', activation, buildGameRulesPromptContext);
+    considerPromptChunk(meta, 'narrativeGuidance', activation, () => narrativeGuidance(loadGameRules()));
     considerPromptChunk(meta, 'narrativeTime', activation, buildNarrativeTimePromptContext);
     considerPromptChunk(meta, 'campaignKit', activation, buildCampaignKitPromptContext);
     considerPromptChunk(meta, 'discoveryLedger', activation, buildDiscoveryLedgerPromptContext);

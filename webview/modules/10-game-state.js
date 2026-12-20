@@ -176,6 +176,9 @@ function applyGameState(state, fullHistory) {
 // ===== メッセージ描画 =====
 /** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
 function getMessageDisplayContent(entry) {
+  if (entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string') {
+    return entry.utterance.text;
+  }
   const content = entry.content;
   if (entry.role !== 'gm' || typeof content !== 'string') return content;
   // Ambiguous code/path-bearing messages stay verbatim rather than guessing which escapes are prose.
@@ -647,6 +650,7 @@ function renderOptions(options) {
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
+        utteranceScope: 'public',
         entryId
       });
       clearAuthorsNote();

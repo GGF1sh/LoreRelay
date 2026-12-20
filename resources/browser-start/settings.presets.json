@@ -6,7 +6,15 @@
       "backgroundSimulation": false,
       "enableNpcRegistry": false,
       "enableStoryCombat": false,
-      "aiParticipationPolicy": "always"
+      "aiParticipationPolicy": "always",
+      "protagonistControl": "standard",
+      "narrativeLength": "medium",
+      "narrativeDialogue": "medium",
+      "narrativeDensity": "medium",
+      "narrativePace": "steady",
+      "narrativeRepetition": "on",
+      "narrativeChoices": "on",
+      "narrativeChapterSummary": "off"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "compact",
@@ -23,7 +31,15 @@
       "enableNpcRelationships": true,
       "maxNamedNpcCount": 10,
       "maxMemoriesPerNpc": 10,
-      "enableStoryCombat": false
+      "enableStoryCombat": false,
+      "protagonistControl": "standard",
+      "narrativeLength": "medium",
+      "narrativeDialogue": "medium",
+      "narrativeDensity": "medium",
+      "narrativePace": "steady",
+      "narrativeRepetition": "on",
+      "narrativeChoices": "on",
+      "narrativeChapterSummary": "off"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "balanced"
@@ -36,7 +52,15 @@
       "diceDifficulty": "Easy",
       "enableTravelEncounters": true,
       "travelEncounterDensity": "low",
-      "playerRole": "adventurer"
+      "playerRole": "adventurer",
+      "protagonistControl": "standard",
+      "narrativeLength": "medium",
+      "narrativeDialogue": "medium",
+      "narrativeDensity": "medium",
+      "narrativePace": "steady",
+      "narrativeRepetition": "on",
+      "narrativeChoices": "on",
+      "narrativeChapterSummary": "off"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto",
@@ -50,7 +74,15 @@
       "enableCommerceUi": true,
       "economyProfile": "plentiful",
       "merchantTravelMode": "instant_free",
-      "playerRole": "merchant"
+      "playerRole": "merchant",
+      "protagonistControl": "standard",
+      "narrativeLength": "medium",
+      "narrativeDialogue": "medium",
+      "narrativeDensity": "medium",
+      "narrativePace": "steady",
+      "narrativeRepetition": "on",
+      "narrativeChoices": "on",
+      "narrativeChapterSummary": "off"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto"

@@ -66,6 +66,16 @@ export interface GameEntry {
     editedAt?: string;
     /** Trusted coarse provenance for a machine-authored entry created under a MOD lock. */
     modContext?: ModContext;
+    /** Frozen player utterance. Public logs keep scope out of content. */
+    utterance?: {
+        text: string;
+        speakerId: string;
+        scope: 'public' | 'thought' | 'whisper' | 'covert' | 'direction';
+        targetId?: string;
+        participantIds: string[];
+        adventureGeneration: string;
+        branchGeneration: string;
+    };
 }
 
 export interface GameOverState {
@@ -122,6 +132,7 @@ export interface GameStateDirector {
 
 export interface GameState {
     narrativeMemory?: import('../narrativeMemoryCore').NarrativeMemory;
+    narrativeKnowledge?: import('../narrativeKnowledgeCore').NarrativeKnowledge;
     entries: GameEntry[];
     status?: GameStatus;
     options?: string[];

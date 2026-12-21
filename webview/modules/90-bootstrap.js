@@ -890,15 +890,8 @@ function initStartHub() {
       const presentationText = presetLabel
         ? T('webview.startHub.interviewRequestWithPreset', { preset: presetLabel })
         : T('webview.startHub.interviewRequest');
-      const entryId = `user-${Date.now()}`;
+      const entryId = pushOptimisticPlayerEntry(presentationText);
       vscode.postMessage({ type: 'freeInput', text: template, presentationText, entryId });
-      messageHistory.push({
-        id: entryId,
-        role: 'user',
-        content: presentationText,
-        sender: T('webview.sender.player')
-      });
-      renderMessage(messageHistory[messageHistory.length - 1]);
       scrollToBottom();
       saveState();
       showGmLoading();
@@ -1203,18 +1196,24 @@ window.addEventListener('message', (event) => {
     renderImageGenSuggestions(msg);
   } else if (msg.type === 'remotePlayStatus') {
     updateRemotePlayButton(msg.status);
+  } else if (msg.type === 'playerInputReused') {
+    if (dropReusedPlayerInput(msg.entryId, msg.reuseId)) saveState();
   } else if (msg.type === 'remoteInput') {
     if (typeof msg.text === 'string' && msg.text.trim()) {
-      const entry = {
-        id: `user-remote-${Date.now()}`,
-        role: 'user',
-        content: msg.text.trim(),
-        sender: T('webview.sender.player')
-      };
-      messageHistory.push(entry);
-      renderMessage(entry);
-      scrollToBottom();
-      saveState();
+      const content = msg.text.trim();
+      const decision = decideUnansweredPlayerInput(messageHistory, { content });
+      if (decision.append) {
+        const entry = {
+          id: `user-remote-${Date.now()}`,
+          role: 'user',
+          content,
+          sender: T('webview.sender.player')
+        };
+        messageHistory.push(entry);
+        renderMessage(entry);
+        scrollToBottom();
+        saveState();
+      }
     }
   } else if (msg.type === 'experienceProfile') {
     parlorHasCharacter = !!msg.hasCharacter;

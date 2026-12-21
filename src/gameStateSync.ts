@@ -8,6 +8,7 @@ import { applyNpcMemoryUpdates, parseNpcMemoryUpdatesFromGameState } from './npc
 import { loadGameRules } from './gameRules';
 import { findConsistencyWarnings } from './protagonistControlCore';
 import { isValidEntryId } from './entryId';
+import { filterValidCharacterIds, resolveCharacterJsonPath } from './characterId';
 import { validateGameState } from './validateGameState';
 import { salvageGameStateFromUnknown } from './gameStateSanitize';
 import { migrateGameState, CURRENT_SCHEMA_VERSION } from './migrateGameState';
@@ -26,6 +27,40 @@ export interface GameStateSyncDeps {
 }
 
 let deps: GameStateSyncDeps | undefined;
+
+/** Names of party characters with controlledBy === 'player'. Does not create directories. */
+function playerControlledPartyNames(): string[] {
+    const folder = getActiveWorkspaceFolder();
+    if (!folder) return [];
+    const charDir = path.join(folder.uri.fsPath, 'characters');
+    const partyPath = path.join(charDir, 'party.json');
+    if (!fs.existsSync(partyPath)) return [];
+    let raw: unknown;
+    try {
+        raw = JSON.parse(fs.readFileSync(partyPath, 'utf8'));
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(raw)) return [];
+    const names: string[] = [];
+    const seen = new Set<string>();
+    const ids = filterValidCharacterIds(raw.filter((item): item is string => typeof item === 'string'));
+    for (const id of ids) {
+        const filePath = resolveCharacterJsonPath(charDir, id);
+        if (!filePath || !fs.existsSync(filePath)) continue;
+        try {
+            const profile = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { controlledBy?: unknown; name?: unknown };
+            if (profile?.controlledBy !== 'player' || typeof profile.name !== 'string') continue;
+            const name = profile.name.trim();
+            if (!name || seen.has(name)) continue;
+            seen.add(name);
+            names.push(name);
+        } catch {
+            continue;
+        }
+    }
+    return names;
+}
 
 function buildNpcTrustLookup(): NpcTrustLookup {
     if (!loadGameRules().enableNpcRegistry) {
@@ -868,6 +903,7 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
                     id: record.id, quote: record.quote, content: record.content, approval: record.approval,
                 })),
                 entries,
+                protagonistNames: playerControlledPartyNames(),
             });
             if (warnings.length > 0) {
                 panel.webview.postMessage({ type: 'consistencyWarning', warnings });

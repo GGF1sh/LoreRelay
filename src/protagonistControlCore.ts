@@ -112,15 +112,17 @@ export function narrativeGuidance(rules: ProtagonistControlRules): string {
     const lines: string[] = [];
     if (control.preset !== 'legacy') {
         const allow = (name: string, on: boolean) => `${name}: ${on ? 'may complete' : 'do not invent'}`;
-        lines.push([
-            'Protagonist control:',
+        lines.push(`Protagonist control: ${[
             allow('dialogue', control.dialogue),
             allow('inner thought', control.thought),
             allow('light body reaction', control.body),
             allow('ordinary action', control.daily),
             allow('romance', control.romance),
             allow('important decision', control.decision),
-        ].join(' '));
+        ].join('; ')}`);
+        if (!control.dialogue) {
+            lines.push('Do not write quoted lines for the protagonist beyond what the player entered; describe reactions of others and stop for the player.');
+        }
         lines.push('Manual control describes only the stated act and unavoidable results. Standard control may add ordinary action and light body reaction. Novel control may also complete dialogue and inner thought.');
         lines.push('Trade, contracts, and promises keep the existing host settlement in every preset. Narration never grants money, items, trust, movement, or time.');
     }
@@ -145,23 +147,71 @@ export interface ConsistencyWarning {
     choices: ['correct', 'register', 'ignore'];
 }
 
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Direct attribution only. A name that is the tail of a longer name does not match. */
+function directlyAttributedQuotes(narration: string, name: string): string[] {
+    const token = escapeRegExp(name);
+    const boundary = '(?<![\\p{L}\\p{N}ー々〆ヶ])';
+    const patterns = [
+        new RegExp(`${boundary}${token}は「([^」]{1,80})」`, 'gu'),
+        new RegExp(`${boundary}${token}が「([^」]{1,80})」`, 'gu'),
+        new RegExp(`${boundary}${token}「([^」]{1,80})」`, 'gu'),
+        new RegExp(`「([^」]{1,80})」と${token}(?:は|が)`, 'gu'),
+    ];
+    const quotes: string[] = [];
+    for (const pattern of patterns) {
+        for (const match of narration.matchAll(pattern)) {
+            if (match[1]) quotes.push(match[1]);
+        }
+    }
+    return quotes;
+}
+
 export function findConsistencyWarnings(input: {
     narration: string;
     playerAction: string;
     rules: ProtagonistControlRules;
     corrections?: { id?: string; quote?: string; content?: string; approval?: string }[];
     entries?: { content?: string }[];
+    /** Names of player-controlled party characters. Empty names are ignored. */
+    protagonistNames?: readonly string[];
 }): ConsistencyWarning[] {
     const narration = input.narration || '';
     const playerAction = input.playerAction || '';
     const warnings: ConsistencyWarning[] = [];
     const control = resolvedControl(input.rules);
     if (control.preset !== 'legacy' && !control.dialogue) {
-        const spoken = /あなたは「([^」]{1,80})」/.exec(narration);
-        if (spoken && !playerAction.includes(spoken[1])) {
+        const names: string[] = [];
+        const seen = new Set<string>();
+        const pushName = (name: string) => {
+            const trimmed = name.trim();
+            if (!trimmed || seen.has(trimmed)) return;
+            seen.add(trimmed);
+            names.push(trimmed);
+        };
+        pushName('あなた');
+        if (Array.isArray(input.protagonistNames)) {
+            for (const name of input.protagonistNames) {
+                if (typeof name === 'string') pushName(name);
+            }
+        }
+        let invented: string | undefined;
+        for (const name of names) {
+            for (const quote of directlyAttributedQuotes(narration, name)) {
+                if (!playerAction.includes(quote)) {
+                    invented = quote;
+                    break;
+                }
+            }
+            if (invented) break;
+        }
+        if (invented) {
             warnings.push({
                 id: 'control-dialogue',
-                evidence: `主人公の台詞「${spoken[1]}」はプレイヤーの入力にありません。台詞の補完は許可されていません。`,
+                evidence: `主人公の台詞「${invented}」はプレイヤーの入力にありません。台詞の補完は許可されていません。`,
                 choices: ['correct', 'register', 'ignore'],
             });
         }

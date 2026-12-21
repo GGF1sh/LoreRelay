@@ -23,6 +23,12 @@ for (const preset of ['manual', 'standard', 'novel']) {
     assert.equal(text.includes('Narration never grants money'), true, preset);
 }
 assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /dialogue: do not invent/);
+assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /Protagonist control: dialogue: do not invent; inner thought: do not invent; light body reaction: may complete; ordinary action: may complete; romance: do not invent; important decision: do not invent/);
+assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /Do not write quoted lines for the protagonist beyond what the player entered; describe reactions of others and stop for the player\./);
+assert.equal(narrativeGuidance({ protagonistControl: 'novel' }).includes('Do not write quoted lines'), false);
+assert.equal(narrativeGuidance({ protagonistControl: 'manual', controlDialogue: 'allow' }).includes('Do not write quoted lines'), false);
+assert.match(narrativeGuidance({ protagonistControl: 'manual' }), /Do not write quoted lines for the protagonist/);
+assert.match(narrativeGuidance({ protagonistControl: 'novel', controlDialogue: 'forbid' }), /Do not write quoted lines for the protagonist/);
 assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /inner thought: do not invent/);
 assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /light body reaction: may complete/);
 assert.match(narrativeGuidance({ protagonistControl: 'standard' }), /ordinary action: may complete/);

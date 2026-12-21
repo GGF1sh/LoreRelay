@@ -66,6 +66,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_narrative_knowledge.js' },
     { category: 'unit', file: 'test_perspectives_selection_and_screen.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_protagonist_control.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_protagonist_identity.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_codex_app_server_protocol.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_codex_gm_client.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_codex_gm_login_host.js', consumesCompiledOutput: true },

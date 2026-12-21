@@ -212,6 +212,21 @@ function getAuthorsNote() {
   return el ? el.value.trim() : '';
 }
 
+function utteranceForOptimisticEntry(text, form) {
+  const scope = form && form.utteranceScope ? form.utteranceScope : 'public';
+  if (!scope || scope === 'public') return undefined;
+  const utterance = {
+    text,
+    speakerId: 'player',
+    scope,
+    participantIds: [],
+    adventureGeneration: '',
+    branchGeneration: '',
+  };
+  if (scope === 'whisper' && form.utteranceTarget) utterance.targetId = String(form.utteranceTarget);
+  return utterance;
+}
+
 function readUtteranceForm() {
   const scopeEl = document.getElementById('utterance-scope');
   const targetEl = document.getElementById('utterance-target');
@@ -266,16 +281,13 @@ function sendFreeInput() {
     return;
   }
   window.speechSynthesis?.cancel();
-  const entryId = `user-${Date.now()}`;
   window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
-  // Share this id with the extension so the persisted entry it later sends back
-  // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
+  const spoken = utteranceForOptimisticEntry(text, utterance);
+  // Reuse the unanswered bubble's id so a failed send does not draw a second copy.
+  const entryId = pushOptimisticPlayerEntry(text, spoken);
   vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
   clearAuthorsNote();
   resetUtteranceForm();
-  const entry = { id: entryId, role: 'user', content: text, sender: T('webview.sender.player') };
-  messageHistory.push(entry);
-  renderMessage(entry);
   freeInput.value = '';
   autoGrowFreeInput();
   scrollToBottom();

@@ -629,7 +629,14 @@ function relationshipLabel(rel: RelationshipType): string {
     return rel;
 }
 
-function buildPartyPromptContextFromData(
+function playerCharacterIntro(count: number): string {
+    if (count > 1) {
+        return 'Each of these is a human-played character. "Player" input is that character\'s own speech, thought and action. Each is one and the same person, never a companion or bystander standing next to the player. Follow the Protagonist control rules for what may be completed on their behalf.';
+    }
+    return 'This is the protagonist played by the human. "Player" input is this character\'s own speech, thought and action. It is one and the same person, never a companion or bystander standing next to the player. Follow the Protagonist control rules for what may be completed on their behalf.';
+}
+
+export function buildPartyPromptContextFromData(
     policy: PromptBudgetPolicy,
     ids: readonly string[],
     dynProfiles: Record<string, string>,
@@ -638,19 +645,28 @@ function buildPartyPromptContextFromData(
     if (ids.length === 0) {
         return '';
     }
-    const lines = ['[Party Members]'];
-    const pushField = (label: string, value: unknown, maxChars: number): void => {
-        const clipped = clampTextForPrompt(value, maxChars);
-        if (clipped) {
-            lines.push(`${label}: ${clipped}`);
-        }
-    };
+    const players: { id: string; char: CharacterProfile }[] = [];
+    const others: { id: string; char: CharacterProfile }[] = [];
     for (const id of ids) {
         const char = loadCharacter(id);
         if (!char) {
             continue;
         }
+        if (char.controlledBy === 'player') {
+            players.push({ id, char });
+        } else {
+            others.push({ id, char });
+        }
+    }
+    const lines: string[] = [];
+    const pushCharacter = (id: string, char: CharacterProfile): void => {
         lines.push(`--- ${char.name} (ID: ${id}) ---`);
+        const pushField = (label: string, value: unknown, maxChars: number): void => {
+            const clipped = clampTextForPrompt(value, maxChars);
+            if (clipped) {
+                lines.push(`${label}: ${clipped}`);
+            }
+        };
         pushField('Description', char.description, policy.partyFieldChars);
         pushField('Personality', char.personality, policy.partyFieldChars);
         const src = char.stSource;
@@ -672,8 +688,21 @@ function buildPartyPromptContextFromData(
         if (dynProfiles[id]) {
             pushField('Dynamic memory', dynProfiles[id], policy.dynamicProfileChars);
         }
+    };
+    if (players.length > 0) {
+        lines.push('[Player Character]');
+        lines.push(playerCharacterIntro(players.length));
+        for (const member of players) {
+            pushCharacter(member.id, member.char);
+        }
     }
-    lines.push('Have party members react in character, converse with each other, and adapt gear to the current world theme.');
+    if (others.length > 0) {
+        lines.push('[Party Members]');
+        for (const member of others) {
+            pushCharacter(member.id, member.char);
+        }
+        lines.push('Have party members react in character, converse with each other, and adapt gear to the current world theme.');
+    }
     return lines.join('\n');
 }
 
@@ -690,34 +719,43 @@ function buildPartyPromptContextReadOnly(policy: PromptBudgetPolicy): string {
     );
 }
 
-function buildPartyDirectorPromptContextFromData(
+export function buildPartyDirectorPromptContextFromData(
     director: PartyDirectorView | undefined,
     loadCharacter: (id: string) => CharacterProfile | undefined
 ): string {
     if (!director) {
         return '';
     }
-    const lines = ['[Party Director — NPC speech & relationships]'];
-    const g = director.global;
-    if (!g.npcBanterEnabled) {
-        lines.push('NPC banter: OFF — party NPCs speak only when addressed or plot-critical.');
-    } else {
-        lines.push('NPC banter: ON — allow natural party dialogue when pacing fits.');
-    }
-    if (g.combatQuietMode) {
-        lines.push('Combat quiet mode: ON — minimize cross-talk during tense combat turns.');
-    }
-    if (director.notes) {
-        lines.push(`Director notes: ${director.notes}`);
-    }
-
+    const playerIds = new Set<string>();
     const idToName = new Map<string, string>();
     for (const id of Object.keys(director.members)) {
         const char = loadCharacter(id);
         idToName.set(id, char?.name || id);
+        if (char?.controlledBy === 'player') playerIds.add(id);
+    }
+    const npcIds = Object.keys(director.members).filter((id) => !playerIds.has(id));
+    const playersAreTheOnlyMembers = playerIds.size > 0 && npcIds.length === 0;
+    const lines = ['[Party Director — NPC speech & relationships]'];
+    if (!playersAreTheOnlyMembers) {
+        const g = director.global;
+        if (!g.npcBanterEnabled) {
+            lines.push('NPC banter: OFF — party NPCs speak only when addressed or plot-critical.');
+        } else {
+            lines.push('NPC banter: ON — allow natural party dialogue when pacing fits.');
+        }
+        if (g.combatQuietMode) {
+            lines.push('Combat quiet mode: ON — minimize cross-talk during tense combat turns.');
+        }
+    }
+    if (director.notes) {
+        lines.push(`Director notes: ${director.notes}`);
+    }
+    if (playersAreTheOnlyMembers) {
+        return director.notes ? lines.join('\n') : '';
     }
 
-    for (const [id, cfg] of Object.entries(director.members)) {
+    for (const id of npcIds) {
+        const cfg = director.members[id];
         const name = idToName.get(id) || id;
         const tags: string[] = [];
         if (cfg.muted) {

@@ -126,6 +126,7 @@ import { ensureAcceptedTurnScope, loadExistingAcceptedTurnScope } from './accept
 import { initializeGmConnectionHost } from './gmConnectionHost';
 import { initTurnResultFallback } from './turnResultFallback';
 import { isValidEntryId } from './entryId';
+import { decideUnansweredPlayerInput } from './playerInputEntryCore';
 import { isValidEventId } from './worldEventLogCore';
 import {
     clampWorldGenCount,
@@ -1289,15 +1290,29 @@ function persistPlayerInputEntry(playerAction: string, entryId?: string, utteran
     }
 
     const baseRevision = readStateRevision(state);
-    const entries = Array.isArray(state.entries) ? [...state.entries] : [];
-    entries.push({
+    const entries = Array.isArray(state.entries) ? state.entries : [];
+    const decision = decideUnansweredPlayerInput(entries, {
+        content: playerAction,
+        utterance: utterance
+            ? { scope: utterance.scope, targetId: utterance.targetId, text: utterance.text }
+            : undefined,
+    });
+    if (!decision.append) {
+        // The webview may know a whisper target only by name, so the host decides and drops the extra bubble.
+        if (decision.reuseId && entryId && entryId !== decision.reuseId) {
+            panel?.webview.postMessage({ type: 'playerInputReused', entryId, reuseId: decision.reuseId });
+        }
+        return;
+    }
+    const nextEntries = [...entries];
+    nextEntries.push({
         id: (entryId && isValidEntryId(entryId)) ? entryId : `user-${Date.now()}`,
         role: 'user',
         sender: 'Player',
         content: playerAction,
         ...(utterance ? { utterance } : {}),
     });
-    state.entries = entries;
+    state.entries = nextEntries;
 
     commitGameState(state, {
         baseRevision,

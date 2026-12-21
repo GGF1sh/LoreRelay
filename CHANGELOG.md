@@ -19,6 +19,7 @@
 
 ### Fixed
 - The author's note stays off companion calls. Protagonist guidance is one selected prompt chunk, so the confirmation screen, budget, and delivery receipt describe the same text.
+- プレイヤー操作の主人公を仲間NPCとしてGMに渡さない。台詞の補完禁止は文ごとに示し、失敗後に同じ未回答の行動を再送しても履歴へ重ねない。
 
 Draft play candidate. Knowledge updates do not grant money, items, trust, movement, or time. Model compliance and the real GM scenario remain separate checks. No tag, Release, or VSIX.
 

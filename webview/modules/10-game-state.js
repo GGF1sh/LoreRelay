@@ -18,6 +18,117 @@ function shouldApplyGameStateUpdate(msg) {
   return true;
 }
 
+function utteranceIdentityOf(value) {
+  const utterance = value && typeof value === 'object' ? value : undefined;
+  const scope = utterance && typeof utterance.scope === 'string' && utterance.scope ? utterance.scope : 'public';
+  const target = scope === 'whisper' && utterance && typeof utterance.targetId === 'string' ? utterance.targetId : '';
+  const text = utterance && typeof utterance.text === 'string' ? utterance.text : '';
+  return { scope, target, text };
+}
+
+function playerEntryContent(value) {
+  return value && typeof value.content === 'string' ? value.content : '';
+}
+
+function isNonAnswerStatusEntry(value) {
+  const role = value && value.role;
+  return role === 'system' || role === 'error';
+}
+
+function sameUnansweredPlayerInput(entry, incoming) {
+  const next = typeof incoming?.content === 'string' ? incoming.content : '';
+  if (playerEntryContent(entry) !== next) return false;
+  const left = utteranceIdentityOf(entry && entry.utterance);
+  const right = utteranceIdentityOf(incoming && incoming.utterance);
+  return left.scope === right.scope && left.target === right.target && left.text === right.text;
+}
+
+/** Same rule as src/playerInputEntryCore.ts. System and error rows are not answers. */
+function decideUnansweredPlayerInput(entries, incoming) {
+  const list = Array.isArray(entries) ? entries : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user' || !sameUnansweredPlayerInput(entry, incoming)) {
+      return { append: true };
+    }
+    const id = entry.id;
+    return typeof id === 'string' && id ? { append: false, reuseId: id } : { append: false };
+  }
+  return { append: true };
+}
+
+function samePlayerCopy(localEntry, hostEntry) {
+  if (sameUnansweredPlayerInput(localEntry, hostEntry)) return true;
+  const localU = utteranceIdentityOf(localEntry && localEntry.utterance);
+  const hostU = utteranceIdentityOf(hostEntry && hostEntry.utterance);
+  if (localU.scope === 'public' || hostU.scope === 'public') return false;
+  if (localU.scope !== hostU.scope || localU.target !== hostU.target || localU.text !== hostU.text) return false;
+  if (!localU.text) return false;
+  const localContent = playerEntryContent(localEntry);
+  return localContent === localU.text || playerEntryContent(hostEntry) === hostU.text;
+}
+
+/** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
+function adoptUnansweredPlayerCopy(hostEntry) {
+  if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
+  const matches = [];
+  for (let i = messageHistory.length - 1; i >= 0; i--) {
+    const entry = messageHistory[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user') break;
+    if (entry.id === hostEntry.id) return false;
+    if (samePlayerCopy(entry, hostEntry)) matches.push(i);
+  }
+  if (matches.length === 0) return false;
+  const keepIndex = matches[matches.length - 1];
+  const keep = messageHistory[keepIndex];
+  const oldId = keep.id;
+  keep.id = hostEntry.id;
+  if (oldId && oldId !== hostEntry.id && document.getElementById) {
+    const el = document.getElementById(`msg-${oldId}`);
+    if (el) el.id = `msg-${hostEntry.id}`;
+  }
+  const removeIndexes = matches.filter((index) => index !== keepIndex).sort((a, b) => b - a);
+  for (const index of removeIndexes) {
+    const removed = messageHistory[index];
+    messageHistory.splice(index, 1);
+    if (removed && removed.id && removed.id !== hostEntry.id && document.getElementById) {
+      const el = document.getElementById(`msg-${removed.id}`);
+      if (el && el.remove) el.remove();
+    }
+  }
+  return true;
+}
+
+/** The host kept an earlier unanswered entry. Remove the extra optimistic bubble. */
+function dropReusedPlayerInput(entryId, reuseId) {
+  if (typeof entryId !== 'string' || typeof reuseId !== 'string' || entryId === reuseId) return false;
+  const index = messageHistory.findIndex((entry) => entry.id === entryId && entry.role === 'user');
+  if (index < 0) return false;
+  const el = document.getElementById(`msg-${entryId}`);
+  if (messageHistory.some((entry) => entry.id === reuseId)) {
+    messageHistory.splice(index, 1);
+    if (el) el.remove();
+  } else {
+    messageHistory[index].id = reuseId;
+    if (el) el.id = `msg-${reuseId}`;
+  }
+  return true;
+}
+
+function pushOptimisticPlayerEntry(content, utterance) {
+  const incoming = utterance ? { content, utterance } : { content };
+  const decision = decideUnansweredPlayerInput(messageHistory, incoming);
+  if (!decision.append) return decision.reuseId || `user-${Date.now()}`;
+  const id = `user-${Date.now()}`;
+  const entry = { id, role: 'user', content, sender: T('webview.sender.player') };
+  if (utterance && utterance.scope && utterance.scope !== 'public') entry.utterance = utterance;
+  messageHistory.push(entry);
+  renderMessage(entry);
+  return id;
+}
+
 function applyEntryPatch(patch) {
   if (!patch?.id) return;
   const idx = messageHistory.findIndex(m => m.id === patch.id);
@@ -56,10 +167,14 @@ function applyGameState(state, fullHistory) {
     let lastAddedEntry = null;
     for (const entry of state.entries) {
       if (!existingIds.has(entry.id)) {
-        messageHistory.push(entry);
-        renderMessage(entry);
-        if (entry.role === 'gm') {
-          lastAddedEntry = entry;
+        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry)) {
+          existingIds.add(entry.id);
+        } else {
+          messageHistory.push(entry);
+          renderMessage(entry);
+          if (entry.role === 'gm') {
+            lastAddedEntry = entry;
+          }
         }
       } else {
         const idx = messageHistory.findIndex(m => m.id === entry.id);
@@ -642,7 +757,7 @@ function renderOptions(options) {
       if (isInputLocked() || btn.disabled) return;
       window.speechSynthesis?.cancel();
 
-      const entryId = `user-${Date.now()}`;
+      const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
       vscode.postMessage({
@@ -654,10 +769,6 @@ function renderOptions(options) {
         entryId
       });
       clearAuthorsNote();
-      // UIにもPlayerメッセージとして追加
-      const entry = { id: entryId, role: 'user', content: displayText, sender: T('webview.sender.player') };
-      messageHistory.push(entry);
-      renderMessage(entry);
       optionsBar.innerHTML = '';
       scrollToBottom();
       saveState();

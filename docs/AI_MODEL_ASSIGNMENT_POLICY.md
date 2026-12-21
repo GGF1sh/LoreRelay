@@ -2,51 +2,45 @@
 
 > Status: Canonical model-routing policy
 > Owner preference: Keisuke
-> Updated: 2026-07-30 JST
+> Updated: 2026-12-22 JST
 
 ## Authority
 
 This file is the source of truth for model assignment in new LoreRelay handoffs.
 
-When an older chat, archived task, PR comment, Google Drive note, or historical section of `docs/AI_INTEGRATOR_CHAT_HANDOFF.md` names a retired model, this policy wins. Historical evidence does not need to be rewritten, but retired models must not be proposed for new work.
+The active subscriptions are **Claude, Grok, and Gemini**. Claude is the Chief Integrator.
 
-## Retired from new assignments
-
-Do not select or recommend any GPT / ChatGPT / Codex **5.5** model for new LoreRelay work.
-
-Reasoning:
-
-- GPT-5.6 Sol and 5.5 consume the same user cost tier, so choose 5.6 Sol when spending that tier.
-- GPT-5.6 Terra is approximately the appropriate replacement for work that previously used 5.5-level capability.
-- Keeping 5.5 in the option list adds routing ambiguity without a useful cost/performance role.
-
-This includes handoff prose: do not write `Codex 5.5`, `ChatGPT 5.5`, or another 5.5 variant as the next model.
+When an older chat, archived task, PR comment, Google Drive note, `docs/AI_INTEGRATOR_CHAT_HANDOFF.md`, or `docs/AI_REVIEW_BACKLOG.md` names a different integrator or model, this policy wins. Historical evidence does not need to be rewritten.
 
 ## Default routing
 
-| Role | AI / Model | Reasoning | Use |
-| --- | --- | --- | --- |
-| Chief Integrator | ChatGPT 5.6 Thinking | High | architecture, orchestration, repo-wide verification |
-| Critical runtime implementation / repair | Codex 5.6 Sol | Very High | difficult correctness-critical code and high-risk state transitions |
-| Large normal implementation | Codex 5.6 Terra | High | substantial implementation where Sol is unnecessary |
-| Normal design / organization | ChatGPT 5.4 or a current bounded-design model | appropriate | bounded design work |
-| Normal implementation / repair | Codex 5.4 or a current bounded-code model | appropriate | bounded code work |
-| Small mechanical repair / tests | Codex 5.4 mini or a current small-code model | appropriate | small touch set |
-| Narrow race / state machine audit | o3 | narrow | crash windows / concurrency only |
-| Independent adversarial architecture | Gemini Pro | High | design attack / second architecture review |
-| Broad same-pattern audit | Gemini Flash | appropriate | bulk audit |
-| UX / onboarding / product flow | Claude Sonnet | High | UX and product-flow lane |
-| Gameplay exploit / boredom breaker | Grok | adversarial | dominant strategy / repetitive loop attacks |
-| Repo engineer in local IDE | Antigravity / Gemini | High | direct local implementation when suitable |
+| Role | AI / Model | Client | Effort | Use |
+| --- | --- | --- | --- | --- |
+| Chief Integrator | Claude Opus 5.6 | Claude Code | High | architecture, orchestration, integration, merge-readiness report |
+| Critical runtime implementation / repair | Claude Opus 5.6 | Claude Code | xHigh | save integrity, high-risk state transitions, races, crash windows |
+| Normal implementation / repair | Grok 4.7 | Grok Build | High | bounded code work with a written brief |
+| Small mechanical repair / docs | Claude Sonnet 5.6 | Claude Code | Medium | wording, small touch set, document cleanup |
+| Independent review before merge | Gemini 4 Carbon | Antigravity | High | High-risk changes, adversarial architecture review |
+| Broad same-pattern audit | Gemini 4 Neon | Antigravity | Medium | bulk audit; not an acceptance verdict for High-risk work |
+| Gameplay exploit / boredom breaker | Grok 4.7 | Grok Build | Medium | dominant strategy / repetitive loop attacks |
+
+This is a starting allocation, not a benchmark result on LoreRelay. Revise it when actual results disagree.
 
 ## Routing rule
 
-1. Use **5.6 Sol** when the task genuinely needs the highest OpenAI implementation tier.
-2. Use **5.6 Terra** for substantial work that does not justify Sol.
-3. Use smaller/current bounded models for mechanical or narrow work.
-4. Never fall back to 5.5 merely because an old handoff or task packet names it.
-5. Always include the exact current model and reasoning level in a handoff.
+1. Keep one implementation lane at a time. The Chief Integrator writes the brief and assigns the lane.
+2. When independent review is required, use a different AI from the one that implemented the change. The verification policy decides whether review is required.
+3. Always include the exact current model and effort in a handoff.
+4. Select the model explicitly. Do not rely on a client's default; Grok Build may default to an older model.
+5. If a listed model or effort is unavailable in the client, stop and tell the Chief Integrator. Do not substitute silently.
+6. Merge authorization is unchanged and stays with `00_LORE_RELAY_WORKFLOW.md` and `docs/AI_WORKFLOW.md`.
+
+## Retired from new assignments
+
+Do not assign new LoreRelay development work to ChatGPT, Codex, or o3 unless the owner asks for it. Do not use the older Claude, Grok, or Gemini models named in past task packets.
+
+This covers development work only. It does not remove or deprecate any GM connection that LoreRelay offers to players, including Codex App Server.
 
 ## Historical references
 
-Existing merged PRs, review comments, task reports, and old handoff snapshots may retain 5.5 names as historical evidence. Do not edit those solely to erase the name. The prohibition applies to new routing decisions and new handoff wording.
+Existing merged PRs, review comments, task reports, and old handoff snapshots may retain retired model names as historical evidence. Do not edit those solely to erase the name. The rule applies to new routing decisions and new handoff wording.

@@ -111,8 +111,21 @@ async function main() {
         waiting.entries.push(user(4, '返事のない発言'));
         const w = harness(waiting);
         await w.handlers.handleUndoLastTurn();
-        assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2']);
+        assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3', 'turn-3'], 'a failed send does not cost an answered turn');
         w.done();
+    }
+    // 1d. Cancelled sends before the answered one go too, and a hand-written correction of an earlier turn stays.
+    {
+        const state = threeTurns();
+        state.entries.splice(4, 0, user('2b', '[whisper:npc:npc_ren]', envelope('whisper', '取り消した秘密', 'npc:npc_ren')));
+        const [first, source, last] = [state.narrativeMemory.records[0], state.entries[1], state.entries.at(-1)];
+        const digest = memoryCore.narrativeEvidenceDigest;
+        state.narrativeMemory.records.push({ ...first, id: 'nm_hand', kind: 'correction', content: '風鈴は緑', origin: 'player', sourceId: source.id, sourceHash: digest(source), anchorId: last.id, anchorHash: digest(last) });
+        const h = harness(state);
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(h.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2']);
+        assert.deepEqual(active(h.read()), ['風鈴を返す', '風鈴は緑']);
+        h.done();
     }
     // 1c. Regenerating works in an adventure with memories and resends the whisper as a whisper.
     {
@@ -122,7 +135,7 @@ async function main() {
         await h.handlers.handleRegenerateLastTurn();
         assert.deepEqual(h.history().map(e => e.id), ['user-1', 'turn-1', 'user-2'], 'the player line stays for the new reply');
         assert.equal(h.sent.length, 1);
-        assert.match(h.sent[0], /\[whisper:npc:npc_mina\]\n/);
+        assert.match(h.sent[0], /^\n\[whisper:npc:npc_mina\]\n/);
         assert.deepEqual(active(h.read()), ['風鈴を返す']);
         h.done();
     }
@@ -224,7 +237,12 @@ async function main() {
             scope === 'public' ? user(1, '手紙をなくした') : user(1, `[${scope}]`, envelope(scope, SECRET, scope === 'whisper' ? 'npc:npc_mina' : undefined)), reply, [vow(extra)]);
         const select = (state, options = {}) => memoryCore.selectNarrativeContext(state, { maxChars: 900, playerAction: 'レンに話しかける', npcNames, ...options });
         const kept = turn('whisper');
-        assert.match(select(kept).promptText, /誰にも言わない \[whispered: only the protagonist and ミナ know this/);
+        const full = select(kept).promptText;
+        assert.match(full, /whispered: only the protagonist and ミナ know this[^\n]*\] ミナ: 手紙のことを誰にも言わない/);
+        for (let cut = 0; cut <= full.length; cut++) {
+            const prompt = full.slice(0, cut);
+            assert.ok(!prompt.includes('手紙') || prompt.includes('only the protagonist and ミナ know this'), `cut at ${cut}`);
+        }
         for (let maxChars = 0; maxChars < 400; maxChars += 10) {
             const prompt = select(kept, { maxChars }).promptText;
             assert.equal(prompt.includes('手紙のこと'), prompt.includes('only the protagonist and ミナ'), `budget ${maxChars}`);
@@ -232,6 +250,16 @@ async function main() {
         assert.equal(select(kept, { surface: 'companion', viewerId: 'npc:npc_ren' }).selected.length, 0, 'someone who was not addressed gets nothing');
         assert.equal(select(kept, { surface: 'companion', viewerId: 'npc:npc_mina' }).selected.length, 1);
         assert.equal(memoryCore.projectProtagonistView(kept, { npcNames }).records.length, 1, 'the player still sees it');
+        // A party companion is addressed by a bare ID.
+        {
+            const state = { entries: [user(1, '[whisper:alice]', envelope('whisper', SECRET, 'alice')), gm(1, reply)] };
+            for (const who of [{ npcId: 'alice' }, { npcId: undefined, personId: 'npc:alice' }, { npcId: undefined, personName: 'アリス' }]) {
+                const [record] = memoryCore.appendNarrativeProposals(state, [vow(who)], 'auto', npcNames, 'turn-1', '', { alice: 'アリス' }).records;
+                assert.deepEqual([record.person.id, record.approval], ['alice', 'accepted']);
+            }
+            const known = knowledgeCore.applyNarrativeKnowledgeProposals(state, [{ personId: 'アリス', content: SECRET, confidence: 'confirmed', channel: 'told', sourceRole: 'user', quote: SECRET }], 'auto', 'turn-1', '', npcNames, { alice: 'アリス' });
+            assert.deepEqual(known.beliefs.map(b => [b.personId, b.approval]), [['alice', 'accepted']]);
+        }
         assert.equal(turn('whisper', { npcId: 'npc_ren' }).narrativeMemory.records[0].approval, 'pending', 'Ren was not addressed: the player decides');
         assert.match(select(turn('thought')).promptText, /nobody else knows the thought/);
         assert.match(select(turn('covert')).promptText, /only if it was discovered/);
@@ -252,6 +280,15 @@ async function main() {
         assert.deepEqual(know('whisper', 'npc:npc_ren'), []);
         assert.deepEqual(know('thought', 'npc:npc_mina'), []);
         assert.deepEqual(know('thought', 'player'), ['player']);
+        // The narrator's own words about a private exchange do not make an outsider know it, and suspicion stays usable.
+        const claim = (scope, personId, confidence) => knowledgeCore.applyNarrativeKnowledgeProposals(
+            { entries: [scope === 'public' ? user(1, 'やあ') : user(1, `[${scope}]`, envelope(scope, SECRET, 'npc:npc_mina')), gm(1, reply)] },
+            [{ personId, content: 'x', confidence, channel: 'witness', sourceRole: 'gm', quote: 'ミナは手紙のこと' }], 'auto', 'turn-1', '', npcNames).beliefs[0].approval;
+        assert.deepEqual([claim('whisper', 'npc_ren', 'confirmed'), claim('thought', 'npc_ren', 'suspected'), claim('whisper', 'npc_mina', 'confirmed'),
+            claim('public', 'npc_ren', 'suspected'), claim('direction', 'npc_ren', 'confirmed')], ['pending', 'pending', 'accepted', 'accepted', 'accepted']);
+        const twice = knowledgeCore.applyNarrativeKnowledgeProposals({ entries: [user(1, 'やあ'), gm(1, reply)] }, ['limited', 'gm'].map((visibility, i) => (
+            { personId: ['npc_ren', 'npc_mina'][i], content: '同じ事実', confidence: 'confirmed', channel: 'witness', sourceRole: 'gm', quote: 'ミナは手紙のこと', visibility })), 'auto', 'turn-1', '', npcNames);
+        assert.deepEqual(['npc:npc_ren', 'npc:npc_mina'].map(id => knowledgeCore.projectKnowledge(twice, id, 'companion').length), [1, 0], 'a GM-only fact is not merged into a known one');
         const hidden = { facts: [{ id: 'f', visibility: 'gm' }], beliefs: [{ id: 'b', factId: 'f', personId: 'player', belief: 'x', approval: 'accepted' }] };
         assert.deepEqual(['gm', 'companion', 'public'].map(surface => knowledgeCore.projectKnowledge(hidden, 'player', surface).length), [1, 0, 0]);
     }

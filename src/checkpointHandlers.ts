@@ -366,9 +366,10 @@ export async function handleUndoLastTurn(): Promise<void> {
         return;
     }
     await runTimelineRestore(ws, 'undo-last-turn', async () => {
-        // The undone turn includes the player's line, or a cancelled whisper would stay in the story.
-        const kept = truncateHistoryOneTurn(history);
-        if (kept[kept.length - 1]?.role === 'user') kept.pop();
+        // An unanswered line is undone by itself. An answered turn includes the player's lines, or a cancelled whisper would stay.
+        const kept = [...history];
+        if (kept[kept.length - 1]?.role === 'gm') kept.pop();
+        while (kept[kept.length - 1]?.role === 'user') kept.pop();
         setGameEntryHistoryWithSeenIds(kept);
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();
@@ -561,7 +562,8 @@ export async function handleRegenerateLastTurn(): Promise<void> {
             envelope: resendUtterance(lastUtterance, { scope: 'public' }),
         })
         : lastUserAction;
-    const regenPrompt = t('gm.prompt.regenerate', { action: regenAction });
+    // A private tag is only read at the start of a line.
+    const regenPrompt = t('gm.prompt.regenerate', { action: lastUtterance ? '\n' + regenAction : regenAction });
     const provider = getGmProvider();
     if (provider === 'clipboard') {
         await fallbackToClipboard(regenPrompt, provider);

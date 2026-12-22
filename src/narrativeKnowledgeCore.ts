@@ -207,14 +207,21 @@ export function activeBeliefs(knowledge: NarrativeKnowledge): NarrativeBelief[] 
     return [...latest.values()].filter(belief => belief.approval === 'accepted');
 }
 
-/** Whispers address "npc:<id>". A bare registry ID or a unique registered name means the same person. */
-function knownPersonId(raw: string, npcNames: Record<string, string>): string {
-    if (Object.prototype.hasOwnProperty.call(npcNames, raw)) return 'npc:' + raw;
-    const named = Object.keys(npcNames).filter(id => npcNames[id] === raw);
-    return named.length === 1 ? 'npc:' + named[0] : raw;
+const has = (names: Record<string, string>, id: string): boolean => Object.prototype.hasOwnProperty.call(names, id);
+
+/** Whispers address "npc:<registry ID>" or a bare party ID. Another spelling or a unique name means the same person. */
+export function knownPersonId(raw: string, npcNames: Record<string, string>, party: Record<string, string>): string {
+    if (has(party, raw)) return raw;
+    if (has(npcNames, raw)) return 'npc:' + raw;
+    const bare = raw.replace(/^npc:/, '');
+    if (has(party, bare) && !has(npcNames, bare)) return bare;
+    const named = [...Object.keys(npcNames).filter(id => npcNames[id] === raw).map(id => 'npc:' + id),
+        ...Object.keys(party).filter(id => party[id] === raw)];
+    return named.length === 1 ? named[0] : raw;
 }
 
-export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string, npcNames: Record<string, string> = {}): NarrativeKnowledge | undefined {
+export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string,
+    npcNames: Record<string, string> = {}, party: Record<string, string> = {}): NarrativeKnowledge | undefined {
     const prior = readNarrativeKnowledge(state.narrativeKnowledge);
     const entries = Array.isArray(state.entries) ? state.entries.filter((entry: any) => entry && typeof entry.id === 'string' && typeof entry.content === 'string') as Entry[] : [];
     const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, entries);
@@ -228,7 +235,7 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
         const proposal = object(raw);
         const content = text(proposal.content);
         const quote = text(proposal.quote);
-        const personId = knownPersonId(text(proposal.personId, 120), npcNames);
+        const personId = knownPersonId(text(proposal.personId, 120), npcNames, party);
         if (!content || !quote || !personId || !gm) continue;
         if (!CONFIDENCE.includes(proposal.confidence as typeof CONFIDENCE[number])) continue;
         if (!CHANNEL.includes(proposal.channel as typeof CHANNEL[number])) continue;
@@ -241,7 +248,7 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
         if (heard && source === user && !isAudience) continue;
         const id = 'nk_' + digest([turnId, personId, content, quote]).slice(0, 32);
         if (knowledge.beliefs.some(belief => belief.id === id) || knowledge.beliefs.length >= 2000) continue;
-        const factId = 'fact_' + digest([text(proposal.subjectRef, 120), content]).slice(0, 32);
+        const factId = 'fact_' + digest([text(proposal.subjectRef, 120), content, ...(proposal.visibility === 'gm' ? ['gm'] : [])]).slice(0, 32);
         if (!knowledge.facts.some(fact => fact.id === factId)) {
             knowledge.facts.push({
                 id: factId,
@@ -252,24 +259,29 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
             });
         }
         // The host knows who heard private words. "Tell no one" is still something that person was told.
-        const weak = (heard && source === user ? UNSTATED : WEAK).test(quote) || proposal.confidence !== 'confirmed';
+        // A suspicion or a mistake is labelled as one, so doubtful words do not weaken it.
+        const weak = proposal.confidence === 'confirmed' && (heard?.scope === 'whisper' && source === user ? UNSTATED : WEAK).test(quote);
+        // The narrator says that someone else noticed private words. Keep it, but do not use it as knowledge by itself.
+        const overheard = heard !== undefined && heard.scope !== 'direction' && source === gm && !isAudience;
         knowledge.beliefs.push({
             id, factId, personId, belief: text(proposal.belief) || content,
             confidence: proposal.confidence as NarrativeBelief['confidence'],
             channel: proposal.channel as NarrativeBelief['channel'],
             quote, quoteHash: digest(quote), anchorId: gm.id,
-            approval: mode === 'review' || weak || proposal.visibility === 'public' ? 'pending' : 'accepted',
+            approval: mode === 'review' || weak || overheard || proposal.visibility === 'public' ? 'pending' : 'accepted',
         });
     }
     if (!prior.shouldPersist && knowledge.facts.length === 0 && knowledge.beliefs.length === 0 && knowledge.utterances.length === 0) return undefined;
     return knowledge;
 }
 
-/** Public surfaces and other companions receive no one else's limited belief text. */
-export function projectKnowledge(knowledge: NarrativeKnowledge, viewerId: string | undefined, surface: 'public' | 'companion' | 'gm'): string[] {
+/** Public surfaces and other companions receive no one else's limited belief. */
+export function visibleBeliefs(knowledge: NarrativeKnowledge, viewerId: string | undefined, surface: 'public' | 'companion' | 'gm'): NarrativeBelief[] {
     if (surface === 'public') return [];
     const gmOnly = new Set(knowledge.facts.filter(fact => fact.visibility === 'gm').map(fact => fact.id));
     return activeBeliefs(knowledge)
-        .filter(belief => surface === 'gm' || (belief.personId === viewerId && !gmOnly.has(belief.factId)))
-        .map(belief => belief.belief);
+        .filter(belief => surface === 'gm' || (belief.personId === viewerId && !gmOnly.has(belief.factId)));
+}
+export function projectKnowledge(knowledge: NarrativeKnowledge, viewerId: string | undefined, surface: 'public' | 'companion' | 'gm'): string[] {
+    return visibleBeliefs(knowledge, viewerId, surface).map(belief => belief.belief);
 }

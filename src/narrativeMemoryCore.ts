@@ -2,7 +2,8 @@ import { createHash } from 'crypto';
 import {
     reconcileNarrativeKnowledge,
     activeBeliefs,
-    projectKnowledge,
+    knownPersonId,
+    visibleBeliefs,
     evidenceText,
     exchangeUtterance,
     type NarrativeBelief,
@@ -55,8 +56,10 @@ export function readNarrativeMemory(raw: unknown): NarrativeMemory {
 /** Missing source = undone. Changed source = review again; never hydrate stale prose. */
 export function reconcileNarrativeMemory(raw: unknown, entries: Entry[]): NarrativeMemory {
     const byId = new Map(entries.map(e => [e.id, e]));
-    return { format: 1, records: readNarrativeMemory(raw).records.filter(r => byId.has(r.sourceId) && byId.has(r.anchorId)).map(r => {
-        const source = byId.get(r.sourceId)!;
+    return { format: 1, records: readNarrativeMemory(raw).records.filter(r => byId.has(r.sourceId) && (byId.has(r.anchorId) || r.origin === 'player')).map(row => {
+        const source = byId.get(row.sourceId)!;
+        // What the player wrote by hand about a surviving message outlives the turn during which they wrote it.
+        const r = byId.has(row.anchorId) ? row : { ...row, anchorId: source.id, anchorHash: narrativeEvidenceDigest(source) };
         const changed = narrativeEvidenceDigest(source) !== r.sourceHash
             || narrativeEvidenceDigest(byId.get(r.anchorId)!) !== r.anchorHash || source.excludedFromPrompt;
         if (!changed || r.approval === 'rejected') return r;
@@ -71,7 +74,7 @@ export function activeNarrativeRecords(memory: NarrativeMemory): NarrativeRecord
 }
 /** Proposals carry evidence, not authority. Host assigns identity and source hashes. */
 export function appendNarrativeProposals(state: Record<string, any>, proposals: unknown, mode: 'auto' | 'review',
-    npcNames: Record<string, string>, turnId: string, playerAction: string): NarrativeMemory {
+    npcNames: Record<string, string>, turnId: string, playerAction: string, party: Record<string, string> = {}): NarrativeMemory {
     const entries = narrativeEntries(state);
     const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
     if (!Array.isArray(proposals)) return memory;
@@ -101,6 +104,10 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
         if (!person && text(p.npcId) && Object.prototype.hasOwnProperty.call(npcNames, p.npcId))
             person = { id: 'npc:' + p.npcId, npcId: p.npcId, name: npcNames[p.npcId] };
         if (!person && text(p.personId)) person = memory.records.find(r => r.person.id === p.personId && !r.needsIdentity)?.person;
+        if (!person) {
+            const id = [p.npcId, p.personId, p.personName].map(v => knownPersonId(text(v, 100), npcNames, party)).find(v => Object.prototype.hasOwnProperty.call(party, v));
+            if (id) person = { id, name: party[id] };
+        }
         if (!person && !text(p.personName, 100)) continue;
         const sameName = !person && (memory.records.some(r => r.person.name === text(p.personName, 100))
             || Object.values(npcNames).includes(text(p.personName, 100)));
@@ -225,15 +232,15 @@ function isUtteranceAuthorized(
     return utterance.speakerId === viewerId || utterance.targetId === viewerId;
 }
 
-/** Says who shares a private exchange. It is part of the line, so a budget cut can never drop it and keep the secret. */
+/** Says who shares a private exchange. It stands before the content, so cutting the text short can never keep the secret without it. */
 function privacyNote(utterance: KnowledgeUtterance | undefined, nameOf: (id: string) => string): string {
     if (utterance?.scope === 'whisper') {
         const people = [utterance.speakerId, utterance.targetId ?? ''].filter(Boolean)
             .map(id => id === 'player' ? 'the protagonist' : nameOf(id));
-        return ` [whispered: only ${people.join(' and ')} know this unless it was revealed later]`;
+        return `; whispered: only ${people.join(' and ')} know this unless it was revealed later`;
     }
-    if (utterance?.scope === 'thought') return " [recorded during the protagonist's private thought: nobody else knows the thought]";
-    if (utterance?.scope === 'covert') return ' [recorded during a covert act: others know of the act only if it was discovered]';
+    if (utterance?.scope === 'thought') return "; recorded during the protagonist's private thought: nobody else knows the thought";
+    if (utterance?.scope === 'covert') return '; recorded during a covert act: others know of the act only if it was discovered';
     return '';
 }
 
@@ -264,12 +271,7 @@ export function selectNarrativeContext(
     const authorizedRecords = allActiveRecords.filter(record =>
         isUtteranceAuthorized(exchangeUtterance(entries, utteranceByEntryId, record.sourceId), surface, viewerId),
     );
-    const allowedBeliefTexts = new Set(projectKnowledge(knowledge, viewerId, surface));
-    const authorizedBeliefs: NarrativeBelief[] = surface === 'public'
-        ? []
-        : activeBeliefs(knowledge).filter(belief =>
-            (surface === 'gm' || belief.personId === viewerId) && allowedBeliefTexts.has(belief.belief),
-        );
+    const authorizedBeliefs: NarrativeBelief[] = visibleBeliefs(knowledge, viewerId, surface);
 
     const currentLocationId = text(state.world?.currentLocationId, 100) || undefined;
     const personNames = new Map<string, string>();
@@ -383,8 +385,8 @@ export function selectNarrativeContext(
             + (isOpenPromise ? 15 : 0);
         const line = surface === 'companion'
             ? `[${r.kind}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '')
-            : `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '')
-                + privacyNote(exchangeUtterance(entries, utteranceByEntryId, r.sourceId), id => personNames.get(id) ?? id);
+            : `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}${privacyNote(exchangeUtterance(entries, utteranceByEntryId, r.sourceId), id => personNames.get(id) ?? id)}] ${r.person.name}: ${r.content}`
+                + (r.due ? ` (world day ${r.due.value})` : '');
         candidates.push({
             id: r.id,
             category: r.kind,
@@ -569,7 +571,7 @@ export function projectProtagonistView(
         ? memory.records
         : memory.records.filter(r => isUtteranceAuthorized(exchangeUtterance(entries, utteranceByEntryId, r.sourceId), 'public', 'player'));
 
-    const playerOwnTexts = new Set(projectKnowledge(knowledge, 'player', 'companion'));
+    const playerOwn = new Set(visibleBeliefs(knowledge, 'player', 'companion').map(b => b.id));
     const liveBeliefs = activeBeliefs(knowledge);
 
     const isPlayerToldUtterance = (belief: NarrativeBelief): boolean => {
@@ -587,7 +589,7 @@ export function projectProtagonistView(
 
     const protagonistKnowledge: ProjectedProtagonistBelief[] = [];
     for (const b of liveBeliefs) {
-        const isOwn = b.personId === 'player' && playerOwnTexts.has(b.belief);
+        const isOwn = b.personId === 'player' && playerOwn.has(b.id);
         const isSharedByPlayer = b.personId !== 'player' && isPlayerToldUtterance(b);
         if (!isOwn && !isSharedByPlayer) continue;
         protagonistKnowledge.push({

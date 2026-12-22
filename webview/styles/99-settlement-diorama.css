@@ -26,6 +26,40 @@
     background: rgba(74, 144, 226, 0.18);
 }
 
+#world-diorama.is-expanded {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0.6rem 0.8rem;
+    border: 0;
+    overflow: auto;
+    color: var(--vscode-foreground, #ccc);
+    background: var(--vscode-editor-background, #1e1e1e);
+}
+
+#pane-world .world-diorama-zoom-btn.is-active {
+    border-color: var(--vscode-focusBorder, #4a90e2);
+    background: rgba(74, 144, 226, 0.32);
+}
+
+.world-diorama-town-controls {
+    display: inline-flex;
+    gap: 0.3rem;
+}
+
+.world-diorama-town-controls.hidden {
+    display: none !important;
+}
+
+#world-diorama-kit option {
+    color: var(--vscode-dropdown-foreground, #ddd);
+    background: var(--vscode-dropdown-background, #222);
+}
+
 .world-diorama-zoom-btn:focus-visible {
     outline: 2px solid var(--vscode-focusBorder, #4a90e2);
     outline-offset: 1px;

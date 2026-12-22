@@ -1,0 +1,225 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Kit-drawn town view: style kit files, the unknown-shape fallback, and the fallback to the box view.
+ * Runs the real webview modules and the packaged Three.js; only the GPU and the page are stand-ins.
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = path.join(__dirname, '..');
+const modules = path.join(root, 'webview', 'modules');
+const { SETTLEMENT_BUILDING_LOTS, SETTLEMENT_BUILDING_TYPES } = require(path.join(root, 'out', 'settlementTownCore.js'));
+const { buildSettlementDioramaSnapshot } = require(path.join(root, 'out', 'settlementDioramaCore.js'));
+
+const kitFiles = fs.readdirSync(modules).filter((f) => /^86g-town-kit-.*\.js$/.test(f)).sort();
+const read = (f) => fs.readFileSync(path.join(modules, f), 'utf8');
+
+/** A page with just enough DOM for the diorama module, and a renderer that records what it is asked to draw. */
+function createPage({ webgl = true, saved = null } = {}) {
+    const elements = new Map();
+    const make = (id) => {
+        const classes = new Set();
+        const listeners = {};
+        return {
+            id, style: {}, attributes: {}, children: [], textContent: '', innerHTML: '', value: '', clientWidth: 600, clientHeight: 400,
+            classList: {
+                add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c),
+                toggle: (c, on = !classes.has(c)) => { if (on) { classes.add(c); } else { classes.delete(c); } return on; },
+            },
+            setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; },
+            replaceChildren(...list) { this.children = list; }, querySelectorAll: () => [],
+            addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+            fire(type, event = {}) { for (const fn of listeners[type] || []) { fn(event); } },
+            getBoundingClientRect: () => ({ left: 0, top: 0, right: 600, bottom: 400, width: 600, height: 400 }),
+            getContext: (kind) => (kind === '2d'
+                ? { createLinearGradient: () => ({ addColorStop() {} }), fillRect() {} }
+                : (webgl ? {} : null)),
+        };
+    };
+    const store = new Map(saved ? [['lorerelay.townView', JSON.stringify(saved)]] : []);
+    const loaded = [];
+    const sandbox = {
+        console: { error() {}, warn() {}, log() {} },
+        performance: { now: () => 0 }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+        localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) },
+        document: {
+            createElement: () => make(''), addEventListener() {}, head: { appendChild() {} },
+            getElementById: (id) => { if (!elements.has(id)) { elements.set(id, make(id)); } return elements.get(id); },
+        },
+        T: (key) => key, currentLocale: 'ja', worldMapMode: 'diorama',
+    };
+    sandbox.window = sandbox;
+    sandbox.innerHeight = 800;
+    sandbox.WebGLRenderingContext = function WebGLRenderingContext() {};
+    sandbox.addEventListener = (type, fn) => { if (type === 'DOMContentLoaded') { loaded.push(fn); } };
+    const context = vm.createContext(sandbox);
+    const run = (code, name) => vm.runInContext(code, context, { filename: name });
+    run(fs.readFileSync(path.join(root, 'webview', 'vendor', 'three.min.js'), 'utf8'), 'three.min.js');
+    run(`THREE.WebGLRenderer = class {
+        constructor() { this.shadowMap = {}; this.drawn = []; }
+        setPixelRatio() {} setSize() {} compile() {} dispose() {}
+        render(scene) { this.drawn.push(scene); }
+    };`);
+    for (const file of ['86c-settlement-diorama.js', '86f-town-engine.js', ...kitFiles]) { run(read(file), file); }
+    loaded.forEach((fn) => fn());
+    return { run, sandbox, store, el: (id) => sandbox.document.getElementById(id) };
+}
+
+function snapshot(options = { includeTown: true }) {
+    const tiles = [];
+    const rows = ['##G###', '......', '.II.Q.', '.II...', 'rrrrrr', '~~=~~~'];
+    const names = { '.': ['empty', ''], '#': ['wall', '城壁'], G: ['gate', '門'], '~': ['water', '海'], '=': ['floor', '桟橋'], r: ['floor', '通り'], I: ['floor', '宿屋'], Q: ['floor', '謎の館'] };
+    rows.forEach((row, y) => [...row].forEach((c, x) => tiles.push({ x, y, z: 0, code: names[c][0], label: names[c][1] })));
+    return buildSettlementDioramaSnapshot({
+        view: { version: 1, settlementId: 't', name: 't', layerId: 'z0', layers: [], legend: [], width: 6, height: 6, tiles, markers: [] },
+        options: { theme: 'fantasy', includeLabels: true, ...options },
+    });
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+async function show(page, snap) {
+    page.sandbox.__snap = snap;
+    page.run('_dioramaWorldMsg = { enableSettlementDiorama: true, settlementDiorama: __snap }; renderSettlementDiorama();');
+    await flush();
+}
+const state = (page) => JSON.parse(page.run(`JSON.stringify({
+    town: Boolean(_dioramaThree && _dioramaThree.town), box: Boolean(_dioramaThree && _dioramaThree.group),
+    drawnIsTown: Boolean(_dioramaThree && _dioramaThree.town && _dioramaThree.renderer.drawn.at(-1) === _dioramaThree.town.scene),
+    warnings: _dioramaThree && _dioramaThree.town ? [..._dioramaThree.town.warnings] : [],
+})`));
+const noteHidden = (page) => page.el('world-diorama-town-note').classList.contains('hidden');
+
+(async () => {
+    // --- kits ------------------------------------------------------------------
+    const page = createPage();
+    assert.deepStrictEqual(JSON.parse(page.run('JSON.stringify(TOWN_LOTS)')), JSON.parse(JSON.stringify(SETTLEMENT_BUILDING_LOTS)),
+        'the webview and the planner use the same lot sizes');
+    const kits = page.run('TOWN_KITS');
+    assert.strictEqual(kits.length, kitFiles.length, 'one file registers one kit');
+    for (const kit of kits) {
+        for (const locale of ['en', 'ja', 'zh-CN', 'zh-TW']) { assert(kit.names[locale], `${kit.id} has a ${locale} name`); }
+        // Every type, variant and scenery shape draws without being replaced.
+        page.sandbox.__plan = everyBuilding();
+        for (const time of ['day', 'night']) {
+            const result = page.run(`(() => {
+                const town = buildTownScene(__plan, getTownKit(${JSON.stringify(kit.id)}), { time: '${time}' });
+                town.animate(1.5);
+                let triangles = 0;
+                let broken = 0;
+                town.scene.traverse((o) => {
+                    if (!o.isMesh) { return; }
+                    const p = o.geometry.attributes.position;
+                    triangles += p.count / 3;
+                    for (let i = 0; i < p.array.length; i++) { if (!Number.isFinite(p.array[i])) { broken++; } }
+                });
+                const out = { warnings: [...town.warnings], hits: town.hitMeshes.length, triangles, broken };
+                town.dispose();
+                return out;
+            })()`);
+            assert.deepStrictEqual([...result.warnings], [], `${kit.id} ${time}: no shape failed`);
+            assert.strictEqual(result.broken, 0, `${kit.id} ${time}: all coordinates are numbers`);
+            assert(result.hits >= page.sandbox.__plan.buildings.length, `${kit.id} ${time}: every building can be pointed at`);
+            assert(result.triangles > 5000 && result.triangles < 600000, `${kit.id} ${time}: ${result.triangles} vertices/3 is a sane weight`);
+        }
+    }
+    const pickKit = (choice, theme) => page.run(`resolveTownKit(${JSON.stringify(choice)}, ${JSON.stringify(theme)}).id`);
+    assert.strictEqual(pickKit('auto', 'eastern'), 'japan', 'an eastern world gets the Japanese kit');
+    assert.strictEqual(pickKit('auto', 'fantasy'), 'fantasy');
+    assert.strictEqual(pickKit('auto', 'scifi'), 'fantasy', 'a theme without a kit uses the base kit');
+    assert.strictEqual(pickKit('japan', 'fantasy'), 'japan', 'the player choice wins');
+    assert.strictEqual(pickKit('removed_kit', 'eastern'), 'japan', 'a saved kit that no longer exists follows the world');
+
+    // --- a kit without a shape, or with a broken one, draws its house ------------
+    page.sandbox.__plan = everyBuilding();
+    const partial = page.run(`(() => {
+        const calls = {};
+        const count = (name) => (t) => { calls[name] = (calls[name] || 0) + 1; t.box(1, 1, 1, '#ffffff', 0, 0.5, 0); };
+        const town = buildTownScene(__plan, { id: 'half', names: {}, shapes: (t) => ({
+            house: () => count('house')(t), inn: () => { throw new Error('broken inn'); },
+        }) }, { time: 'day' });
+        return { calls, warnings: [...town.warnings] };
+    })()`);
+    assert.strictEqual(partial.calls.house, SETTLEMENT_BUILDING_TYPES.length, 'missing and broken types all became the kit\'s house');
+    assert.strictEqual(partial.warnings.length, 1, 'the broken shape is reported once');
+    assert(/half\.inn: broken inn/.test(partial.warnings[0]));
+
+    // --- box view is the default; the town is opt-in and remembered ----------------
+    await show(page, snapshot());
+    assert.deepStrictEqual(state(page), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'boxes unless the player chooses the town');
+    page.el('world-diorama-view-town').fire('click');
+    await flush();
+    assert.deepStrictEqual(state(page), { town: true, box: false, drawnIsTown: true, warnings: [] }, 'one click shows the town');
+    assert.strictEqual(noteHidden(page), true);
+    page.el('world-diorama-time').fire('click');
+    assert.strictEqual(page.run('_townPrefs.time'), 'night');
+    assert.deepStrictEqual(JSON.parse(page.store.get('lorerelay.townView')), { view: 'town', kit: 'auto', time: 'night' }, 'the choice is kept in this Webview');
+    page.el('world-diorama-kit').fire('change', { target: { value: 'japan' } });
+    await flush();
+    assert(/^town:japan:/.test(page.run('_lastDioramaViewKey')), 'the kit menu redraws with that kit');
+    page.el('world-diorama-view-box').fire('click');
+    await flush();
+    assert.deepStrictEqual(state(page), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'back to boxes');
+
+    // --- the town fails: boxes and a note, and choosing it again retries --------------
+    const failing = createPage({ saved: { view: 'town' } });
+    failing.run('globalThis.__real = buildTownScene; buildTownScene = () => { throw new Error("no GPU memory"); };');
+    await show(failing, snapshot());
+    assert.deepStrictEqual(state(failing), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'a failed town falls back to boxes');
+    assert.strictEqual(noteHidden(failing), false, 'and says so');
+    assert.strictEqual(failing.el('world-diorama-town-note').textContent, 'webview.world.dioramaTownFailed');
+    failing.run('buildTownScene = __real;');
+    failing.el('world-diorama-view-town').fire('click');
+    await flush();
+    assert.strictEqual(state(failing).town, true, 'choosing the town again retries');
+    assert.strictEqual(noteHidden(failing), true);
+
+    // --- places without a town plan (cellars, vehicle decks, older hosts) stay boxes ----
+    const noPlan = createPage({ saved: { view: 'town' } });
+    await show(noPlan, snapshot({}));
+    assert.deepStrictEqual(state(noPlan), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'no plan: boxes');
+    assert.strictEqual(noPlan.el('world-diorama-town-note').textContent, 'webview.world.dioramaTownNotHere');
+    await show(noPlan, snapshot());
+    assert.strictEqual(state(noPlan).town, true, 'the town returns where there is a plan');
+
+    // --- no WebGL: neither 3D view can draw; the existing message and marker list stay ----
+    const noGl = createPage({ webgl: false, saved: { view: 'town' } });
+    noGl.sandbox.__LR_THREE_SCRIPT_URI__ = '';
+    await show(noGl, snapshot());
+    assert.strictEqual(noGl.run('_dioramaThree'), null, 'no renderer is created');
+    assert.strictEqual(noGl.el('world-diorama-stage').classList.contains('hidden'), true);
+    assert.strictEqual(noGl.el('world-diorama-unavailable').classList.contains('hidden'), false, 'the existing message shows');
+
+    // --- a damaged preference is ignored ---------------------------------------------
+    const odd = createPage({ saved: { view: 'castle', kit: 7, time: 'noon' } });
+    assert.deepStrictEqual(JSON.parse(odd.run('JSON.stringify(_townPrefs)')), { view: 'box', kit: 'auto', time: 'day' });
+
+    console.log(`webview town view: all passed (${kits.map((k) => k.id).join(', ')})`);
+})().catch((error) => {
+    console.error(error.stack || String(error));
+    process.exit(1);
+});
+
+/** One of each building type and every kind of ground, whatever the settlement data happens to hold. */
+function everyBuilding() {
+    const width = 24;
+    const rows = Array.from({ length: 24 }, (_, y) => {
+        if (y === 0) { return 'xxxxxGxxxxxxxxxxxxxxxxxx'; }
+        if (y === 18) { return 'p'.repeat(width); }
+        if (y > 18) { return 'wwwdwwwwwbwwwwwwwwwwwwww'; }
+        return y === 9 ? 'r'.repeat(width) : '.'.repeat(width);
+    });
+    const buildings = SETTLEMENT_BUILDING_TYPES.map((type, i) => {
+        const [w, d] = SETTLEMENT_BUILDING_LOTS[type];
+        return { id: `b${i}`, type, x: 1 + (i % 4) * 5, y: 2 + Math.floor(i / 4) * 5, w, d, front: i % 2 ? 2 : 0, variant: i % 4, label: type, ...(type === 'tower' ? { beacon: true } : {}) };
+    });
+    return {
+        width, depth: 24, cells: rows, buildings, wells: [{ x: 22, y: 5, label: 'well' }],
+        markers: [{ id: 'm1', x: 21, y: 9, kind: 'resident', label: 'r' }, { id: 'm2', x: 22, y: 9, kind: 'player', label: 'p' }, { id: 'm3', x: 20, y: 9, kind: 'incident', label: 'i' }],
+        focus: { x0: 0, y0: 0, x1: 23, y1: 23 }, revision: 'test',
+    };
+}

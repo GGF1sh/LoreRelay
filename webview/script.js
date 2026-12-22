@@ -21096,6 +21096,158 @@ let _lastDioramaRevision = null;
 let _dioramaSelected = null;
 let _dioramaResizeQueued = false;
 
+// Town view (prototype, opt-in): kit-drawn town from snapshot.town, see 86f-town-engine.js.
+// A viewer preference in this Webview only; the box view stays the default and the fallback.
+const TOWN_VIEW_PREFS_KEY = 'lorerelay.townView';
+const TOWN_VIEW_FOV = 30;
+const TOWN_FRAME_MS = 33;
+let _townPrefs = loadTownViewPrefs();
+let _lastDioramaViewKey = null;
+let _townFailedKey = null; // view key that threw: shown as boxes until something changes
+let _townAnimHandle = null;
+let _townLastFrame = 0;
+
+function loadTownViewPrefs() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(TOWN_VIEW_PREFS_KEY) || 'null'); } catch { /* private mode or bad value */ }
+    return {
+        view: saved?.view === 'town' ? 'town' : 'box',
+        kit: typeof saved?.kit === 'string' ? saved.kit : 'auto',
+        time: saved?.time === 'night' ? 'night' : 'day',
+    };
+}
+
+function saveTownViewPrefs(change) {
+    Object.assign(_townPrefs, change);
+    try { localStorage.setItem(TOWN_VIEW_PREFS_KEY, JSON.stringify(_townPrefs)); } catch { /* ignore */ }
+}
+
+/** Identity of what should be on screen: 'box', or the town plan plus its kit. */
+function resolveDioramaViewKey(snapshot) {
+    if (_townPrefs.view !== 'town' || !snapshot?.town || typeof buildTownScene !== 'function') { return 'box'; }
+    const kit = resolveTownKit(_townPrefs.kit, snapshot.palette?.theme);
+    if (!kit) { return 'box'; }
+    const key = `town:${kit.id}:${snapshot.settlementId}:${snapshot.town.revision}`;
+    return key === _townFailedKey ? 'box' : key;
+}
+
+function townCanvasOnScreen(canvas) {
+    if (!canvas || !canvas.clientWidth) { return false; }
+    const rect = canvas.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+}
+
+function stopTownAnimation() {
+    if (_townAnimHandle !== null) { cancelAnimationFrame(_townAnimHandle); _townAnimHandle = null; }
+}
+
+function townAnimTick(now) {
+    _townAnimHandle = null;
+    const town = _dioramaThree?.town;
+    const canvas = document.getElementById('world-diorama-canvas');
+    if (!town || !canvas?.clientWidth || (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama')) { return; }
+    if (now - _townLastFrame >= TOWN_FRAME_MS && townCanvasOnScreen(canvas)) {
+        _townLastFrame = now;
+        town.animate(now / 1000);
+        renderDioramaOnce();
+    }
+    _townAnimHandle = requestAnimationFrame(townAnimTick);
+}
+
+function startTownAnimation() {
+    if (_townAnimHandle === null && _dioramaThree?.town?.hasMotion && !dioramaPrefersReducedMotion()) {
+        _townAnimHandle = requestAnimationFrame(townAnimTick);
+    }
+}
+
+/** Builds the kit-drawn town into the shared renderer. False = use the box view. */
+function showTownScene(snapshot) {
+    const t = _dioramaThree;
+    const kit = resolveTownKit(_townPrefs.kit, snapshot.palette?.theme);
+    try {
+        const town = buildTownScene(snapshot.town, kit, { time: _townPrefs.time });
+        town.camera = new THREE.PerspectiveCamera(TOWN_VIEW_FOV, t.camera.aspect, 1, 400);
+        t.town = town;
+        t.hitMeshes = town.hitMeshes;
+        // The town stands still apart from sea and smoke, so its shadows are drawn once.
+        t.renderer.shadowMap.autoUpdate = false;
+        t.renderer.shadowMap.needsUpdate = true;
+        t.renderer.compile(town.scene, town.camera);
+        if (town.warnings.length) { console.warn('[LoreRelay Town] shapes replaced:', town.warnings.slice(0, 5)); }
+        return true;
+    } catch (error) {
+        reportDioramaLoaderError('Town view failed; showing the box view.', error);
+        t.town = null;
+        return false;
+    }
+}
+
+function syncTownViewControls(snapshot) {
+    const wanted = _townPrefs.view === 'town';
+    const failed = Boolean(wanted && snapshot?.town && _townFailedKey);
+    for (const [id, on] of [['world-diorama-view-box', !wanted], ['world-diorama-view-town', wanted]]) {
+        const btn = document.getElementById(id);
+        if (btn) { btn.classList.toggle('is-active', on); btn.setAttribute('aria-pressed', String(on)); }
+    }
+    document.getElementById('world-diorama-town-controls')?.classList.toggle('hidden', !wanted);
+    const select = document.getElementById('world-diorama-kit');
+    if (select && typeof TOWN_KITS !== 'undefined') {
+        const auto = document.createElement('option');
+        auto.value = 'auto';
+        auto.textContent = T('webview.world.dioramaKitAuto');
+        select.replaceChildren(auto, ...TOWN_KITS.map((kit) => {
+            const option = document.createElement('option');
+            option.value = kit.id;
+            option.textContent = kit.names[currentLocale] || kit.names.en;
+            return option;
+        }));
+        select.value = getTownKit(_townPrefs.kit) ? _townPrefs.kit : 'auto';
+    }
+    const time = document.getElementById('world-diorama-time');
+    if (time) {
+        time.textContent = _townPrefs.time === 'night' ? T('webview.world.dioramaTimeNight') : T('webview.world.dioramaTimeDay');
+        time.setAttribute('aria-pressed', String(_townPrefs.time === 'night'));
+    }
+    const note = document.getElementById('world-diorama-town-note');
+    if (note) {
+        const missing = wanted && snapshot && !snapshot.town;
+        note.classList.toggle('hidden', !failed && !missing);
+        note.textContent = failed ? T('webview.world.dioramaTownFailed') : missing ? T('webview.world.dioramaTownNotHere') : '';
+    }
+}
+
+function isDioramaExpanded() {
+    return document.getElementById('world-diorama')?.classList.contains('is-expanded') === true;
+}
+
+/** Fills the Webview with the diorama panel. The top layer is needed: the pane's blur traps position:fixed. */
+function setDioramaExpanded(on) {
+    const panel = document.getElementById('world-diorama');
+    if (!panel || typeof panel.showPopover !== 'function' || isDioramaExpanded() === on) { return; }
+    panel.classList.toggle('is-expanded', on);
+    if (on) {
+        panel.setAttribute('popover', 'manual');
+        panel.showPopover();
+    } else {
+        panel.hidePopover();
+        panel.removeAttribute('popover');
+    }
+    const btn = document.getElementById('world-diorama-expand');
+    if (btn) {
+        btn.setAttribute('aria-pressed', String(on));
+        btn.textContent = on ? T('webview.world.dioramaCollapse') : T('webview.world.dioramaExpand');
+    }
+    const snapshot = getDioramaSnapshot();
+    if (!_dioramaThree || !snapshot) { return; }
+    resizeSettlementDiorama({ render: false });
+    fitSettlementDioramaToSnapshot(snapshot);
+}
+
+function getActiveDioramaCamera(snapshot) {
+    const t = _dioramaThree;
+    return t?.town ? t.town.frame(t.town.camera.aspect, TOWN_VIEW_FOV) : snapshot?.camera;
+}
+
 const DIORAMA_MATERIAL_COLOR = {
     stone: 0x8a8a90,
     wood: 0xa8794a,
@@ -21148,6 +21300,7 @@ const DIORAMA_MARKER_SHAPE = {
     structure_note: 'box',
 };
 
+const DIORAMA_BOX_EXPOSURE = 1.2;
 const DIORAMA_PITCH_MIN = 8;
 const DIORAMA_PITCH_MAX = 82;
 const DIORAMA_DRAG_YAW_SENSITIVITY = 0.35;
@@ -21364,7 +21517,18 @@ function disposeObject3D(obj) {
     });
 }
 
+function disposeTownScene() {
+    stopTownAnimation();
+    const t = _dioramaThree;
+    if (!t || !t.town) { return; }
+    t.town.dispose();
+    t.town = null;
+    t.hitMeshes = [];
+    t.renderer.shadowMap.autoUpdate = true;
+}
+
 function disposeSceneObjects() {
+    disposeTownScene();
     const t = _dioramaThree;
     if (!t || !t.group) { return; }
     _dioramaHighlight = null;
@@ -21387,6 +21551,7 @@ function disposeSettlementDioramaRenderer() {
         if (typeof t.renderer.forceContextLoss === 'function') { t.renderer.forceContextLoss(); }
     }
     _dioramaThree = null;
+    _lastDioramaViewKey = null;
     _lastDioramaSettlementId = null;
     _lastDioramaLayerId = null;
     _lastDioramaRevision = null;
@@ -21402,6 +21567,7 @@ function disposeSettlementDiorama() {
  * VS Code Webview. Reset the scene identity so the same snapshot rebuilds. */
 function clearSettlementDioramaScene() {
     disposeSceneObjects();
+    _lastDioramaViewKey = null;
     _lastDioramaSettlementId = null;
     _lastDioramaLayerId = null;
     _lastDioramaRevision = null;
@@ -21543,6 +21709,7 @@ function applyOrbitFromCamera(camera) {
 function updateDioramaCameraPosition() {
     const t = _dioramaThree;
     if (!t) { return; }
+    const camera = t.town ? t.town.camera : t.camera;
     const yawRad = (_dioramaOrbit.yaw * Math.PI) / 180;
     const pitchRad = (_dioramaOrbit.pitch * Math.PI) / 180;
     const dist = _dioramaOrbit.distance;
@@ -21551,13 +21718,19 @@ function updateDioramaCameraPosition() {
     const x = target.x + horiz * Math.sin(yawRad);
     const y = target.y + dist * Math.sin(pitchRad);
     const z = target.z + horiz * Math.cos(yawRad);
-    t.camera.position.set(x, y, z);
-    t.camera.lookAt(target.x, target.y, target.z);
+    camera.position.set(x, y, z);
+    camera.lookAt(target.x, target.y, target.z);
 }
 
 function renderDioramaOnce() {
     const t = _dioramaThree;
     if (!t) { return; }
+    if (t.town) {
+        t.renderer.toneMappingExposure = t.town.exposure;
+        t.renderer.render(t.town.scene, t.town.camera);
+        return;
+    }
+    t.renderer.toneMappingExposure = DIORAMA_BOX_EXPOSURE;
     t.renderer.render(t.scene, t.camera);
 }
 
@@ -21626,7 +21799,7 @@ function updateDioramaWaterAnimationState() {
 }
 
 function fitSettlementDioramaToSnapshot(snapshot) {
-    applyOrbitFromCamera(snapshot.camera);
+    applyOrbitFromCamera(getActiveDioramaCamera(snapshot));
     updateDioramaCameraPosition();
     renderDioramaOnce();
 }
@@ -21667,49 +21840,29 @@ function buildSettlementDioramaScene(canvas, snapshot) {
     // the linear default, which rendered the low-poly blocks flat and washed out.
     if (THREE.ACESFilmicToneMapping !== undefined) {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.2;
+        renderer.toneMappingExposure = DIORAMA_BOX_EXPOSURE;
     }
     if (THREE.sRGBEncoding !== undefined) {
         renderer.outputEncoding = THREE.sRGBEncoding;
     }
 
-    const group = new THREE.Group();
-    const hitMeshes = [];
-    const waterMeshes = [];
-
-    group.add(buildGroundPlane(snapshot));
-
-    const withEdges = snapshot.blocks.length <= DIORAMA_EDGE_LINES_MAX_BLOCKS;
-    for (const block of snapshot.blocks) {
-        const mesh = buildBlockMesh(block, withEdges);
-        group.add(mesh);
-        hitMeshes.push(mesh);
-        if (mesh.userData.isWater) { waterMeshes.push(mesh); }
-    }
-    for (const marker of snapshot.markers) {
-        const mesh = buildMarkerMesh(marker);
-        group.add(mesh);
-        hitMeshes.push(mesh);
-    }
-
-    scene.add(group);
-
-    const t = { renderer, scene, camera, group, hitMeshes, waterMeshes, ambientLight, dirLight };
-    configureDioramaLighting(t, snapshot);
-    return t;
+    // Contents (boxes or town) are added by ensureSettlementDioramaScene.
+    return { renderer, scene, camera, group: null, town: null, hitMeshes: [], waterMeshes: [], ambientLight, dirLight };
 }
 
 function dioramaSceneChanged(snapshot) {
     const revision = snapshot.revision || '';
     return snapshot.settlementId !== _lastDioramaSettlementId
         || snapshot.layerId !== _lastDioramaLayerId
-        || revision !== _lastDioramaRevision;
+        || revision !== _lastDioramaRevision
+        || resolveDioramaViewKey(snapshot) !== _lastDioramaViewKey;
 }
 
 function markDioramaSceneState(snapshot) {
     _lastDioramaSettlementId = snapshot.settlementId;
     _lastDioramaLayerId = snapshot.layerId;
     _lastDioramaRevision = snapshot.revision || '';
+    _lastDioramaViewKey = resolveDioramaViewKey(snapshot);
 }
 
 function ensureSettlementDioramaScene(snapshot) {
@@ -21720,22 +21873,22 @@ function ensureSettlementDioramaScene(snapshot) {
     const canvas = document.getElementById('world-diorama-canvas');
     if (!canvas) { return null; }
 
-    if (_dioramaThree) {
+    if (!_dioramaThree) { _dioramaThree = buildSettlementDioramaScene(canvas, snapshot); }
+    const viewKey = resolveDioramaViewKey(snapshot);
+    // Changing only the kit keeps the angle the player is looking from.
+    const keepAngle = Boolean(_dioramaThree.town) && viewKey !== 'box' && snapshot.settlementId === _lastDioramaSettlementId;
+    disposeSceneObjects();
+    if (viewKey === 'box' || !showTownScene(snapshot)) {
+        _townFailedKey = viewKey === 'box' ? _townFailedKey : viewKey;
         rebuildDioramaSceneContent(snapshot);
-        markDioramaSceneState(snapshot);
-        applyOrbitFromCamera(snapshot.camera);
-        _dioramaSelected = null;
-        renderSettlementDioramaDetailPanel(null);
-        return _dioramaThree;
+    } else {
+        _townFailedKey = null;
     }
-
-    disposeSettlementDioramaRenderer();
-    _dioramaThree = buildSettlementDioramaScene(canvas, snapshot);
     markDioramaSceneState(snapshot);
-    applyOrbitFromCamera(snapshot.camera);
+    resizeSettlementDiorama({ render: false });
+    if (!keepAngle) { applyOrbitFromCamera(getActiveDioramaCamera(snapshot)); }
     _dioramaSelected = null;
     renderSettlementDioramaDetailPanel(null);
-    updateDioramaWaterAnimationState();
     return _dioramaThree;
 }
 
@@ -21807,7 +21960,7 @@ function hitTestSettlementDiorama(clientX, clientY) {
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), t.camera);
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), t.town ? t.town.camera : t.camera);
     const intersects = raycaster.intersectObjects(t.hitMeshes, false);
     if (!intersects.length) {
         _dioramaLastHitMesh = null;
@@ -21869,7 +22022,9 @@ function renderSettlementDioramaScene(snapshot) {
     if (!t) { return; }
     resizeSettlementDiorama();
     renderSettlementDioramaMarkerFallback(snapshot);
+    syncTownViewControls(snapshot);
     renderDioramaOnce();
+    startTownAnimation();
 }
 
 function renderSettlementDiorama() {
@@ -21908,6 +22063,7 @@ function renderSettlementDiorama() {
 
     if (empty) { empty.classList.add('hidden'); }
     renderSettlementDioramaMarkerFallback(snapshot);
+    syncTownViewControls(snapshot);
 
     loadThreeJsLazy().then((ok) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
@@ -21921,17 +22077,23 @@ function renderSettlementDiorama() {
     });
 }
 
-function resizeSettlementDiorama() {
+function resizeSettlementDiorama({ render = true } = {}) {
     const t = _dioramaThree;
     const canvas = document.getElementById('world-diorama-canvas');
     if (!t || !canvas) { return; }
     const cssWidth = Math.max(1, canvas.clientWidth || 1);
-    const cssHeight = Math.max(180, Math.min(420, cssWidth * 0.7));
     const stage = document.getElementById('world-diorama-stage');
+    const cssHeight = isDioramaExpanded()
+        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12)
+        : Math.max(180, Math.min(t.town ? 560 : 420, cssWidth * 0.7));
     if (stage) { stage.style.minHeight = `${cssHeight}px`; }
-    t.camera.aspect = cssWidth / cssHeight;
-    t.camera.updateProjectionMatrix();
+    for (const camera of [t.camera, t.town?.camera]) {
+        if (!camera) { continue; }
+        camera.aspect = cssWidth / cssHeight;
+        camera.updateProjectionMatrix();
+    }
     t.renderer.setSize(cssWidth, cssHeight, false);
+    if (!render) { return; }
     updateDioramaCameraPosition();
     renderDioramaOnce();
 }
@@ -21961,8 +22123,9 @@ function initSettlementDioramaControls() {
 
     function clampDistance(d) {
         const snapshot = getDioramaSnapshot();
-        const min = snapshot?.camera?.minDistance ?? 4;
-        const max = snapshot?.camera?.maxDistance ?? 64;
+        const camera = getActiveDioramaCamera(snapshot);
+        const min = camera?.minDistance ?? 4;
+        const max = camera?.maxDistance ?? 64;
         return Math.max(min, Math.min(max, d));
     }
 
@@ -21988,6 +22151,30 @@ function initSettlementDioramaControls() {
         if (zoomReset) { zoomReset.addEventListener('click', resetHandler); }
         if (zoomFit) { zoomFit.addEventListener('click', resetHandler); }
     }
+
+    const redraw = () => {
+        _townFailedKey = null; // an explicit choice is worth another try
+        renderSettlementDiorama();
+    };
+    for (const view of ['box', 'town']) {
+        document.getElementById(`world-diorama-view-${view}`)?.addEventListener('click', () => { saveTownViewPrefs({ view }); redraw(); });
+    }
+    document.getElementById('world-diorama-kit')?.addEventListener('change', (e) => { saveTownViewPrefs({ kit: e.target.value }); redraw(); });
+    document.getElementById('world-diorama-time')?.addEventListener('click', () => {
+        saveTownViewPrefs({ time: _townPrefs.time === 'night' ? 'day' : 'night' });
+        const t = _dioramaThree;
+        if (t?.town) {
+            t.town.setTime(_townPrefs.time);
+            t.renderer.shadowMap.needsUpdate = true;
+        }
+        syncTownViewControls(getDioramaSnapshot());
+        renderDioramaOnce();
+    });
+
+    document.getElementById('world-diorama-expand')?.addEventListener('click', () => setDioramaExpanded(!isDioramaExpanded()));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isDioramaExpanded()) { e.preventDefault(); setDioramaExpanded(false); }
+    });
 
     canvas.addEventListener('mousedown', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
@@ -22173,6 +22360,1061 @@ window.addEventListener('message',event=>{
         if(item&&s.origin?.isConnected){let img=s.origin.querySelector('[data-structure-art-image]');if(!img){img=structureArtElement('img','',s.origin);img.dataset.structureArtImage='true';}img.src=item.uri;img.alt=s.target.name;img.style.cssText='max-width:100%;max-height:360px;object-fit:contain';}
         s.dialog.close();s.dialog.remove();structureArtSession=null;
     }
+});
+
+/* --- 86f-town-engine.js --- */
+/* global THREE */
+
+// ---------------------------------------------------------------------------
+// Settlement town view: draws msg.settlementDiorama.town (src/settlementTownCore.ts)
+// with a style kit. Everything is code-made: no model files, no textures.
+//
+// HOW TO ADD A STYLE KIT: add one file, webview/modules/86g-town-kit-<id>.js.
+// build-webview.js picks it up by name; nothing else needs editing.
+//
+//   registerTownKit({
+//       id: 'japan',
+//       names: { en: '…', ja: '…', 'zh-CN': '…', 'zh-TW': '…' },   // all four
+//       themes: ['eastern'],     // world themes that pick this kit on "match the world"
+//       light: { day: {…}, night: {…} },                            // optional, see TOWN_LIGHT
+//       shapes(t) { return { house(site) {…}, tree(pine) {…}, … }; },
+//   });
+//
+// Buildings: house inn shop market warehouse workshop tower shrine clinic barracks ruins.
+//   Draw around the origin, standing on y = 0, FRONT FACING +x, inside the lot size in
+//   TOWN_LOTS ([depth along x, width along z]). The engine turns, scales and places it.
+//   site = { type, variant: 0-3, beacon, label }. A type the kit leaves out uses its house.
+// Scenery: tree(pine) person(coat, hair) lamp(big) wall() wallTower() gate() bridge(length)
+//   ship() boat(color) well(). Walls run along z, a gate opens along x, a bridge runs along z.
+//   Scenery the kit leaves out uses the fantasy kit's.
+// Tools (t): see `tools` in buildTownScene. A shape that throws is replaced, not fatal.
+// ---------------------------------------------------------------------------
+
+const TOWN_KITS = [];
+const TOWN_BASE_KIT_ID = 'fantasy';
+
+/** Same table as SETTLEMENT_BUILDING_LOTS in src/settlementTownCore.ts (a test compares them). */
+const TOWN_LOTS = {
+    house: [2, 2], inn: [3, 3], shop: [3, 2], market: [1, 3], warehouse: [4, 2], workshop: [3, 2],
+    tower: [2, 2], shrine: [3, 3], clinic: [2, 2], barracks: [3, 2], ruins: [2, 2],
+};
+
+/** dir = towards the sun or moon; up/down = sky and ground bounce; top/bottom = backdrop. */
+const TOWN_LIGHT = {
+    day: { dir: [0.32, 1, 0.72], sun: '#fff4e0', sunPower: 2.9, up: '#d6ecfa', down: '#a9b08a', skyPower: 1.15, exposure: 0.59, top: '#79bfe0', bottom: '#d8eff5', glow: 0 },
+    night: { dir: [-0.4, 0.9, 0.55], sun: '#8fb0ff', sunPower: 0.55, up: '#4a64a8', down: '#26304f', skyPower: 0.8, exposure: 0.68, top: '#0d1836', bottom: '#2a4473', glow: 1 },
+};
+
+const TOWN_MAX_LAMPS = 8;
+
+function registerTownKit(kit) {
+    if (kit && kit.id && typeof kit.shapes === 'function') { TOWN_KITS.push(kit); }
+}
+
+function getTownKit(id) {
+    return TOWN_KITS.find((kit) => kit.id === id) || null;
+}
+
+/** 'auto' follows the world theme the snapshot already carries; unknown themes use fantasy. */
+function resolveTownKit(choice, theme) {
+    return getTownKit(choice)
+        || TOWN_KITS.find((kit) => (kit.themes || []).includes(theme))
+        || getTownKit(TOWN_BASE_KIT_ID)
+        || TOWN_KITS[0]
+        || null;
+}
+
+/** Which shape draws a building: the kit's own, its house, then the base kit. */
+function pickTownShape(shapes, base, type) {
+    return [shapes[type], shapes.house, base[type], base.house].filter((fn) => typeof fn === 'function');
+}
+
+/** Camera target and distance at which the box just fills the frame, centred (corner by corner, both axes). */
+function fitTownCamera(box, yawDeg, pitchDeg, fovDeg, aspect) {
+    const yaw = yawDeg * Math.PI / 180;
+    const pitch = pitchDeg * Math.PI / 180;
+    const tanY = Math.tan(fovDeg * Math.PI / 360);
+    const tanX = tanY * aspect;
+    const back = [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+    const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+    const up = [-Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch), -Math.sin(pitch) * Math.cos(yaw)];
+    const corners = [box.x0, box.x1].flatMap((x) => [0, box.top].flatMap((y) => [box.z0, box.z1].map((z) => [x, y, z])));
+    const target = { x: (box.x0 + box.x1) / 2, y: 0, z: (box.z0 + box.z1) / 2 };
+    let distance = 4;
+    for (let pass = 0; pass < 4; pass++) {
+        const seen = corners.map((c) => {
+            const v = [c[0] - target.x, c[1] - target.y, c[2] - target.z];
+            const dot = (a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+            return { back: dot(back), right: dot(right), up: dot(up) };
+        });
+        distance = Math.max(4, ...seen.map((s) => s.back + Math.max(Math.abs(s.right) / tanX, Math.abs(s.up) / tanY)));
+        if (pass === 3) { break; }
+        // Near corners look lower and larger than far ones; slide the target so the picture is centred.
+        const heights = seen.map((s) => s.up / (distance - s.back));
+        target.y += (Math.max(...heights) + Math.min(...heights)) / 2 * distance / Math.cos(pitch);
+    }
+    return { target, distance };
+}
+
+function buildTownScene(plan, kit, options = {}) {
+    const W = plan.width;
+    const D = plan.depth;
+    const size = Math.max(W, D);
+    const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
+    const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < D ? plan.cells[y][x] : undefined);
+    const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const colors = new Map();
+    const lin = (hex) => {
+        if (!colors.has(hex)) { colors.set(hex, new THREE.Color(hex).convertSRGBToLinear()); }
+        return colors.get(hex);
+    };
+
+    // ---- batches: many small shapes, one mesh per material ------------------
+    const scrap = new THREE.Vector3();
+    const normalMatrix = new THREE.Matrix3();
+    class Batch {
+        constructor() { this.p = []; this.n = []; this.c = []; }
+        add(geo, hex, matrix, vary) {
+            const pos = geo.attributes.position;
+            const nor = geo.attributes.normal;
+            const index = geo.index;
+            const color = lin(hex);
+            const k = 1 + (rnd() - 0.5) * vary;
+            normalMatrix.getNormalMatrix(matrix);
+            const count = index ? index.count : pos.count;
+            for (let i = 0; i < count; i++) {
+                const v = index ? index.getX(i) : i;
+                scrap.fromBufferAttribute(pos, v).applyMatrix4(matrix);
+                this.p.push(scrap.x, scrap.y, scrap.z);
+                scrap.fromBufferAttribute(nor, v).applyMatrix3(normalMatrix).normalize();
+                this.n.push(scrap.x, scrap.y, scrap.z);
+                this.c.push(color.r * k, color.g * k, color.b * k);
+            }
+            geo.dispose();
+        }
+        cut(length) { this.p.length = this.n.length = this.c.length = length; }
+        mesh(material) {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+            g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+            const m = new THREE.Mesh(g, material);
+            m.castShadow = m.receiveShadow = true;
+            return m;
+        }
+    }
+    const mats = {
+        solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, flatShading: true, side: THREE.DoubleSide }),
+        lit: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, emissive: lin('#ffb347').clone(), emissiveIntensity: 0 }),
+        dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.1 }),
+        lamp: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: lin('#ffd08a').clone(), emissiveIntensity: 0 }),
+    };
+    const fresh = () => ({ solid: new Batch(), lit: new Batch(), dark: new Batch(), lamp: new Batch() });
+    const flush = (batches, parent) => {
+        for (const k of Object.keys(batches)) { if (batches[k].p.length) { parent.add(batches[k].mesh(mats[k])); } }
+        return parent;
+    };
+    let out = fresh();
+
+    // ---- drawing tools handed to kits (origin of a part = bottom centre) -----
+    let M = new THREE.Matrix4();
+    const tf = (x, y, z, ry = 0, rx = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s));
+    /** Runs fn with everything it draws moved, turned (radians about y) and scaled. */
+    const place = (x, y, z, ry, fn, s = 1) => {
+        const keep = M;
+        M = M.clone().multiply(tf(x, y, z, ry, 0, 0, s));
+        try { fn(); } finally { M = keep; }
+    };
+    /** o: rx ry rz (radians), v = colour variation 0-1, b = 'solid' | 'lit' | 'dark' | 'lamp', mid = centre the part. */
+    const put = (geo, hex, x, y, z, o = {}) => out[o.b || 'solid'].add(geo, hex, M.clone().multiply(tf(x, y, z, o.ry, o.rx, o.rz)), o.v ?? 0.06);
+    const box = (w, h, d, hex, x, y, z, o = {}) => {
+        const g = new THREE.BoxGeometry(w, h, d);
+        if (!o.mid) { g.translate(0, h / 2, 0); }
+        put(g, hex, x, y, z, o);
+    };
+    const cyl = (top, bottom, h, hex, x, y, z, o = {}) => {
+        const g = new THREE.CylinderGeometry(top, bottom, h, o.seg || 8);
+        if (!o.mid) { g.translate(0, h / 2, 0); }
+        put(g, hex, x, y, z, o);
+    };
+    const ball = (r, hex, x, y, z, o = {}) => {
+        const g = new THREE.IcosahedronGeometry(r, o.det ?? 1);
+        if (o.sy) { g.scale(1, o.sy, 1); }
+        put(g, hex, x, y, z, o);
+    };
+    /** Loose triangles: a flat list of [x, y, z] corners. */
+    const poly = (points, hex, o) => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
+        g.computeVertexNormals();
+        put(g, hex, 0, 0, 0, o);
+    };
+    /** Calls fn(side, length) on each wall of a w (x) by d (z) block, facing +z. Side 1 is the front. */
+    const four = (w, d, fn) => {
+        for (let s = 0; s < 4; s++) {
+            place(0, 0, 0, s * Math.PI / 2, () => place(0, 0, (s % 2 ? w : d) / 2, 0, () => fn(s, s % 2 ? d : w)));
+        }
+    };
+    const hull = (l, w, h, hex) => {
+        const g = new THREE.BoxGeometry(l, h, w, 10, 2, 1);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+            const t = Math.abs(p.getX(i)) / (l / 2);
+            const low = 0.5 - p.getY(i) / h;
+            p.setZ(i, p.getZ(i) * (1 - Math.pow(t, 2.6) * 0.92) * (1 - low * 0.45));
+            p.setY(i, p.getY(i) + Math.pow(t, 2.4) * h * 0.35);
+        }
+        g.computeVertexNormals();
+        put(g, hex, 0, h / 2, 0, { v: 0 });
+    };
+    const barrel = (x, z) => {
+        cyl(0.11, 0.1, 0.28, '#9a6b41', x, 0, z, { v: 0.15 });
+        for (const y of [0.07, 0.19]) { cyl(0.118, 0.118, 0.03, '#4a4a4e', x, y, z); }
+    };
+    const crate = (x, z, s = 0.28, y = 0) => box(s, s, s, '#b98a55', x, y, z, { ry: rnd() * 0.5, v: 0.2 });
+    const lamps = [];
+    const smokes = [];
+    const beams = [];
+    const mark = (list) => (x, y, z) => { list.push(new THREE.Vector3(x, y, z).applyMatrix4(M)); };
+    const tools = {
+        THREE, place, put, box, cyl, ball, poly, four, hull, barrel, crate, rnd, pick,
+        /** Night light, chimney smoke, lighthouse beam at a point of the current shape. */
+        addLamp: mark(lamps), addSmoke: mark(smokes), addBeam: mark(beams),
+    };
+    const baseKit = getTownKit(TOWN_BASE_KIT_ID) || kit;
+    const base = baseKit.shapes(tools);
+    const shapes = kit === baseKit ? base : { ...kit.shapes(tools) };
+    const warnings = [];
+    /** Draws the first candidate that works; a broken shape leaves nothing behind. */
+    const draw = (name, candidates, ...args) => {
+        for (const shape of candidates) {
+            const from = Object.keys(out).map((k) => [k, out[k].p.length]);
+            const lists = [lamps, smokes, beams].map((l) => [l, l.length]);
+            try { shape(...args); return true; } catch (error) {
+                warnings.push(`${kit.id}.${name}: ${error && error.message}`);
+                for (const [k, n] of from) { out[k].cut(n); }
+                for (const [l, n] of lists) { l.length = n; }
+            }
+        }
+        return false;
+    };
+    const scenery = (name, ...args) => draw(name, [shapes[name], base[name]].filter(Boolean), ...args);
+
+    // ---- ground -------------------------------------------------------------
+    const built = new Set();
+    for (const b of plan.buildings) {
+        for (let j = 0; j < b.d; j++) { for (let i = 0; i < b.w; i++) { built.add(`${b.x + i},${b.y + j}`); } }
+    }
+    function ground() {
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                const c = at(x, y);
+                if (wet(x, y)) { continue; }
+                box(1, 1.05, 1, '#8a6b4f', x, -1.2, y, { v: 0.12 });
+                const paved = c === 'p' || c === 'G';
+                if (paved) {
+                    box(1, 0.13, 1, '#a89e8f', x, -0.15, y);
+                    for (let a = 0; a < 3; a++) {
+                        for (let b = 0; b < 3; b++) { box(0.3, 0.05, 0.3, '#c9bda8', x - 0.333 + a * 0.333, -0.03, y - 0.333 + b * 0.333, { v: 0.22 }); }
+                    }
+                } else {
+                    const turf = c === 'h' ? '#6b5a48' : '#7fa654';
+                    for (const a of [-0.25, 0.25]) { for (const b of [-0.25, 0.25]) { box(0.5, 0.15, 0.5, turf, x + a, -0.15, y + b, { v: 0.16 }); } }
+                    if (c === 'r') {
+                        for (let i = 0; i < 6; i++) { cyl(0.13 + rnd() * 0.07, 0.16, 0.035, '#cdb893', x + (rnd() - 0.5) * 0.75, 0, y + (rnd() - 0.5) * 0.75, { seg: 6, v: 0.2 }); }
+                    } else if (c === 'h') {
+                        for (let i = 0; i < 3; i++) { ball(0.08 + rnd() * 0.1, i ? '#4a4038' : '#ff7a3a', x + (rnd() - 0.5) * 0.7, 0.02, y + (rnd() - 0.5) * 0.7, { det: 0, b: i ? 'solid' : 'lamp', v: 0.2 }); }
+                    }
+                }
+                for (const [a, b] of dirs) {
+                    if (!wet(x + a, y + b)) { continue; }
+                    if (paved) {
+                        box(a ? 0.1 : 1, 0.8, b ? 0.1 : 1, '#8f877b', x + a * 0.5, -0.8, y + b * 0.5, { v: 0.15 });
+                        box(a ? 0.2 : 1.02, 0.08, b ? 0.2 : 1.02, '#d8ccb8', x + a * 0.44, 0, y + b * 0.44, { v: 0.1 });
+                    } else {
+                        for (let i = 0; i < 3; i++) {
+                            ball(0.16 + rnd() * 0.16, '#9b948a', x + a * (0.5 + rnd() * 0.12) + (b ? (i - 1) * 0.33 : 0), -0.3 + rnd() * 0.1, y + b * (0.5 + rnd() * 0.12) + (a ? (i - 1) * 0.33 : 0), { det: 0, sy: 0.7, v: 0.25 });
+                        }
+                    }
+                }
+            }
+        }
+        box(W + 0.5, 0.32, D + 0.5, '#5b3a26', mid.x, -1.52, mid.z);
+        box(W + 0.8, 0.1, D + 0.8, '#46301f', mid.x, -1.6, mid.z);
+    }
+    function greenery() {
+        const stood = new Set([...plan.markers, ...plan.wells].map((m) => `${m.x},${m.y}`));
+        const near = (x, y) => {
+            for (let a = -1; a < 2; a++) { for (let b = -1; b < 2; b++) { if (built.has(`${x + a},${y + b}`)) { return true; } } }
+            return false;
+        };
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                if (at(x, y) !== '.' || built.has(`${x},${y}`) || stood.has(`${x},${y}`)) { continue; }
+                const r = rnd();
+                const rim = x < 2 || y < 2;
+                // Only low growth on the sides nearest the camera, so trees never hide the town.
+                const front = x >= W - 2 || y >= D - 2;
+                const f = plan.focus;
+                const inTown = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
+                if (r < (front ? 0.06 : rim ? 0.5 : near(x, y) ? 0.08 : inTown ? 0.17 : 0.36)) {
+                    place(x + (rnd() - 0.5) * 0.4, 0, y + (rnd() - 0.5) * 0.4, rnd() * 6, () => scenery('tree', y < D * 0.22 || x < 2), 0.8 + rnd() * 0.45);
+                } else if (r < 0.72) {
+                    for (let i = 0; i < 3; i++) { ball(0.05 + rnd() * 0.07, pick(['#6f9f4a', '#8fb85e', '#f2c14e', '#f6f0e4', '#e8909a']), x + (rnd() - 0.5) * 0.8, 0.03, y + (rnd() - 0.5) * 0.8, { det: 0 }); }
+                }
+            }
+        }
+    }
+    function walls() {
+        const solid = (x, y) => 'xG'.includes(at(x, y) || '-');
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                const c = at(x, y);
+                if (c !== 'x' && c !== 'G') { continue; }
+                const ew = solid(x - 1, y) || solid(x + 1, y);
+                const ns = solid(x, y - 1) || solid(x, y + 1);
+                const turn = ew && !ns ? Math.PI / 2 : 0;
+                if (c === 'G') { place(x, 0, y, turn, () => scenery('gate')); continue; }
+                const corner = ew && ns;
+                if (corner) { place(x, 0, y, Math.PI / 2, () => scenery('wall')); }
+                place(x, 0, y, turn, () => { scenery('wall'); if (corner || (ew ? x : y) % 6 === 2) { scenery('wallTower'); } });
+            }
+        }
+    }
+    function crossings() {
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                const c = at(x, y);
+                if (c === 'd') {
+                    const alongX = 'd'.includes(at(x - 1, y) || '-') || 'd'.includes(at(x + 1, y) || '-');
+                    place(x, 0, y, alongX ? 0 : Math.PI / 2, () => {
+                        for (let i = 0; i < 5; i++) { box(0.18, 0.06, 0.92, '#b58a5c', -0.4 + i * 0.2, -0.04, 0, { v: 0.25 }); }
+                        for (const s of [-1, 1]) {
+                            box(1, 0.08, 0.08, '#7d5535', 0, -0.12, s * 0.38);
+                            if ((x + y) % 2) { cyl(0.06, 0.07, 1.25, '#6d4a35', 0, -1.1, s * 0.5); cyl(0.075, 0.075, 0.05, '#e9dcc9', 0, 0.15, s * 0.5); }
+                        }
+                    });
+                }
+                if (c === 'b') {
+                    // One bridge per straight run, drawn from its first cell.
+                    const alongX = at(x - 1, y) === 'b' || at(x + 1, y) === 'b' || (!wet(x - 1, y) && !wet(x + 1, y));
+                    if (at(x - (alongX ? 1 : 0), y - (alongX ? 0 : 1)) === 'b') { continue; }
+                    let n = 1;
+                    while (at(x + (alongX ? n : 0), y + (alongX ? 0 : n)) === 'b') { n++; }
+                    place(x + (alongX ? (n - 1) / 2 : 0), 0, y + (alongX ? 0 : (n - 1) / 2), alongX ? Math.PI / 2 : 0, () => scenery('bridge', n));
+                }
+            }
+        }
+    }
+    const pickMeshes = [];
+    const pickMaterial = new THREE.MeshBasicMaterial();
+    const pickBox = (w, h, d, x, z, data) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pickMaterial);
+        m.position.set(x, h / 2, z);
+        m.visible = false; // still answers the raycaster
+        m.userData = data;
+        pickMeshes.push(m);
+        return m;
+    };
+    function buildings() {
+        for (const b of plan.buildings) {
+            const x = b.x + (b.w - 1) / 2;
+            const z = b.y + (b.d - 1) / 2;
+            const [deep, wide] = TOWN_LOTS[b.type] || TOWN_LOTS.house;
+            const fit = b.front % 2 ? Math.min(b.d / deep, b.w / wide) : Math.min(b.w / deep, b.d / wide);
+            const scale = Math.max(0.42, Math.min(1.15, fit));
+            place(x, 0.02, z, -b.front * Math.PI / 2, () => draw(b.type, pickTownShape(shapes, base, b.type), b), scale);
+            pickBox(b.w * 0.92, 2.4 * scale, b.d * 0.92, x, z, { kind: 'block', label: b.label, type: b.type });
+        }
+        for (const w of plan.wells) {
+            place(w.x, 0, w.y, 0, () => scenery('well'));
+            pickBox(0.9, 1.1, 0.9, w.x, w.y, { kind: 'block', label: w.label });
+        }
+    }
+    function streetLamps() {
+        let n = 0;
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                if (!'pr'.includes(at(x, y)) || built.has(`${x},${y}`) || (x * 5 + y * 3) % 11) { continue; }
+                const side = dirs.find(([a, b]) => at(x + a, y + b) === '.' || built.has(`${x + a},${y + b}`));
+                if (!side || n >= 16) { continue; }
+                n++;
+                place(x + side[0] * 0.4, 0, y + side[1] * 0.4, 0, () => scenery('lamp', n % 2 === 1));
+            }
+        }
+    }
+    const PERSON = {
+        player: ['#2f8f9d', '#33415c'], merchant: ['#f2c14e', '#a8552f'],
+        visitor: ['#9a7bb0', '#4a3426'], resident: ['#e07a5f', '#6b4230'],
+    };
+    const PIN = { incident: '#d9483b', stock_low: '#e3ae45', project: '#4c8c95', structure_note: '#f3e7cf' };
+    function markers() {
+        for (const m of plan.markers) {
+            const top = 'd'.includes(at(m.x, m.y)) ? 0.03 : 0.02;
+            place(m.x, top, m.y, 0, () => {
+                if (PERSON[m.kind]) { scenery('person', ...PERSON[m.kind]); } else {
+                    cyl(0.02, 0.025, 0.55, '#6d4a35', 0, 0, 0);
+                    box(0.05, 0.22, 0.34, PIN[m.kind] || PIN.structure_note, 0, 0.42, 0, { ry: Math.PI / 4, v: 0 });
+                }
+                if (m.kind === 'player') { // "you are here"
+                    cyl(0.13, 0, 0.24, '#ffd75f', 0, 0.86, 0, { seg: 4, b: 'lamp', v: 0 });
+                }
+            });
+            pickBox(0.5, 0.9, 0.5, m.x, m.y, { kind: 'marker', id: m.id, label: m.label });
+        }
+    }
+
+    // ---- assemble -----------------------------------------------------------
+    const scene = new THREE.Scene();
+    const town = new THREE.Group();
+    scene.add(town);
+    ground(); walls(); crossings(); buildings(); streetLamps(); markers(); greenery();
+    flush(out, town);
+    for (const m of pickMeshes) { town.add(m); }
+
+    // ---- sea: small facets that rise and fall together ----------------------
+    const SEA_Y = -0.34;
+    let sea = null;
+    let seaRest = null;
+    const wave = (x, z, t) => 0.035 * Math.sin(x * 1.7 + t * 1.1) + 0.03 * Math.sin(z * 2.1 - t * 0.9) + 0.018 * Math.sin((x + z) * 3.3 + t * 1.6);
+    (function buildSea() {
+        const p = [];
+        const c = [];
+        const deep = lin('#1f6f93');
+        const shallow = lin('#3aa0ae');
+        const foam = lin('#dff3ea');
+        const shore = (px, pz) => {
+            let m = 9;
+            for (let a = -3; a < 4; a++) {
+                for (let b = -3; b < 4; b++) {
+                    const x = Math.round(px) + a;
+                    const y = Math.round(pz) + b;
+                    if (at(x, y) === undefined || wet(x, y)) { continue; }
+                    m = Math.min(m, Math.hypot(Math.max(0, Math.abs(px - x) - 0.5), Math.max(0, Math.abs(pz - y) - 0.5)));
+                }
+            }
+            return m;
+        };
+        const tint = (d) => (d < 0.12 ? foam.clone().lerp(shallow, d / 0.16) : shallow.clone().lerp(deep, Math.min(1, d / 3.2)));
+        const push = (v, color) => { p.push(...v); c.push(color.r, color.g, color.b); };
+        for (let y = 0; y < D; y++) {
+            for (let x = 0; x < W; x++) {
+                if (!wet(x, y)) { continue; }
+                const s = 1 / 3;
+                for (let a = 0; a < 3; a++) {
+                    for (let b = 0; b < 3; b++) {
+                        const X = x - 0.5 + a * s;
+                        const Z = y - 0.5 + b * s;
+                        for (const [i, j] of [[X, Z], [X, Z + s], [X + s, Z], [X + s, Z], [X, Z + s], [X + s, Z + s]]) { push([i, 0, j], tint(shore(i, j))); }
+                    }
+                }
+                for (const [a, b] of dirs) { // cut face at the rim of the model
+                    if (at(x + a, y + b) !== undefined) { continue; }
+                    const X = x + a * 0.5;
+                    const Z = y + b * 0.5;
+                    const u = a ? [0, 0.5] : [0.5, 0];
+                    const q = [[X - u[0], 0, Z - u[1]], [X + u[0], 0, Z + u[1]], [X - u[0], -0.9, Z - u[1]], [X + u[0], -0.9, Z + u[1]]];
+                    for (const k of (a > 0 || b < 0 ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3])) { push(q[k], lin(k > 1 ? '#17506e' : '#2f8ba3')); }
+                }
+            }
+        }
+        if (!p.length) { return; }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+        g.computeVertexNormals();
+        sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.05, flatShading: true, side: THREE.DoubleSide }));
+        sea.position.y = SEA_Y;
+        sea.receiveShadow = true;
+        town.add(sea);
+        seaRest = p;
+    }());
+
+    // ---- boats, smoke, gulls, lighthouse beam -------------------------------
+    const boats = [];
+    (function moorBoats() {
+        const spots = [];
+        for (let y = 1; y < D - 1; y++) {
+            for (let x = 1; x < W - 1; x++) {
+                if (at(x, y) !== 'w' || [[1, 0], [-1, 0]].some(([a, b]) => at(x + a, y + b) !== 'w')) { continue; }
+                const pier = at(x, y - 1) === 'd' || at(x, y + 1) === 'd';
+                const open = at(x, y - 1) === 'w' && at(x, y + 1) === 'w';
+                if (pier || open) { spots.push({ x, y, pier, open, key: (pier ? 0 : 1) + ((x * 7 + y * 13) % 17) / 17 }); }
+            }
+        }
+        spots.sort((a, b) => a.key - b.key);
+        const taken = [];
+        const paint = ['#3f7f8c', '#cf4434', '#f2c14e', '#f7f1e6'];
+        let ship = false;
+        const max = Math.min(5, Math.ceil(spots.length / 14));
+        for (const s of spots) {
+            if (boats.length >= max) { break; }
+            if (taken.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 3.2)) { continue; }
+            const big = !ship && s.pier && at(s.x - 1, s.y) === 'w' && at(s.x + 1, s.y) === 'w'
+                && [1, -1].some((k) => [-1, 0, 1].every((a) => at(s.x + a, s.y + k) === 'w'));
+            const keepOut = out;
+            const keepM = M;
+            out = fresh();
+            M = new THREE.Matrix4();
+            const count = lamps.length;
+            if (big) { ship = true; scenery('ship'); } else { scenery('boat', paint[boats.length % 4]); }
+            lamps.length = count;
+            const g = flush(out, new THREE.Group());
+            out = keepOut;
+            M = keepM;
+            const awayY = at(s.x, s.y - 1) === 'd' ? 0.25 : at(s.x, s.y + 1) === 'd' ? -0.25 : 0;
+            g.position.set(s.x, big ? -0.5 : -0.42, s.y + awayY);
+            g.rotation.y = s.pier ? 0 : ((s.x * 5 + s.y) % 7) * 0.35;
+            g.userData = { y: g.position.y, i: boats.length };
+            town.add(g);
+            boats.push(g);
+            taken.push(s);
+        }
+    }());
+    const puffs = smokes.slice(0, 8).flatMap((p, k) => [0, 1, 2].map((i) => {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1),
+            new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, roughness: 1, depthWrite: false }));
+        m.userData = { p, o: i / 3 + k * 0.13 };
+        town.add(m);
+        return m;
+    }));
+    const beamMeshes = beams.map((p) => {
+        const g = new THREE.CylinderGeometry(0.12, 1.5, 11, 20, 1, true);
+        g.translate(0, -5.5, 0);
+        g.rotateZ(Math.PI / 2 - 0.1);
+        const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+            transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 } },
+            vertexShader: 'varying float d;void main(){d=length(position.xz)/11.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+            fragmentShader: 'uniform float k;varying float d;void main(){gl_FragColor=vec4(1.,.86,.58,k*pow(max(0.,1.-d),1.6)*.42);}',
+        }));
+        m.position.copy(p);
+        town.add(m);
+        return m;
+    });
+
+    // ---- light --------------------------------------------------------------
+    const reach = size * 0.75 + 1;
+    const sun = new THREE.DirectionalLight(0xffffff, 1);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 3.5 });
+    sun.target.position.set(mid.x, 0, mid.z);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 4, size * 4), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.set(mid.x, -1.61, mid.z);
+    shade.receiveShadow = true;
+    scene.add(sun, sun.target, sky, shade);
+    // Spread the few real lights over the town instead of lighting one street.
+    const lit = [];
+    for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
+    const glow = lit.map((p) => {
+        const l = new THREE.PointLight(lin('#ffab52'), 0, 5.2, 1.6);
+        l.position.copy(p);
+        l.position.y += 0.15;
+        l.visible = false;
+        scene.add(l);
+        return l;
+    });
+
+    const backdrops = {};
+    function backdrop(time, light) {
+        if (!backdrops[time]) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2;
+            canvas.height = 256;
+            const g = canvas.getContext('2d');
+            const fade = g.createLinearGradient(0, 0, 0, 256);
+            fade.addColorStop(0, light.top);
+            fade.addColorStop(1, light.bottom);
+            g.fillStyle = fade;
+            g.fillRect(0, 0, 2, 256);
+            backdrops[time] = new THREE.CanvasTexture(canvas);
+            backdrops[time].encoding = THREE.sRGBEncoding;
+        }
+        return backdrops[time];
+    }
+    const api = { scene, hitMeshes: pickMeshes, warnings, exposure: 1, hasMotion: Boolean(sea || puffs.length || boats.length) };
+    api.setTime = (time) => {
+        const light = { ...(TOWN_LIGHT[time] || TOWN_LIGHT.day), ...((kit.light || {})[time] || {}) };
+        sun.position.set(...light.dir).normalize().multiplyScalar(size * 1.65).add(sun.target.position);
+        sun.color.copy(lin(light.sun));
+        sun.intensity = light.sunPower;
+        sky.color.copy(lin(light.up));
+        sky.groundColor.copy(lin(light.down));
+        sky.intensity = light.skyPower;
+        mats.lit.emissiveIntensity = light.glow * 1.5;
+        mats.lamp.emissiveIntensity = 0.15 + light.glow * 2.2;
+        for (const l of glow) { l.intensity = light.glow * 1.5; l.visible = light.glow > 0; }
+        for (const m of beamMeshes) { m.material.uniforms.k.value = light.glow; m.visible = light.glow > 0; }
+        scene.background = backdrop(time, light);
+        api.exposure = light.exposure;
+    };
+    api.animate = (t) => {
+        if (sea) {
+            const p = sea.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) { if (seaRest[i * 3 + 1] === 0) { p.setY(i, wave(seaRest[i * 3], seaRest[i * 3 + 2], t)); } }
+            p.needsUpdate = true;
+        }
+        for (const b of boats) {
+            b.position.y = b.userData.y + wave(b.position.x, b.position.z, t) * 1.3;
+            b.rotation.z = Math.sin(t * 0.9 + b.userData.i) * 0.03;
+            b.rotation.x = Math.sin(t * 1.1 + b.userData.i * 2) * 0.04;
+        }
+        for (const m of puffs) {
+            const k = (t * 0.16 + m.userData.o) % 1;
+            m.position.copy(m.userData.p);
+            m.position.x += k * 0.7;
+            m.position.y += k * 1.5;
+            m.scale.setScalar(0.6 + k * 1.9);
+            m.material.opacity = 0.42 * Math.sin(Math.PI * Math.min(1, k * 1.05 + 0.04)) * (1 - k * 0.5);
+        }
+        for (const m of beamMeshes) { m.rotation.y = t * 0.5; }
+    };
+    api.dispose = () => {
+        scene.traverse((o) => {
+            if (o.geometry) { o.geometry.dispose(); }
+            if (o.material) { o.material.dispose(); }
+            if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); }
+        });
+        for (const m of Object.values(mats)) { m.dispose(); }
+        for (const texture of Object.values(backdrops)) { texture.dispose(); }
+        pickMaterial.dispose();
+    };
+    /** Close framing: the built-up area, not the whole slab. */
+    api.frame = (aspect, fov) => {
+        const f = plan.focus;
+        const { target, distance } = fitTownCamera({ x0: f.x0 - 0.6, x1: f.x1 + 0.6, z0: f.y0 - 0.6, z1: f.y1 + 0.6, top: 2 }, 45, 33, fov, aspect);
+        // Orbit targets use the snapshot's axes: y is the plane, z is height.
+        return { target: { x: target.x, y: target.z, z: target.y }, distance, yaw: 45, pitch: 33, minDistance: 6, maxDistance: Math.max(distance * 1.8, size * 3) };
+    };
+    api.setTime(options.time);
+    api.animate(0);
+    return api;
+}
+
+/* --- 86g-town-kit-fantasy.js --- */
+/* global registerTownKit */
+
+// Style kit: storybook harbour town (plaster, timber frames, red tiles).
+// Also the base kit: other kits fall back to its scenery. Contract: 86f-town-engine.js.
+
+registerTownKit({
+    id: 'fantasy',
+    names: { en: 'Fantasy', ja: 'ファンタジー', 'zh-CN': '奇幻', 'zh-TW': '奇幻' },
+    themes: ['fantasy', 'default'],
+    shapes({ THREE, place, put, box, cyl, ball, poly, four, hull, barrel, crate, rnd, pick, addLamp, addSmoke, addBeam }) {
+        const STONE = '#b0a594', TIMBER = '#7a5236', RED = '#b94a3a';
+
+        // ---- parts --------------------------------------------------------
+        // Gable roof over w (x) by d (z); the ridge runs along x.
+        function gable(w, d, rise, y, hex, wall) {
+            const ov = .16, half = d / 2, a = Math.atan2(rise, half), L = (half + ov) / Math.cos(a), rows = 5, cols = Math.max(4, Math.round(w * 2.4)), len = w + ov * 2;
+            poly([[-w / 2, y, -half], [-w / 2, y, half], [-w / 2, y + rise, 0], [w / 2, y, half], [w / 2, y, -half], [w / 2, y + rise, 0]], wall);
+            for (const s of [1, -1]) for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+                const t = (r + .5) / rows * L;
+                box(len / cols * .97, .07, L / rows * 1.18, hex, -len / 2 + (c + .5) * len / cols, y + rise - Math.sin(a) * t + .05, s * Math.cos(a) * t, { rx: s * (a + .06), mid: 1, v: .3 });
+            }
+            box(len + .04, .1, .14, hex, 0, y + rise + .03, 0, { v: .1 });
+        }
+        function hip(w, d, rise, y, hex) {
+            const g = new THREE.CylinderGeometry(.06, .7071, 1, 4, 5); g.rotateY(Math.PI / 4); g.scale(w + .36, rise, d + .36); g.translate(0, rise / 2, 0);
+            put(g, hex, 0, y, 0); box(w + .4, .07, d + .4, '#6d4a35', 0, y - .05, 0);
+        }
+        function pane(x, y, w, h, lit, shut) {
+            box(w + .1, h + .1, .05, '#f3e7cf', x, y - .05, .01);
+            box(w, h, .05, lit ? '#ffd48a' : '#4d6f86', x, y, .03, { b: lit ? 'lit' : 'dark', v: 0 });
+            box(.025, h, .03, TIMBER, x, y, .055); box(w, .025, .03, TIMBER, x, y + h / 2, .055);
+            box(w + .16, .05, .12, '#8a6142', x, y - .08, .05);
+            if (shut) for (const s of [-1, 1]) box(w * .42, h + .04, .04, shut, x + s * (w * .74), y - .02, .03);
+        }
+        function door(x, w, h, hex) {
+            box(w + .12, h + .07, .06, '#e8d6b4', x, 0, .01); box(w, h, .06, hex, x, 0, .03);
+            box(.04, .04, .04, '#e4b75a', x + w * .3, h * .48, .07); box(w + .3, .07, .28, '#a59c8e', x, 0, .14);
+        }
+        function chimney(x, y, z, h) {
+            box(.24, h, .24, '#9a6a55', x, y, z, { v: .1 }); box(.3, .07, .3, '#c9b8a4', x, y + h, z); addSmoke(x, y + h + .1, z);
+        }
+        function lantern(x, y, z, big) {
+            box(.09, .13, .09, '#ffe2a8', x, y, z, { b: 'lamp', v: 0 }); box(.13, .03, .13, '#3b3a3c', x, y + .13, z); if (big) addLamp(x, y, z);
+        }
+        // Plaster house with a timber frame; four() calls side 1 the front (+x).
+        function plaster(o) {
+            const { w, d, floors = 1, wall, roof, ridge = 'x', trim = TIMBER, shut, rise = .75, lit = .6 } = o, fh = .92, h = fh * floors + .12;
+            box(w + .1, .14, d + .1, '#a59c8e', 0, 0, 0, { v: .1 }); box(w, h, d, wall, 0, 0, 0);
+            for (const x of [-1, 1]) for (const z of [-1, 1]) box(.09, h, .09, trim, x * w / 2, 0, z * d / 2);
+            for (let f = 1; f <= floors; f++) box(w + .06, .07, d + .06, trim, 0, f * fh + (f === floors ? .06 : 0), 0);
+            four(w, d, (s, len) => {
+                for (let f = 0; f < floors; f++) {
+                    const n = Math.max(1, Math.floor(len / .78));
+                    for (let i = 0; i < n; i++) {
+                        const x = (i + .5) / n * len - len / 2;
+                        if (f === 0 && s === 1 && i === (o.doorAt ?? n - 1)) door(x, .34, .64, o.door || '#6c4630');
+                        else if (o.shop && f === 0 && s === 1) pane(x, .26, .5, .42, true);
+                        else pane(x, f * fh + .32, .27, .36, rnd() < lit, shut);
+                    }
+                }
+            });
+            if (ridge === 'x') gable(w, d, rise, h, roof, wall); else place(0, 0, 0, Math.PI / 2, () => gable(d, w, rise, h, roof, wall));
+            if (o.chimney) chimney(o.chimney[0], h + rise * .35, o.chimney[1], .75);
+            return h;
+        }
+        function awning(w, y, deep, a, b) {
+            const n = Math.round(w / .16);
+            for (let i = 0; i < n; i++) box(w / n, .03, deep, i % 2 ? a : b, -w / 2 + (i + .5) * w / n, y, deep / 2, { rx: .36, v: 0 });
+        }
+        function pot(x, z) {
+            cyl(.09, .07, .13, '#b8593a', x, 0, z); ball(.12, '#5b8f45', x, .2, z, { v: .2 });
+            for (let i = 0; i < 4; i++) ball(.035, pick(['#f2c14e', '#e8705f', '#f6f0e4']), x + (rnd() - .5) * .18, .28, z + (rnd() - .5) * .18, { det: 0 });
+        }
+
+        return {
+            // ---- buildings: front faces +x --------------------------------
+            house({ variant: i }) {
+                const tall = i % 2;
+                plaster({ w: 1.5, d: 1.45, floors: tall ? 2 : 1, wall: ['#f2e3c6', '#efd9b4', '#e9dcc9', '#f0cfae'][i], roof: ['#c8553d', '#b94a3a', '#d06a45', '#a8483c'][i], ridge: tall ? 'x' : 'z', shut: ['#4c7f86', '#8a5a44', '#6d8a4e', '#4c7f86'][i], chimney: [-.35, .25], lit: .55 });
+                if (i === 1) crate(.95, .4, .22); else pot(.92, -.15);
+            },
+            inn() {
+                plaster({ w: 2.5, d: 2.3, floors: 2, wall: '#efd3a7', roof: RED, ridge: 'z', rise: 1.05, shut: '#5b7a4a', doorAt: 1, chimney: [-.5, -.6], lit: .8 });
+                place(1.25, 0, 0, Math.PI / 2, () => { box(.9, .07, .5, TIMBER, 0, .86, .24); for (const s of [-1, 1]) cyl(.035, .035, .86, TIMBER, s * .38, 0, .44); lantern(-.55, .66, .12, true); box(.05, .05, .5, '#3b3a3c', .8, 1.42, .2); box(.05, .34, .36, '#5b3a26', .8, 1.06, .28); });
+                place(0, 0, 1.15, 0, () => { box(1.5, .06, .36, TIMBER, 0, 1.1, .18); for (let i = 0; i < 8; i++) box(.03, .24, .03, TIMBER, -.7 + i * .2, 1.16, .34); box(1.5, .04, .04, TIMBER, 0, 1.4, .34); });
+                barrel(1.42, .95); barrel(1.32, 1.2);
+            },
+            shop({ variant: i }) {
+                const c = ['#3f7f8c', '#8a5a44', '#6d8a4e', '#5d7f95'][i];
+                plaster({ w: 2.55, d: 1.7, floors: 2, wall: '#f7ead2', roof: c, shut: c, shop: 1, doorAt: 0, door: '#b5533c', chimney: [-.7, -.35], lit: .9 });
+                place(1.28, 0, 0, Math.PI / 2, () => { awning(1.7, .98, .5, '#f7f1e6', '#e07a5f'); box(.5, .22, .05, '#7a4a30', -.35, 1.2, .06); lantern(.78, .86, .12, true); });
+                place(0, 0, .86, 0, () => awning(1.5, 1, .28, '#f7f1e6', '#e07a5f'));
+                pot(1.42, .1); pot(-.9, 1.02); pot(.9, 1.02);
+            },
+            market() {
+                [['#e07a5f', -1], ['#4c8c95', 0], ['#e3ae45', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+                    for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.025, .025, b < 0 ? .98 : .78, TIMBER, a * .38, 0, b * .3);
+                    place(0, 0, -.42, 0, () => awning(.92, .98, .86, '#f7f1e6', c));
+                    box(.76, .32, .4, '#a97a4c', 0, 0, .1);
+                    for (let i = 0; i < 12; i++) ball(.05, pick([['#d9483b', '#f08a4b'], ['#9fb8c4', '#c9d6da'], ['#6f9a45', '#f2c14e']][k]), -.3 + (i % 6) * .12, .35, .02 + Math.floor(i / 6) * .14, { det: 0 });
+                }));
+            },
+            workshop() {
+                box(2.6, .1, 1.8, '#8f8a83', 0, 0, 0);
+                place(-.35, 0, 0, 0, () => { box(1.7, 1.15, 1.6, '#a79c8f', 0, 0, 0, { v: .1 }); four(1.7, 1.6, s => { if (s !== 1) pane(0, .4, .3, .34, rnd() < .5); }); gable(1.7, 1.6, .75, 1.15, '#6b5a58', '#a79c8f'); chimney(-.45, .9, -.35, 1.35); });
+                for (const z of [-.7, .7]) cyl(.05, .05, .92, '#6d4a35', 1.2, 0, z);
+                box(.86, .06, 1.7, '#6b5a58', .88, .92, 0, { rz: -.16 });
+                box(.4, .42, .5, '#6e6660', .72, 0, -.35); box(.26, .08, .34, '#ff8c3a', .74, .42, -.35, { b: 'lamp', v: 0 }); addLamp(1, .7, -.35);
+                box(.12, .2, .12, '#6d4a35', .95, 0, .3); box(.3, .1, .13, '#3f4145', .95, .2, .3); barrel(1.15, .62);
+            },
+            warehouse() {
+                const wd = '#a4744a';
+                for (const x of [-.95, .95]) place(x, 0, 0, 0, () => { box(1.8, 1.3, 1.7, wd, 0, 0, 0); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) box(.02, 1.3, .02, '#7d5535', -.8 + i * .2, 0, s * .86); gable(1.72, 1.7, .8, 1.3, '#7b6a5c', wd); });
+                place(1.86, 0, 0, Math.PI / 2, () => { box(.9, .95, .05, '#6d4a35', 0, 0, .02); box(.03, .95, .06, '#3b2a20', 0, 0, .03); box(1.3, .05, .05, '#e9dcc9', 0, .98, .05); });
+                for (const x of [-.95, .95]) place(x, 0, .87, 0, () => { box(.7, .85, .05, '#6d4a35', 0, 0, .02); box(.95, .04, .05, '#e9dcc9', 0, .42, .05, { rz: .7, mid: 1 }); });
+                crate(0, 1.1); crate(.32, 1.12, .24); crate(.12, 1.1, .22, .28); barrel(-.3, 1.08);
+            },
+            tower({ beacon }) {
+                const H = 3.9, rings = 6, a = beacon ? '#cf4434' : '#a39884', b = beacon ? '#f7f1e6' : '#b9ad99', r = t => .66 - .26 * t;
+                cyl(1, 1.12, .3, '#8f8a83', 0, 0, 0, { seg: 12, v: .1 });
+                for (let i = 0; i < rings; i++) cyl(r((i + 1) / rings), r(i / rings), H / rings, i % 2 ? a : b, 0, .3 + i * H / rings, 0, { seg: 14, v: 0 });
+                cyl(.6, .52, .12, '#5a5450', 0, 4.2, 0, { seg: 14 });
+                for (let i = 0; i < 12; i++) { const q = i / 12 * Math.PI * 2; cyl(.014, .014, .24, '#2f2e31', Math.cos(q) * .56, 4.32, Math.sin(q) * .56, { seg: 4 }); }
+                const rail = new THREE.TorusGeometry(.56, .016, 4, 24); rail.rotateX(Math.PI / 2); put(rail, '#2f2e31', 0, 4.56, 0);
+                if (beacon) { cyl(.3, .3, .5, '#ffe6ad', 0, 4.32, 0, { seg: 10, b: 'lamp', v: 0 }); addBeam(0, 4.55, 0); }
+                else lantern(0, 4.4, 0);
+                for (let i = 0; i < 6; i++) { const q = i / 6 * Math.PI * 2; box(.035, .5, .035, '#2f2e31', Math.cos(q) * .31, 4.32, Math.sin(q) * .31); }
+                cyl(.02, .46, .42, beacon ? a : '#5d7f95', 0, 4.82, 0, { seg: 10 }); ball(.06, '#e4b75a', 0, 5.27, 0);
+                place(.6, .3, 0, Math.PI / 2, () => door(0, .34, .62, '#3f6373'));
+                for (const [y, q, z] of [[1.7, Math.PI / 4, .54], [2.6, .2, .46]]) place(0, y, 0, q, () => place(0, 0, z, 0, () => pane(0, 0, .17, .28, true)));
+            },
+            shrine() {
+                box(2.7, .16, 2.5, '#b3aa9b', 0, 0, 0, { v: .1 });
+                place(-.35, .12, 0, 0, () => { box(1.7, 1.25, 1.5, '#e6dcc8', 0, 0, 0); gable(1.7, 1.5, .85, 1.25, '#5d7f95', '#e6dcc8'); for (const s of [0, Math.PI]) place(0, 0, 0, s, () => [-.45, .25].forEach(x => place(x, 0, .76, 0, () => pane(0, .4, .2, .5, true)))); });
+                place(.85, .12, 0, 0, () => {
+                    box(.82, 2.3, .82, '#ddd2bd', 0, 0, 0);
+                    for (const x of [-1, 1]) for (const z of [-1, 1]) box(.14, .62, .14, '#cdbfa6', x * .33, 2.3, z * .33);
+                    box(.92, .08, .92, '#b3aa9b', 0, 2.26, 0); cyl(.08, .2, .26, '#d9a441', 0, 2.52, 0, { seg: 10, v: 0 }); box(.7, .06, .06, '#6d4a35', 0, 2.8, 0);
+                    hip(.82, .82, .95, 2.98, '#5d7f95'); box(.04, .34, .04, '#e4b75a', 0, 3.9, 0); box(.2, .04, .04, '#e4b75a', 0, 4.08, 0);
+                    place(0, 0, .41, 0, () => pane(0, 1.35, .2, .4, true)); place(.41, 0, 0, Math.PI / 2, () => door(0, .4, .8, '#4e6b52'));
+                });
+            },
+            clinic() {
+                plaster({ w: 1.7, d: 1.6, wall: '#fbf6ea', roof: '#5f8f7b', ridge: 'z', shut: '#5f8f7b', lit: 1 });
+                place(.86, 0, 0, Math.PI / 2, () => { box(.3, .1, .05, '#d9483b', 0, 1.3, .02); box(.1, .3, .05, '#d9483b', 0, 1.2, .02); }); pot(1, .3);
+            },
+            barracks() {
+                box(2.7, .12, 1.85, '#8f8a83', 0, 0, 0);
+                box(2.2, 1.35, 1.6, STONE, -.2, 0, 0, { v: .1 }); place(-.2, 0, 0, 0, () => { gable(2.2, 1.6, .7, 1.35, '#5a6470', STONE); four(2.2, 1.6, (s, len) => { if (s !== 1) for (let x = -len / 2 + .35; x < len / 2; x += .6) pane(x, .55, .14, .34, rnd() < .6); }); });
+                place(.9, 0, 0, Math.PI / 2, () => { door(0, .46, .74, '#4a3426'); for (const s of [-1, 1]) { box(.26, .7, .03, '#a8483c', s * .52, .5, .04, { v: 0 }); box(.12, .12, .02, '#e4b75a', s * .52, .8, .07, { v: 0 }); } lantern(.27, .86, .12, true); });
+                for (const z of [-.5, -.38, -.26]) cyl(.012, .012, .9, TIMBER, 1.2, 0, z, { rz: .12 });
+                box(.06, .5, .06, TIMBER, 1.15, 0, .55); ball(.13, '#d8bd7c', 1.15, .6, .55, { sy: 1.3 });
+            },
+            ruins() {
+                box(1.7, .08, 1.6, '#8f8a83', 0, 0, 0, { v: .2 });
+                for (const [x, z, w, h, d] of [[-.7, 0, .16, 1.1, 1.4], [-.2, -.65, .9, .7, .16], [.55, -.65, .5, .35, .16], [.1, .65, .6, .45, .16], [.7, .2, .16, .3, .5]]) box(w, h, d, '#a39884', x, 0, z, { v: .25 });
+                for (let i = 0; i < 9; i++) ball(.08 + rnd() * .12, '#8f877b', (rnd() - .5) * 1.4, .06, (rnd() - .5) * 1.3, { det: 0, v: .3 });
+                box(1.2, .08, .1, '#5b4038', .1, .3, .1, { rz: .4, ry: .5 }); for (let i = 0; i < 4; i++) ball(.1, '#6f9f4a', -.6 + rnd() * .3, .3 + rnd() * .7, (rnd() - .5), { det: 0, v: .2 });
+            },
+
+            // ---- scenery --------------------------------------------------
+            tree(pine) {
+                if (pine) { cyl(.05, .07, .3, '#6d4a35', 0, 0, 0); for (let i = 0; i < 4; i++) cyl(0, .42 - i * .08, .5, '#3f7350', 0, .22 + i * .28, 0, { seg: 7, v: .18 }); }
+                else { cyl(.05, .08, .55, TIMBER, 0, 0, 0); ball(.38, '#6f9f4a', 0, .82, 0, { v: .15 }); ball(.27, '#82b058', .2, .66, .12, { v: .15 }); ball(.25, '#5f8f45', -.2, .7, -.08, { v: .15 }); }
+            },
+            person(coat, hair) {
+                cyl(.05, .13, .3, coat, 0, 0, 0); ball(.085, '#f0c9a4', 0, .37, 0); ball(.092, hair, -.012, .4, -.02, { sy: .8 });
+            },
+            lamp(big) { cyl(.025, .04, .86, '#3b3a3c', 0, 0, 0); lantern(0, .86, 0, big); },
+            wall() {
+                for (let r = 0; r < 4; r++) for (let i = 0; i < 2; i++) box(.52, .33, .5, STONE, 0, r * .33, -.25 + i * .5, { v: .18 });
+                box(.66, .08, 1, '#c3b8a6', 0, 1.32, 0); for (const i of [-.25, .25]) for (const s of [-1, 1]) box(.14, .2, .28, STONE, s * .26, 1.4, i, { v: .12 });
+            },
+            wallTower() { box(.95, 2, .95, STONE, 0, 0, 0, { v: .1 }); hip(.95, .95, .8, 2.02, RED); place(.48, 0, 0, Math.PI / 2, () => pane(0, 1.3, .16, .3, true)); },
+            gate() {
+                for (const s of [-1, 1]) { box(1, 2.3, .5, STONE, 0, 0, s * .62, { v: .1 }); place(0, 0, s * .62, 0, () => hip(1, .5, .6, 2.32, RED)); }
+                box(.8, .5, .8, STONE, 0, 1.45, 0); for (let i = 0; i < 4; i++) box(.06, .22, .05, '#3b3a3c', .1, 1.25, -.26 + i * .17);
+                box(.05, .55, .36, '#3f7f8c', .43, 1.35, 0, { v: 0 });
+            },
+            bridge(length) {
+                const n = 7 + length * 2, half = length / 2 + .32;
+                for (let i = 0; i < n; i++) { const t = (i + .5) / n * 2 - 1, y = .34 * (1 - t * t), d = half * 2 / n * 1.12; box(.92, .22, d, '#c3b8a6', 0, y - .1, t * half, { v: .14 }); for (const s of [-1, 1]) box(.11, .26, d, '#a89e8f', s * .45, y + .1, t * half, { v: .14 }); }
+                for (const s of [-1, 1]) for (const e of [-1, 1]) { box(.18, .5, .18, STONE, s * .45, 0, e * half); lantern(s * .45, .5, e * half, s > 0 && e > 0); }
+            },
+            well() {
+                cyl(.36, .4, .34, STONE, 0, 0, 0, { seg: 10, v: .15 }); cyl(.27, .27, .02, '#2f8ba3', 0, .335, 0, { seg: 10, b: 'dark', v: 0 });
+                for (const s of [-1, 1]) box(.06, .95, .06, TIMBER, 0, 0, s * .34); hip(.4, .7, .34, .95, RED); cyl(.05, .04, .1, '#8a6142', 0, .55, 0); box(.01, .3, .01, '#e9dcc9', 0, .65, 0);
+            },
+            ship() {
+                hull(3, .95, .55, '#8a4f35'); hull(3.04, .99, .12, '#f3e7cf'); box(1.9, .05, .6, '#c39a68', 0, .5, 0); box(.6, .36, .5, '#f2e3c6', -.75, .52, 0); box(.72, .05, .62, '#3f7f8c', -.75, .88, 0); place(-.45, .55, 0, Math.PI / 2, () => pane(0, .08, .16, .14, true));
+                cyl(.03, .045, 2.7, TIMBER, .25, .4, 0);
+                poly([[.2, 2.95, 0], [-.95, 1.25, .1], [.2, 1.15, 0], [.32, 2.75, 0], [.32, 1.05, 0], [1.42, .85, .12]], '#fbf3e0', { v: 0 }); box(1.2, .04, .04, TIMBER, -.35, 1.12, 0); box(.32, .16, .02, '#cf4434', .1, 3.02, 0); lantern(-1.12, .9, 0);
+            },
+            boat(color) { hull(1.25, .52, .26, color); for (const x of [-.25, .2]) box(.12, .03, .42, '#c39a68', x, .22, 0); box(1, .025, .03, '#d9b98a', 0, .3, .1, { ry: .3 }); },
+        };
+    },
+});
+
+/* --- 86g-town-kit-japan.js --- */
+/* global registerTownKit */
+
+// Style kit: Japanese port town (dark boards, plaster, grey tiles, paper windows).
+// Contract: 86f-town-engine.js. Boats, ruins and anything else not named here come from the fantasy kit.
+
+registerTownKit({
+    id: 'japan',
+    names: { en: 'Japanese', ja: '日本風', 'zh-CN': '日式', 'zh-TW': '日式' },
+    themes: ['eastern'],
+    shapes({ THREE, place, put, box, cyl, ball, poly, four, hull, barrel, rnd, pick, addLamp, addSmoke, addBeam }) {
+        const TILE = '#56636f', WOOD = '#4d3527', PLASTER = '#f4efe3', STONE = '#a9a59c', RED = '#c8402f';
+
+        // ---- parts --------------------------------------------------------
+        // Tiled roof with a soft curve; the ridge runs along x.
+        function roof(w, d, rise, y, wall = PLASTER, ov = .26, hex = TILE) {
+            const run = d / 2 + ov, len = w + ov * 1.7, rows = 5, cols = Math.max(5, Math.round(len * 3.6)), h = t => rise * Math.pow(1 - t, 1.28) - .04;
+            if (wall) poly([[-w / 2, y, -d / 2], [-w / 2, y, d / 2], [-w / 2, y + rise * .84, 0], [w / 2, y, d / 2], [w / 2, y, -d / 2], [w / 2, y + rise * .84, 0]], wall);
+            for (const s of [1, -1]) for (let r = 0; r < rows; r++) {
+                const a = r / rows, b = (r + 1) / rows, dy = h(a) - h(b), dz = run / rows, L = Math.hypot(dy, dz) * 1.12, rx = s * Math.atan2(dy, dz), py = y + (h(a) + h(b)) / 2 + .06, pz = s * (a + b) / 2 * run;
+                for (let c = 0; c < cols; c++) { const x = -len / 2 + (c + .5) * len / cols; box(len / cols, .06, L, hex, x, py, pz, { rx, mid: 1, v: .2 }); box(.055, .06, L, '#6b7884', x, py + .045, pz, { rx, mid: 1, v: .1 }); }
+            }
+            box(len + .02, .1, .16, '#e9e4d8', 0, y + rise, 0, { v: 0 }); box(len + .1, .09, .2, '#414c56', 0, y + rise + .1, 0);
+            for (const s of [-1, 1]) box(.12, .24, .24, '#414c56', s * (len / 2 + .02), y + rise + .02, 0);
+        }
+        // Four-sided roof that flares at the eaves.
+        function peak(w, d, rise, y, tip = true) {
+            const part = (top, bot, h, y0, hex) => { const g = new THREE.CylinderGeometry(top * .7071, bot * .7071, 1, 4, 1); g.rotateY(Math.PI / 4); g.scale(w, h, d); g.translate(0, h / 2, 0); put(g, hex, 0, y0, 0); };
+            part(1.42, 1.5, .06, y - .03, WOOD); part(.95, 1.5, rise * .3, y, TILE); part(tip ? .06 : .7, .97, rise * .7, y + rise * .29, '#5f6d79');
+            for (const a of [-1, 1]) for (const b of [-1, 1]) { const k = Math.min(1, w * 1.1); box(.13 * k, .1 * k, .13 * k, '#414c56', a * w * .72, y + .03, b * d * .72); }
+        }
+        // Lean-to strip of tiles over a shop front (faces +z).
+        function eave(w, y, deep) {
+            const n = Math.max(4, Math.round(w * 4)), L = deep * 1.08;
+            for (let i = 0; i < n; i++) { const x = -w / 2 + (i + .5) * w / n; box(w / n, .05, L, TILE, x, y, deep / 2, { rx: .34, mid: 1, v: .2 }); box(.045, .05, L, '#6b7884', x, y + .04, deep / 2, { rx: .34, mid: 1 }); }
+        }
+        function shoji(x, y, w, h, lit) {
+            box(w + .09, h + .09, .05, WOOD, x, y - .045, .01); box(w, h, .05, lit ? '#ffe9bd' : '#f0e8d4', x, y, .03, { b: lit ? 'lit' : 'solid', v: 0 });
+            const n = Math.max(2, Math.round(w / .13));
+            for (let i = 1; i < n; i++) box(.016, h, .02, WOOD, x - w / 2 + i * w / n, y, .062);
+            for (let i = 1; i < 3; i++) box(w, .016, .02, WOOD, x, y + i * h / 3, .062);
+        }
+        function noren(x, y, w, hex, h = .3) {
+            box(w + .14, .035, .035, WOOD, x, y + h, .13);
+            const n = Math.max(3, Math.round(w / .19));
+            for (let i = 0; i < n; i++) box(w / n * .92, h, .02, hex, x - w / 2 + (i + .5) * w / n, y, .13, { rx: -.05, v: 0 });
+            const g = new THREE.CylinderGeometry(h * .27, h * .27, .02, 12); g.rotateX(Math.PI / 2); put(g, '#fbf7ec', x, y + h * .5, .155, { v: 0 });
+        }
+        function chochin(x, y, z, hex = '#f2643f', s = 1, big) {
+            cyl(.07 * s, .07 * s, .03 * s, '#2f2a28', x, y + .24 * s, z); cyl(.07 * s, .07 * s, .03 * s, '#2f2a28', x, y - .02 * s, z);
+            const g = new THREE.SphereGeometry(.11 * s, 10, 7); g.scale(1, 1.2, 1); put(g, hex, x, y + .12 * s, z, { b: 'lamp', v: 0 });
+            if (big) addLamp(x, y, z + .1);
+        }
+        // Town house: dark boards below, plaster above, paper windows.
+        function townhouse(o) {
+            const { w, d, floors = 1, ridge = 'x', cloth, lit = .6, rise = .62, upper = PLASTER } = o, fh = .9, h = fh * floors + .1;
+            box(w + .14, .1, d + .14, STONE, 0, 0, 0, { v: .1 }); box(w, h, d, upper, 0, 0, 0, { v: .02 }); box(w + .03, .42, d + .03, '#5f4433', 0, .08, 0);
+            for (const x of [-1, 1]) for (const z of [-1, 1]) box(.09, h, .09, WOOD, x * w / 2, 0, z * d / 2);
+            for (let f = 1; f <= floors; f++) box(w + .05, .06, d + .05, WOOD, 0, f * fh + (f === floors ? .04 : 0), 0);
+            four(w, d, (s, len) => {
+                for (let i = 1; i < len / .2; i++) box(.016, .42, .02, '#3f2b20', -len / 2 + i * .2, .08, .02);
+                for (let f = 0; f < floors; f++) {
+                    if (f === 0 && s === 1) {
+                        const a = len * .78; for (let i = 0; i < 2; i++) shoji(-a / 4 + i * a / 2, .1, a / 2 - .06, .6, i === 0 || rnd() < lit);
+                        if (cloth) noren(0, .5, a * .8, cloth, .26);
+                        eave(len + .1, fh - .02, .42); continue;
+                    }
+                    const n = Math.max(1, Math.floor(len / .95));
+                    for (let i = 0; i < n; i++) shoji((i + .5) / n * len - len / 2, f * fh + (f ? .26 : .5), .46, f ? .42 : .28, rnd() < lit);
+                }
+            });
+            if (ridge === 'x') roof(w, d, rise, h, upper); else place(0, 0, 0, Math.PI / 2, () => roof(d, w, rise, h, upper));
+        }
+        const bamboo = (x, z) => { for (let i = 0; i < 5; i++) { const a = x + (rnd() - .5) * .3, b = z + (rnd() - .5) * .3, h = 1 + rnd() * .5; cyl(.018, .024, h, '#7d9f4c', a, 0, b, { rz: (rnd() - .5) * .16, seg: 5 }); for (let k = 0; k < 3; k++) ball(.12, '#8fb85a', a + (rnd() - .5) * .2, h * (.65 + k * .16), b + (rnd() - .5) * .2, { det: 0, sy: .5, v: .2 }); } };
+
+        return {
+            // ---- buildings: front faces +x --------------------------------
+            house({ variant: i }) {
+                townhouse({ w: 1.55, d: 1.45, floors: i % 2 ? 2 : 1, ridge: i % 2 ? 'x' : 'z', upper: [PLASTER, '#e9dcc0', '#d9c39a', PLASTER][i], lit: .55 });
+                if (i % 2) barrel(.98, .5); else bamboo(-.2, 1);
+            },
+            inn() { // balcony and a row of lanterns
+                townhouse({ w: 2.4, d: 2.3, floors: 2, cloth: '#8f2f3a', ridge: 'z', rise: .85, upper: '#efe2c6', lit: .85 });
+                place(1.2, 0, 0, Math.PI / 2, () => { box(2.3, .05, .3, WOOD, 0, 1.06, .16); for (let i = 0; i < 12; i++) box(.025, .24, .025, WOOD, -1.1 + i * .2, 1.1, .3); box(2.3, .035, .035, WOOD, 0, 1.33, .3); for (let i = 0; i < 4; i++) chochin(-.9 + i * .6, .52, .42, '#f2643f', 1, i === 1); });
+                place(0, 0, 1.15, 0, () => eave(2.4, .9, .3)); bamboo(1.35, 1.25);
+            },
+            shop({ variant: i }) { // tea house, or any other shop with a curtain
+                townhouse({ w: 2.5, d: 1.6, floors: 2, cloth: ['#2f6f86', '#8f2f3a', '#5a7d4a', '#6b4a7a'][i], lit: .9 });
+                place(1.25, 0, 0, Math.PI / 2, () => { chochin(-.72, .5, .36, '#f7d9a0', 1, true); box(.5, .24, .05, '#7a5740', 0, 1.02, .08); });
+                place(0, 0, .8, 0, () => eave(2.5, .9, .28)); bamboo(-1, 1.05);
+                cyl(.018, .022, 1, WOOD, 1.45, 0, -.72); cyl(.02, .42, .2, RED, 1.45, .95, -.72, { seg: 12, v: .05 }); box(.26, .16, .6, '#b3261e', 1.4, 0, -.45, { v: 0 });
+            },
+            market() {
+                [['#2f5f86', -1], ['#b23a35', 0], ['#5a7d4a', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+                    for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.024, .024, b < 0 ? 1 : .86, '#a98a52', a * .4, 0, b * .32);
+                    box(.98, .035, .94, '#c9ae74', 0, .95, 0, { rx: .15, v: .1 }); for (let i = 0; i < 7; i++) box(.02, .03, .94, '#a98a52', -.42 + i * .14, .975, 0, { rx: .15 });
+                    place(0, 0, .26, 0, () => noren(0, .58, .8, c, .24)); box(.76, .3, .42, '#8a6142', 0, 0, .08);
+                    for (let i = 0; i < 12; i++) ball(.05, pick([['#9fb8c4', '#d2dde0'], ['#e8803a', '#d9483b'], ['#7fa24c', '#f3eee0']][k]), -.3 + (i % 6) * .12, .33, Math.floor(i / 6) * .15, { det: 0 });
+                }));
+                chochin(.4, .55, 1.42);
+            },
+            workshop() {
+                place(-.35, 0, 0, 0, () => {
+                    box(1.8, .1, 1.7, STONE, 0, 0, 0); box(1.7, 1.05, 1.6, '#5f4433', 0, 0, 0);
+                    four(1.7, 1.6, (s, len) => { for (let i = 1; i < len / .2; i++) box(.02, 1.05, .02, '#3f2b20', -len / 2 + i * .2, 0, .01); if (s !== 1) shoji(0, .45, .5, .3, true); });
+                    roof(1.7, 1.6, .65, 1.05, '#5f4433'); box(.6, .22, .4, '#5f4433', 0, 1.72, 0); roof(.6, .4, .16, 1.94, null, .1); addSmoke(0, 2.1, 0);
+                });
+                for (const z of [-.7, .7]) box(.07, .8, .07, WOOD, 1.2, 0, z); place(.5, 0, 0, Math.PI / 2, () => eave(1.75, .95, .85));
+                box(.4, .4, .5, '#6e6660', .72, 0, -.35); box(.26, .08, .34, '#ff8c3a', .74, .4, -.35, { b: 'lamp', v: 0 }); addLamp(1, .6, -.35);
+                box(.12, .2, .12, WOOD, .95, 0, .3); box(.3, .1, .13, '#3f4145', .95, .2, .3); barrel(1.3, .62);
+            },
+            warehouse() { // white storehouses with a criss-cross base
+                for (const x of [-.98, .98]) place(x, 0, 0, 0, () => {
+                    box(1.75, .12, 1.7, STONE, 0, 0, 0); box(1.6, 1.5, 1.55, '#faf7ee', 0, 0, 0, { v: 0 }); box(1.63, .55, 1.58, '#3c444c', 0, .1, 0);
+                    four(1.63, 1.58, (s, len) => { const n = 6, k = len / n; for (let i = 0; i < n; i++) for (const a of [-1, 1]) box(k * 1.35, .025, .02, '#f4efe3', -len / 2 + (i + .5) * k, .37, .01, { rz: a * .8, mid: 1, v: 0 }); });
+                    place(0, 0, .775, 0, () => { box(.62, .85, .06, '#3c444c', 0, .1, .02); box(.44, .72, .06, '#7a5740', 0, .1, .04); eave(.95, 1.06, .24); });
+                    place(.8, 0, 0, Math.PI / 2, () => box(.36, .32, .05, '#3c444c', 0, 1.02, .02));
+                    roof(1.6, 1.55, .6, 1.5, '#faf7ee');
+                });
+                for (const [x, z, y] of [[-.1, 1.1, 0], [.2, 1.12, 0], [.05, 1.1, .22]]) place(x, y, z, .2, () => { const g = new THREE.CylinderGeometry(.12, .12, .34, 9); g.rotateZ(Math.PI / 2); put(g, '#d8bd7c', 0, .12, 0, { v: .15 }); });
+                barrel(-.5, 1.06);
+            },
+            tower({ beacon }) { // stone base, wooden tower; a night-light when it stands by the water
+                for (let i = 0; i < 4; i++) box(2 - i * .22, .3, 2 - i * .22, STONE, 0, i * .3, 0, { v: .16 });
+                const g = new THREE.CylinderGeometry(.42, .72, 1.9, 4); g.rotateY(Math.PI / 4); g.translate(0, .95, 0); put(g, '#6b4a35', 0, 1.2, 0);
+                for (const y of [1.55, 2.05, 2.55]) box(1.03 - (y - 1.2) * .24, .05, 1.03 - (y - 1.2) * .24, WOOD, 0, y, 0);
+                box(1.02, .08, 1.02, WOOD, 0, 3.08, 0); for (const a of [-1, 1]) for (const b of [-1, 1]) box(.05, .3, .05, RED, a * .46, 3.14, b * .46);
+                for (const a of [-1, 1]) { box(.95, .04, .04, RED, 0, 3.38, a * .46); box(.04, .04, .95, RED, a * .46, 3.38, 0); }
+                if (beacon) box(.6, .6, .6, '#ffe2a6', 0, 3.16, 0, { b: 'lamp', v: 0 }); else cyl(.14, .18, .34, '#5f8274', 0, 3.34, 0, { seg: 12, v: 0 });
+                four(.6, .6, () => { for (let i = beacon ? 0 : 3; i < 4; i++) box(.03, .6, .03, WOOD, -.27 + i * .18, 3.16, .015); box(.6, .03, .03, WOOD, 0, 3.45, .015); });
+                peak(.92, .92, .62, 3.78); ball(.09, '#d9a441', 0, 4.42, 0);
+                place(.62, 1.2, 0, Math.PI / 2, () => shoji(0, .02, .34, .5, true)); if (beacon) addBeam(0, 3.5, 0);
+            },
+            shrine() { // hall, bell pavilion and a red gate
+                box(2.8, .18, 2.6, STONE, 0, 0, 0, { v: .1 });
+                place(-.55, .16, -.1, 0, () => {
+                    box(1.45, .12, 1.75, '#7a5740', 0, 0, 0); box(1.1, 1, 1.35, PLASTER, 0, .12, 0);
+                    for (const x of [-1, 1]) for (const z of [-1, 0, 1]) box(.09, 1, .09, RED, x * .56, .12, z * .68);
+                    place(.55, .12, 0, Math.PI / 2, () => { shoji(-.32, .06, .5, .7, true); shoji(.32, .06, .5, .7, true); });
+                    place(0, .12, .68, 0, () => shoji(0, .2, .5, .5, true));
+                    peak(1.25, 1.5, .62, 1.12, false); place(0, 0, 0, Math.PI / 2, () => roof(1.02, .82, .5, 1.5, PLASTER, .1));
+                });
+                place(.82, .16, .68, 0, () => {
+                    for (const x of [-1, 1]) for (const z of [-1, 1]) box(.09, 1.25, .09, WOOD, x * .36, 0, z * .36, { rx: -z * .05, rz: x * .05 });
+                    box(.8, .06, .8, WOOD, 0, 1.18, 0); cyl(.15, .19, .4, '#5f8274', 0, .66, 0, { seg: 12, v: 0 }); cyl(.02, .02, .14, WOOD, 0, 1.05, 0); box(.05, .05, .5, '#b58a5c', .1, .82, .38);
+                    peak(.72, .72, .55, 1.26);
+                });
+                place(1.5, 0, -.45, Math.PI / 2, () => {
+                    for (const s of [-1, 1]) { cyl(.055, .065, 1.35, RED, s * .42, 0, 0, { rz: s * .03 }); cyl(.08, .085, .1, '#2f2a28', s * .43, 0, 0); }
+                    box(1.02, .07, .08, RED, 0, 1.02, 0); box(1.26, .1, .12, RED, 0, 1.3, 0); box(1.36, .05, .16, '#2f2a28', 0, 1.4, 0); box(.12, .2, .05, '#2f2a28', 0, 1.1, .02);
+                });
+            },
+            clinic() { townhouse({ w: 1.7, d: 1.6, cloth: '#4c8465', ridge: 'z', lit: 1 }); bamboo(.3, 1.05); },
+            barracks() { // guard post: black boards, crested curtain, spear rack
+                box(2.7, .12, 1.85, STONE, 0, 0, 0, { v: .1 }); place(-.2, 0, 0, 0, () => {
+                    box(2.2, 1.2, 1.55, '#3f342e', 0, .1, 0); box(2.22, .3, 1.57, PLASTER, 0, .95, 0, { v: 0 });
+                    four(2.2, 1.55, (s, len) => { if (s !== 1) for (let x = -len / 2 + .4; x < len / 2; x += .7) shoji(x, .55, .36, .28, rnd() < .6); });
+                    roof(2.2, 1.55, .6, 1.28);
+                    place(1.1, 0, 0, Math.PI / 2, () => { box(.7, .8, .04, '#6b4a35', 0, .1, .02); noren(0, .66, 1.1, '#26364a', .3); chochin(-.62, .55, .22, '#f7f1e6', 1, true); chochin(.62, .55, .22, '#f7f1e6'); });
+                });
+                for (const z of [-.72, -.62, -.52]) cyl(.012, .012, 1.2, '#7a5740', 1.2, .1, z, { rz: .1 }); box(.05, .05, .5, WOOD, 1.16, .75, -.62);
+            },
+
+            // ---- scenery --------------------------------------------------
+            tree(pine) {
+                if (pine) { // flat clouds of needles
+                    cyl(.05, .09, .6, '#6d4a35', 0, 0, 0, { rz: .18 }); cyl(.04, .055, .6, '#6d4a35', -.1, .55, 0, { rz: -.2 });
+                    for (const [a, y, b, r] of [[.25, .68, .1, .34], [-.32, .86, -.05, .32], [.06, 1.16, .02, .36], [-.05, .98, .26, .26]]) ball(r, '#3f7350', a, y, b, { sy: .42, v: .16 });
+                } else { // cherry in blossom
+                    cyl(.05, .09, .55, '#5b4038', 0, 0, 0); for (const r of [-.5, .5]) cyl(.025, .04, .4, '#5b4038', 0, .48, 0, { rz: r });
+                    for (const [a, y, b, r] of [[0, .98, 0, .38], [.28, .82, .12, .28], [-.28, .84, -.08, .29], [.02, .8, -.28, .24]]) ball(r, pick(['#f3b6c4', '#f7cbd4', '#eea3b6']), a, y, b, { sy: .82, v: .08 });
+                    for (let i = 0; i < 6; i++) box(.05, .012, .05, '#f7cbd4', (rnd() - .5) * 1.1, .005, (rnd() - .5) * 1.1, { ry: rnd() * 3 });
+                }
+            },
+            person(coat, hair) {
+                cyl(.07, .12, .3, coat, 0, 0, 0); cyl(.096, .1, .035, '#f1e4c4', 0, .16, 0); ball(.085, '#f0c9a4', 0, .37, 0); ball(.092, hair, -.012, .4, -.02, { sy: .8 });
+                if (hair === '#a8552f') cyl(.01, .17, .09, '#d8bd7c', 0, .42, 0, { seg: 10 }); else ball(.035, hair, -.02, .5, -.02, { det: 0 });
+            },
+            lamp(big) {
+                if (big) { cyl(.035, .045, .78, WOOD, 0, 0, 0, { seg: 4 }); box(.19, .24, .19, '#ffe4b0', 0, .78, 0, { b: 'lamp', v: 0 }); for (const a of [-1, 1]) for (const b of [-1, 1]) box(.025, .26, .025, WOOD, a * .095, .77, b * .095); peak(.24, .24, .12, 1.04); addLamp(0, .88, 0); return; }
+                cyl(.14, .17, .08, STONE, 0, 0, 0, { seg: 6 }); cyl(.06, .08, .34, STONE, 0, .08, 0, { seg: 6 }); cyl(.15, .1, .07, STONE, 0, .42, 0, { seg: 6 });
+                box(.13, .14, .13, '#ffe4b0', 0, .49, 0, { b: 'lamp', v: 0 }); cyl(.03, .22, .13, '#8f8b83', 0, .63, 0, { seg: 6 }); ball(.04, STONE, 0, .79, 0, { det: 0 });
+            },
+            wall() {
+                for (let i = 0; i < 2; i++) box(.72, .42, .5, STONE, 0, 0, -.25 + i * .5, { v: .25 });
+                box(.42, .62, 1, PLASTER, 0, .42, 0, { v: 0 }); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box(.24, .05, .24, TILE, s * .13, 1.07, -.375 + i * .25, { rz: -s * .45, mid: 1, v: .15 }); box(.13, .1, 1, '#414c56', 0, 1.1, 0);
+            },
+            wallTower() { // two-storey turret
+                box(1.15, .6, 1.15, STONE, 0, 0, 0, { v: .15 }); box(.98, .75, .98, PLASTER, 0, .6, 0); box(1, .28, 1, '#3f342e', 0, .6, 0); peak(.9, .9, .34, 1.32, false); box(.66, .5, .66, PLASTER, 0, 1.56, 0);
+                four(.66, .66, () => shoji(0, 1.68, .3, .22, true)); peak(.72, .72, .55, 2.06);
+            },
+            gate() {
+                place(0, 0, 0, Math.PI / 2, () => {
+                    for (const s of [-1, 1]) { box(.42, 1.5, .5, STONE, s * .74, 0, 0, { v: .15 }); box(.13, 1.45, .13, WOOD, s * .47, 0, .2); }
+                    box(1.9, .7, .72, PLASTER, 0, 1.5, 0); box(1.94, .1, .76, WOOD, 0, 1.45, 0); for (const s of [-1, 1]) place(0, 0, s * .36, s > 0 ? 0 : Math.PI, () => { for (const a of [-.55, 0, .55]) shoji(a, 1.72, .32, .28, true); });
+                    roof(1.9, .72, .5, 2.2); for (const s of [-1, 1]) chochin(s * .34, 1.08, .32, '#f2643f', 1);
+                });
+            },
+            bridge(length) { // red arched bridge
+                const n = 9 + length * 2, half = length / 2 + .36, d = half * 2 / n * 1.2;
+                for (let i = 0; i < n; i++) {
+                    const t = (i + .5) / n * 2 - 1, y = .46 * (1 - t * t), rx = Math.atan(.92 * t / half);
+                    box(.86, .07, d, '#b98a5c', 0, y, t * half, { rx, mid: 1, v: .14 });
+                    for (const s of [-1, 1]) { box(.09, .13, d, RED, s * .43, y - .05, t * half, { rx, mid: 1, v: 0 }); box(.06, .06, d, RED, s * .43, y + .34, t * half, { rx, mid: 1, v: 0 }); if (i % 2 === 0) { box(.07, .36, .07, RED, s * .43, y, t * half, { v: 0 }); ball(.045, '#d9a441', s * .43, y + .41, t * half, { v: 0 }); } }
+                }
+                addLamp(.5, .7, half * .9);
+            },
+            well() { box(.8, .3, .8, STONE, 0, 0, 0, { v: .15 }); box(.52, .02, .52, '#2f8ba3', 0, .295, 0, { b: 'dark', v: 0 }); for (const s of [-1, 1]) box(.07, 1, .07, WOOD, 0, 0, s * .36); peak(.62, .8, .34, 1); cyl(.07, .06, .1, '#8a6142', 0, .5, 0); },
+            ship() {
+                hull(3, .9, .5, '#8a6142'); hull(3.04, .94, .1, '#4d3527'); box(2, .05, .58, '#c39a68', 0, .46, 0);
+                box(.8, .34, .52, '#7a5740', -.7, .48, 0); place(-.7, 0, 0, 0, () => roof(.8, .5, .2, .8, null, .06)); cyl(.03, .045, 2.4, '#7a5740', .3, .4, 0);
+                for (let i = 0; i < 5; i++) box(.05, 1.5, .245, i === 2 ? '#2f5f86' : '#fbf6e8', .38, .95, -.5 + i * .25, { rz: -.06, v: 0 });
+                for (const y of [.92, 2.45]) box(.05, .05, 1.36, WOOD, .37, y, 0); chochin(-1.2, .62, 0, '#f7d9a0');
+            },
+        };
+    },
 });
 
 /* --- 87-parlor-settings.js --- */

@@ -984,6 +984,16 @@
                   <button type="button" id="world-diorama-zoom-fit" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaFit">Fit</button>
                   <button type="button" id="world-diorama-zoom-in" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaZoomIn" title="Zoom in">+</button>
                 </div>
+                <div class="world-diorama-toolbar">
+                  <button type="button" id="world-diorama-view-box" class="world-diorama-zoom-btn is-active" aria-pressed="true" data-i18n="webview.world.dioramaViewBox">Boxes</button>
+                  <button type="button" id="world-diorama-view-town" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaViewTown">Town (prototype)</button>
+                  <button type="button" id="world-diorama-expand" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaExpand">Enlarge</button>
+                  <span id="world-diorama-town-controls" class="world-diorama-town-controls hidden">
+                    <select id="world-diorama-kit" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaKitLabel" aria-label="Town style"></select>
+                    <button type="button" id="world-diorama-time" class="world-diorama-zoom-btn" data-i18n-title="webview.world.dioramaTimeHint" title="Switch between day and night">Day</button>
+                  </span>
+                </div>
+                <p id="world-diorama-town-note" class="world-diorama-unavailable hidden" role="status"></p>
                 <div id="world-diorama-stage" class="world-diorama-stage hidden">
                   <canvas id="world-diorama-canvas"></canvas>
                   <div id="world-diorama-tooltip" class="world-diorama-tooltip hidden" role="tooltip"></div>

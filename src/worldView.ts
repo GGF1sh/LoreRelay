@@ -794,7 +794,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const settlementDiorama = buildWorkspaceSettlementDiorama(
         settlementView,
         gameRules,
-        { theme: dioramaTheme, includeLabels: true }
+        { theme: dioramaTheme, includeLabels: true, includeTown: true }
     );
     const settlementDisplayContext: SettlementDisplayContext | null = gameRules.enableSettlementMode === true
         ? buildSettlementDisplayContext({

@@ -11,6 +11,7 @@ import type {
 } from './settlementViewCore';
 import { hashStringToSeed } from './tileOvermapCore';
 import { layerIdToZ } from './settlementViewCore';
+import { buildSettlementTownPlan, type SettlementTownPlan } from './settlementTownCore';
 
 export const SETTLEMENT_DIORAMA_VERSION = 1 as const;
 
@@ -97,6 +98,8 @@ export interface SettlementDioramaSnapshot {
     labels?: SettlementDioramaLabel[];
     palette: SettlementDioramaPalette;
     warnings?: string[];
+    /** Lots, roads and water for the kit-drawn town view. Absent where only the box view applies. */
+    town?: SettlementTownPlan;
 }
 
 export interface SettlementDioramaOptions {
@@ -105,6 +108,8 @@ export interface SettlementDioramaOptions {
     maxLabels?: number;
     theme?: SettlementDioramaTheme;
     includeLabels?: boolean;
+    /** Ground-level settlements only: decks and cellars have no town to draw. */
+    includeTown?: boolean;
 }
 
 export interface SettlementDioramaInputs {
@@ -135,6 +140,7 @@ export const SETTLEMENT_DIORAMA_SNAPSHOT_KEYS = [
     'labels',
     'palette',
     'warnings',
+    'town',
 ] as const;
 
 export const MIN_DIORAMA_BOUNDS = 8;
@@ -510,6 +516,12 @@ export function buildSettlementDioramaSnapshot(
     const palette = buildPalette(theme);
     const revision = deriveDioramaRevision({ blocks, markers, palette, camera });
 
+    let town: SettlementTownPlan | undefined;
+    if (inputs.options?.includeTown === true && view.layerId === 'z0') {
+        // Decoration must never cost the player the rest of the world view: no plan means boxes.
+        try { town = buildSettlementTownPlan(view); } catch { town = undefined; }
+    }
+
     return {
         version: SETTLEMENT_DIORAMA_VERSION,
         settlementId: clampText(view.settlementId, MAX_DIORAMA_ID),
@@ -523,6 +535,7 @@ export function buildSettlementDioramaSnapshot(
         labels,
         palette,
         warnings: uniqueWarnings.length ? uniqueWarnings : undefined,
+        ...(town ? { town } : {}),
     };
 }
 

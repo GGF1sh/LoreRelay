@@ -37,7 +37,7 @@ export function resolveDioramaThemeFromOvermap(overmapThemeKey: OvermapThemeKey 
 export function buildWorkspaceSettlementDiorama(
     view: SettlementViewSnapshot | undefined,
     rules: SettlementDioramaRuleFlags | undefined,
-    options?: { theme?: SettlementDioramaTheme; includeLabels?: boolean }
+    options?: { theme?: SettlementDioramaTheme; includeLabels?: boolean; includeTown?: boolean }
 ): SettlementDioramaSnapshot | undefined {
     if (!settlementDioramaEnabled(rules) || !view) {
         return undefined;
@@ -47,6 +47,7 @@ export function buildWorkspaceSettlementDiorama(
         options: {
             theme: options?.theme,
             includeLabels: options?.includeLabels ?? true,
+            includeTown: options?.includeTown === true,
         },
     });
 }

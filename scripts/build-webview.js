@@ -46,6 +46,7 @@ const JS_MODULE_ORDER = [
     '86b-settlement-isometric.js',
     '86c-settlement-diorama.js',
     '86d-structure-art.js',
+    '86f-town-engine.js',
     '87-parlor-settings.js',
     '88-world-observatory.js',
     '89a-vehicle-labels.js',
@@ -96,6 +97,13 @@ const CSS_MODULE_ORDER = [
     '9b-genre-chrome.css',
     '9d-ui-presentation.css'
 ];
+
+// Town style kits are found by name, so adding a kit means adding one file (see 86f-town-engine.js).
+// The fantasy kit comes first: it is the base the others fall back to.
+const TOWN_KIT_FILES = fs.readdirSync(path.join(__dirname, '..', 'webview', 'modules'))
+    .filter((name) => /^86g-town-kit-[a-z0-9-]+\.js$/.test(name))
+    .sort((a, b) => Number(b.includes('fantasy')) - Number(a.includes('fantasy')) || a.localeCompare(b));
+JS_MODULE_ORDER.splice(JS_MODULE_ORDER.indexOf('86f-town-engine.js') + 1, 0, ...TOWN_KIT_FILES);
 
 const webviewDir = path.join(__dirname, '..', 'webview');
 const abilityFixtureSource = path.join(__dirname, '..', 'test', 'fixtures', 'combat-abilities', 'v1-reference-abilities.json');

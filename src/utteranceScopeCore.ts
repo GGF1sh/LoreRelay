@@ -106,6 +106,19 @@ export function hostUtterance(host: UtteranceEnvelope, _model?: Record<string, u
     return resendUtterance(host);
 }
 
+const PRIVATE_SCOPES: readonly unknown[] = ['thought', 'whisper', 'covert'];
+
+/** Explains the private tags to the GM, only in adventures that use them. */
+export function privateInputRule(playerAction: string, entries: readonly { utterance?: { scope?: unknown } }[]): string {
+    if (!/(?:^|\n)\[(?:thought|covert|whisper:[^\]\n]+)\]/.test(playerAction)
+        && !entries.some(entry => PRIVATE_SCOPES.includes(entry.utterance?.scope))) return '';
+    return [
+        '[Private player input]',
+        '[whisper:<person ID>]: only that person hears the words. [thought]: nobody hears or senses it. [covert]: nobody notices unless the story gives them a real chance to.',
+        'Everyone else stays unaware of the content, now and in later scenes. They do not hint at it, react to it or ask about it. What your reply tells about it is just as private. It becomes known only when someone who knows it reveals it in the story.',
+    ].join('\n');
+}
+
 export function publicUtteranceContent(envelope: UtteranceEnvelope, presentation: string): string {
     if (envelope.scope === 'public') return presentation;
     return `[${envelope.scope}${envelope.targetId ? `:${envelope.targetId}` : ''}]`;

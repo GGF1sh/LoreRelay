@@ -45,17 +45,17 @@ function harness(state) {
     const statePath = path.join(root, 'game_state.json');
     fs.writeFileSync(statePath, JSON.stringify(state));
     let history = JSON.parse(JSON.stringify(state.entries)).map(e => e.role === 'gm' ? { ...e, status: { mood: e.id }, options: [e.id] } : e);
-    const posted = [];
+    const posted = [], sent = [];
     const mocks = {
         vscode: { window: { showErrorMessage: m => { throw new Error(m); }, showWarningMessage() {}, showInformationMessage() {} } },
-        './i18n': { t: key => key },
+        './i18n': { t: (key, args) => args?.action ? args.action : key },
         './archivePrompt': {}, './skillScriptRunner': {}, './gmPromptBuilder': {},
         './workspacePaths': { getWorkspacePath: () => root, getGameStatePath: () => statePath, getGmProvider: () => 'grok-acp' },
         './gameStateSync': {
             clearTurnResultRawHashAuthorityForEpochChange() {}, getGameEntryHistory: () => history, replaceHistoryFromDisk() {},
             saveHistoryToDisk: () => true, sendCurrentState() {}, setGameEntryHistoryWithSeenIds: next => { history = next; },
         },
-        './gmBridgeRunner': { resetGmBridgeSessions() {} },
+        './gmBridgeRunner': { resetGmBridgeSessions() {}, invokeGmBridge: async action => { sent.push(action); return true; } },
         './stateManager': { commitGameState: next => { fs.writeFileSync(statePath, JSON.stringify(next)); return { ok: true }; } },
         './waterNavigationStore': { recoverWaterNavigation() {} },
         './acceptedTurnReplayGuard': { runAcceptedTurnTimelineRestoreTransaction: async (_ws, _reason, fn) => { await fn(); return {}; } },
@@ -73,7 +73,7 @@ function harness(state) {
     let handlers;
     try { handlers = require(file); } finally { Module._load = realLoad; }
     handlers.initCheckpointHandlers({ getPanel: () => ({ webview: { postMessage: m => posted.push(m) } }), isGameOverActive: () => false });
-    return { handlers, posted, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
+    return { handlers, posted, sent, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 const active = state => memoryCore.activeNarrativeRecords(memoryCore.reconcileNarrativeMemory(state.narrativeMemory, state.entries)).map(r => r.content);
 const beliefs = state => knowledgeCore.activeBeliefs(knowledgeCore.reconcileNarrativeKnowledge(state.narrativeKnowledge, state.entries)).map(b => b.belief);
@@ -84,7 +84,7 @@ async function main() {
         const h = harness(threeTurns());
         await h.handlers.handleUndoLastTurn();
         const state = h.read();
-        assert.deepEqual(state.entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3']);
+        assert.deepEqual(state.entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2'], 'the undone player line goes with its reply');
         assert.equal(state.entries[2].utterance.text, SECRET, 'the envelope of an earlier whisper survives');
         assert.equal('options' in state.entries[1], false, 'history snapshots stay out of state entries');
         assert.deepEqual(state.status, { mood: 'turn-2' }, 'status still comes from the restored turn');
@@ -93,6 +93,37 @@ async function main() {
         accept(state, 3, user(4, 'トワに会う'), 'トワは笑った。');
         assert.deepEqual(state.narrativeMemory.records.map(r => r.content), ['風鈴を返す'], 'the next turn must not erase them from the save');
         assert.deepEqual(beliefs(state), [SECRET]);
+        h.done();
+    }
+    // 1b. An undone whisper leaves no trace, an unanswered line goes with the turn before it, and the first turn can be undone.
+    {
+        const whispered = threeTurns();
+        whispered.entries.splice(4);
+        const h = harness(whispered);
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(h.history().map(e => e.id), ['user-1', 'turn-1']);
+        assert.equal(JSON.stringify([h.read(), h.history()]).includes(SECRET), false);
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(h.read().entries, []);
+        assert.deepEqual(active(h.read()), []);
+        h.done();
+        const waiting = threeTurns();
+        waiting.entries.push(user(4, '返事のない発言'));
+        const w = harness(waiting);
+        await w.handlers.handleUndoLastTurn();
+        assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2']);
+        w.done();
+    }
+    // 1c. Regenerating works in an adventure with memories and resends the whisper as a whisper.
+    {
+        const whispered = threeTurns();
+        whispered.entries.splice(4);
+        const h = harness(whispered);
+        await h.handlers.handleRegenerateLastTurn();
+        assert.deepEqual(h.history().map(e => e.id), ['user-1', 'turn-1', 'user-2'], 'the player line stays for the new reply');
+        assert.equal(h.sent.length, 1);
+        assert.match(h.sent[0], /\[whisper:npc:npc_mina\]\n/);
+        assert.deepEqual(active(h.read()), ['風鈴を返す']);
         h.done();
     }
     // 2. Rewind to the first turn removes later knowledge and its fact text.
@@ -184,6 +215,67 @@ async function main() {
         for (const file of ['remotePlayServer.ts', 'replayExportSanitizeCore.ts', 'exportHtml.ts']) {
             assert.equal(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8').includes('utterance'), false, `${file} must not read private words`);
         }
+    }
+    // 7. What came out of a private exchange says who knows it, in the same line, at any budget.
+    {
+        const reply = 'ミナは手紙のことを誰にも言わないと約束した。';
+        const vow = extra => ({ kind: 'promise', promisedBy: 'npc', npcId: 'npc_mina', sourceRole: 'gm', content: '手紙のことを誰にも言わない', quote: '誰にも言わないと約束した', ...extra });
+        const turn = (scope, extra) => accept({ entries: [], schemaVersion: 2 }, 1,
+            scope === 'public' ? user(1, '手紙をなくした') : user(1, `[${scope}]`, envelope(scope, SECRET, scope === 'whisper' ? 'npc:npc_mina' : undefined)), reply, [vow(extra)]);
+        const select = (state, options = {}) => memoryCore.selectNarrativeContext(state, { maxChars: 900, playerAction: 'レンに話しかける', npcNames, ...options });
+        const kept = turn('whisper');
+        assert.match(select(kept).promptText, /誰にも言わない \[whispered: only the protagonist and ミナ know this/);
+        for (let maxChars = 0; maxChars < 400; maxChars += 10) {
+            const prompt = select(kept, { maxChars }).promptText;
+            assert.equal(prompt.includes('手紙のこと'), prompt.includes('only the protagonist and ミナ'), `budget ${maxChars}`);
+        }
+        assert.equal(select(kept, { surface: 'companion', viewerId: 'npc:npc_ren' }).selected.length, 0, 'someone who was not addressed gets nothing');
+        assert.equal(select(kept, { surface: 'companion', viewerId: 'npc:npc_mina' }).selected.length, 1);
+        assert.equal(memoryCore.projectProtagonistView(kept, { npcNames }).records.length, 1, 'the player still sees it');
+        assert.equal(turn('whisper', { npcId: 'npc_ren' }).narrativeMemory.records[0].approval, 'pending', 'Ren was not addressed: the player decides');
+        assert.match(select(turn('thought')).promptText, /nobody else knows the thought/);
+        assert.match(select(turn('covert')).promptText, /only if it was discovered/);
+        for (const scope of ['public', 'direction']) assert.equal(/know this|nobody else|discovered/.test(select(turn(scope)).promptText), false, scope);
+        // The player's private words are knowledge only for the person who heard them.
+        const know = (scope, personId) => {
+            const state = { entries: [user(1, `[${scope}]`, envelope(scope, SECRET, scope === 'whisper' ? 'npc:npc_mina' : undefined)), gm(1, reply)] };
+            return knowledgeCore.applyNarrativeKnowledgeProposals(state, [{ personId, content: SECRET, confidence: 'confirmed', channel: 'told', sourceRole: 'user', quote: SECRET }], 'auto', 'turn-1', '', npcNames).beliefs.map(b => b.personId);
+        };
+        for (const id of ['npc:npc_mina', 'npc_mina', 'ミナ']) assert.deepEqual(know('whisper', id), ['npc:npc_mina']);
+        const status = (quote, scope = 'whisper') => {
+            const entry = scope === 'public' ? user(1, quote) : user(1, '[whisper:npc:npc_mina]', envelope('whisper', quote, 'npc:npc_mina'));
+            return knowledgeCore.applyNarrativeKnowledgeProposals({ entries: [entry, gm(1, reply)] }, [{ personId: 'npc_mina', content: SECRET, confidence: 'confirmed', channel: 'told', sourceRole: 'user', quote }], 'auto', 'turn-1', '', npcNames).beliefs[0].approval;
+        };
+        assert.equal(status('手紙をなくした。誰にも言わないで'), 'accepted', 'a request for silence does not weaken what Mina heard');
+        assert.equal(status('もし手紙をなくしたら？'), 'pending');
+        assert.equal(status('手紙をなくしていない', 'public'), 'pending', 'public negations are reviewed as before');
+        assert.deepEqual(know('whisper', 'npc:npc_ren'), []);
+        assert.deepEqual(know('thought', 'npc:npc_mina'), []);
+        assert.deepEqual(know('thought', 'player'), ['player']);
+        const hidden = { facts: [{ id: 'f', visibility: 'gm' }], beliefs: [{ id: 'b', factId: 'f', personId: 'player', belief: 'x', approval: 'accepted' }] };
+        assert.deepEqual(['gm', 'companion', 'public'].map(surface => knowledgeCore.projectKnowledge(hidden, 'player', surface).length), [1, 0, 0]);
+    }
+    // 8. Only the exchange just finished decides who "he" is. A thought has no addressee.
+    {
+        const target = (state, playerAction = '彼に尋ねる') => memoryCore.selectNarrativeContext(state, { maxChars: 900, playerAction, npcNames }).resolvedTargetIds;
+        const whispered = { entries: [user(1, '[whisper:npc:npc_mina]', envelope('whisper', SECRET, 'npc:npc_mina')), gm(1, '彼女は頷いた。')] };
+        assert.deepEqual(target(whispered), ['npc:npc_mina']);
+        whispered.entries.push(user(2, '灯台へ行く'), gm(2, 'レンが手を振った。'));
+        assert.deepEqual(target(whispered), ['npc:npc_ren']);
+        assert.deepEqual(target(whispered, '[whisper:npc:npc_mina]\n聞いて'), ['npc:npc_mina'], 'the current whisper names its listener');
+        const thought = { entries: [user(1, '[thought]', { ...envelope('thought', SECRET), participantIds: ['char_ao'] }), gm(1, 'レンが手を振った。')] };
+        assert.deepEqual(target(thought), ['npc:npc_ren']);
+    }
+    // 9. The GM is told what the tags mean, only where they are used, and how to record who knows what.
+    {
+        const { privateInputRule } = require(path.join(out, 'utteranceScopeCore'));
+        assert.equal(privateInputRule('港を歩く', [user(1, 'やあ')]), '');
+        assert.equal(privateInputRule('[direction]', [user(1, '[direction]', envelope('direction', '雨'))]), '');
+        assert.match(privateInputRule('[whisper:npc:npc_mina]\n秘密', []), /only that person hears/);
+        assert.match(privateInputRule('港を歩く', threeTurns().entries), /stays unaware/);
+        const builder = fs.readFileSync(path.join(__dirname, '../src/gmPromptBuilder.ts'), 'utf8');
+        assert.equal(builder.split('buildNarrativeGuidanceForPrompt(playerAction))').length, 3, 'sent and inspected prompts both explain the tags');
+        assert.match(memoryCore.NARRATIVE_MEMORY_INSTRUCTION, /narrativeKnowledgeProposals: up to 8/);
     }
     console.log('PASS narrative rewind and privacy: undo keeps memories, private edits stay private, replaced versions stay hidden');
 }

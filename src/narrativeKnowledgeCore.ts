@@ -55,6 +55,8 @@ const digest = (value: unknown): string => createHash('sha256').update(JSON.stri
 const text = (value: unknown, max = 500): string => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const WEAK = /(ない|ません|できない|しない|だろうか|かしら|もし|仮に|と思う|とは限ら|don't|do not|cannot|can't|won't|if\b|what if|\?|？)/i;
+/** A question or a supposition states nothing, whoever hears it. */
+const UNSTATED = /(だろうか|かしら|もし|仮に|if\b|what if|\?|？)/i;
 const CONFIDENCE = ['confirmed', 'suspected', 'mistaken'] as const;
 const CHANNEL = ['experience', 'witness', 'told', 'rumor', 'guess'] as const;
 const empty = (): NarrativeKnowledge => ({ format: 1, facts: [], beliefs: [], utterances: [] });
@@ -117,6 +119,22 @@ function hostUtterance(entry: Entry): KnowledgeUtterance | undefined {
         ...(targetId ? { targetId } : {}),
         participantIds: Array.isArray(raw.participantIds) ? raw.participantIds.map(id => text(id, 120)).filter(Boolean).slice(0, 64) : [],
     };
+}
+
+/**
+ * The private exchange an entry belongs to. A GM reply has no envelope of its own, so it takes the one of the
+ * player line it answers. A stage direction is not a secret between characters, so its reply stays public.
+ */
+export function exchangeUtterance(
+    entries: readonly { id: string; role: string }[], byEntryId: ReadonlyMap<string, KnowledgeUtterance>, entryId: string,
+): KnowledgeUtterance | undefined {
+    const own = byEntryId.get(entryId);
+    if (own) return own;
+    let index = entries.findIndex(entry => entry.id === entryId);
+    if (index < 0 || entries[index].role !== 'gm') return undefined;
+    do index -= 1; while (index >= 0 && entries[index].role !== 'user' && entries[index].role !== 'gm');
+    const answered = index >= 0 && entries[index].role === 'user' ? byEntryId.get(entries[index].id) : undefined;
+    return answered?.scope === 'direction' ? undefined : answered;
 }
 
 /** The player's own line. A non-public log stores the secret on the envelope, not in public content. */
@@ -189,7 +207,14 @@ export function activeBeliefs(knowledge: NarrativeKnowledge): NarrativeBelief[] 
     return [...latest.values()].filter(belief => belief.approval === 'accepted');
 }
 
-export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string): NarrativeKnowledge | undefined {
+/** Whispers address "npc:<id>". A bare registry ID or a unique registered name means the same person. */
+function knownPersonId(raw: string, npcNames: Record<string, string>): string {
+    if (Object.prototype.hasOwnProperty.call(npcNames, raw)) return 'npc:' + raw;
+    const named = Object.keys(npcNames).filter(id => npcNames[id] === raw);
+    return named.length === 1 ? 'npc:' + named[0] : raw;
+}
+
+export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string, npcNames: Record<string, string> = {}): NarrativeKnowledge | undefined {
     const prior = readNarrativeKnowledge(state.narrativeKnowledge);
     const entries = Array.isArray(state.entries) ? state.entries.filter((entry: any) => entry && typeof entry.id === 'string' && typeof entry.content === 'string') as Entry[] : [];
     const knowledge = reconcileNarrativeKnowledge(state.narrativeKnowledge, entries);
@@ -198,11 +223,12 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
     const gmIndex = entries.findIndex(entry => entry.id === turnId && entry.role === 'gm');
     const gm = gmIndex >= 0 ? entries[gmIndex] : undefined;
     const user = gmIndex > 0 && entries[gmIndex - 1].role === 'user' ? entries[gmIndex - 1] : undefined;
+    const heard = user ? hostUtterance(user) : undefined;
     for (const raw of list) {
         const proposal = object(raw);
         const content = text(proposal.content);
         const quote = text(proposal.quote);
-        const personId = text(proposal.personId, 120);
+        const personId = knownPersonId(text(proposal.personId, 120), npcNames);
         if (!content || !quote || !personId || !gm) continue;
         if (!CONFIDENCE.includes(proposal.confidence as typeof CONFIDENCE[number])) continue;
         if (!CHANNEL.includes(proposal.channel as typeof CHANNEL[number])) continue;
@@ -210,6 +236,9 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
         const evidence = source && proposal.sourceRole === 'user' ? evidenceText(source) : source?.content;
         if (!source || source.excludedFromPrompt || !evidence?.includes(quote)) continue;
         if (proposal.confidence === 'confirmed' && proposal.channel === 'told' && source.role !== 'user') continue;
+        // The player's private words are evidence only for the person who heard them.
+        const isAudience = personId === 'player' || (heard?.scope === 'whisper' && personId === heard.targetId);
+        if (heard && source === user && !isAudience) continue;
         const id = 'nk_' + digest([turnId, personId, content, quote]).slice(0, 32);
         if (knowledge.beliefs.some(belief => belief.id === id) || knowledge.beliefs.length >= 2000) continue;
         const factId = 'fact_' + digest([text(proposal.subjectRef, 120), content]).slice(0, 32);
@@ -222,7 +251,8 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
                 evidence: quote,
             });
         }
-        const weak = WEAK.test(quote) || proposal.confidence !== 'confirmed';
+        // The host knows who heard private words. "Tell no one" is still something that person was told.
+        const weak = (heard && source === user ? UNSTATED : WEAK).test(quote) || proposal.confidence !== 'confirmed';
         knowledge.beliefs.push({
             id, factId, personId, belief: text(proposal.belief) || content,
             confidence: proposal.confidence as NarrativeBelief['confidence'],
@@ -238,7 +268,8 @@ export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>,
 /** Public surfaces and other companions receive no one else's limited belief text. */
 export function projectKnowledge(knowledge: NarrativeKnowledge, viewerId: string | undefined, surface: 'public' | 'companion' | 'gm'): string[] {
     if (surface === 'public') return [];
+    const gmOnly = new Set(knowledge.facts.filter(fact => fact.visibility === 'gm').map(fact => fact.id));
     return activeBeliefs(knowledge)
-        .filter(belief => surface === 'gm' || belief.personId === viewerId)
+        .filter(belief => surface === 'gm' || (belief.personId === viewerId && !gmOnly.has(belief.factId)))
         .map(belief => belief.belief);
 }

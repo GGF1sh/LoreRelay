@@ -38,6 +38,7 @@ import {
 } from './skillScriptRunner';
 import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
+import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { previewMarketTravel } from './deterministicMarketTravel';
 import type { GameStateWorld } from './types/GameState';
@@ -1396,6 +1397,10 @@ export function getTriggeredLoreLabels(hintText: string, maxEntries = 5): string
     }).filter((label) => label.length > 0);
 }
 
+function buildNarrativeGuidanceForPrompt(playerAction: string): string {
+    return [narrativeGuidance(loadGameRules()), privateInputRule(playerAction, getGameEntryHistory())].filter(Boolean).join('\n');
+}
+
 function buildHintText(playerAction: string, policy: PromptBudgetPolicy): string {
     const state = readGameStateForPrompt() ?? {};
     const excluded = correctedSourceIds(state);
@@ -1771,7 +1776,7 @@ function buildInspectorPromptAssembly(
         : { npcBonds: '', playerBonds: '', factionRelations: '' };
 
     considerInspectorChunk('gameRules', 'Game Rules', buildGameRulesPromptContext);
-    considerInspectorChunk('narrativeGuidance', 'Narrative Guidance', () => narrativeGuidance(loadGameRules()));
+    considerInspectorChunk('narrativeGuidance', 'Narrative Guidance', () => buildNarrativeGuidanceForPrompt(playerAction));
     considerInspectorChunk('narrativeTime', 'Narrative Time', buildNarrativeTimePromptContext);
     considerInspectorChunk('campaignKit', 'Campaign Kit', buildCampaignKitPromptContext);
     considerInspectorChunk('discoveryLedger', 'Discoveries', buildDiscoveryLedgerPromptContext);
@@ -2016,7 +2021,7 @@ function buildGmPromptChunkSpecsWithMeta(
     };
 
     considerPromptChunk(meta, 'gameRules', activation, buildGameRulesPromptContext);
-    considerPromptChunk(meta, 'narrativeGuidance', activation, () => narrativeGuidance(loadGameRules()));
+    considerPromptChunk(meta, 'narrativeGuidance', activation, () => buildNarrativeGuidanceForPrompt(playerAction));
     considerPromptChunk(meta, 'narrativeTime', activation, buildNarrativeTimePromptContext);
     considerPromptChunk(meta, 'campaignKit', activation, buildCampaignKitPromptContext);
     considerPromptChunk(meta, 'discoveryLedger', activation, buildDiscoveryLedgerPromptContext);

@@ -4,6 +4,7 @@ import {
     activeBeliefs,
     projectKnowledge,
     evidenceText,
+    exchangeUtterance,
     type NarrativeBelief,
     type KnowledgeUtterance,
 } from './narrativeKnowledgeCore';
@@ -110,9 +111,12 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
         // A numeric deadline requires an exact quoted deadline, rather than an inferred date.
         const hasDue = due.clock === 'world' && Number.isSafeInteger(due.value) && due.value >= 0
             && text(p.deadlineQuote) && evidence.includes(text(p.deadlineQuote));
+        // The reply to a whisper names someone who was not addressed: the player decides whether that person really heard it.
+        const whisper = user?.utterance?.scope === 'whisper' ? user.utterance : undefined;
+        const uncertain = source === gm && whisper !== undefined && person.id !== whisper.targetId;
         memory.records.push({ id, person, kind: p.kind, content: text(p.content), anchorId: gm.id, anchorHash: narrativeEvidenceDigest(gm), sourceId: source.id,
             sourceHash: narrativeEvidenceDigest(source), quote: text(p.quote), role: source.role as 'gm' | 'user',
-            origin: 'gm', approval: mode === 'review' || sameName ? 'pending' : 'accepted',
+            origin: 'gm', approval: mode === 'review' || sameName || uncertain ? 'pending' : 'accepted',
             status: prior && ['fulfilled', 'broken', 'cancelled'].includes(p.status) ? p.status : 'open',
             ...(prior ? { targetId: prior.id } : {}), ...(hasDue ? { due: { clock: 'world', value: due.value } as const } : {}),
             ...(text(state.world?.currentLocationId) ? { locationId: state.world.currentLocationId } : {}),
@@ -221,6 +225,18 @@ function isUtteranceAuthorized(
     return utterance.speakerId === viewerId || utterance.targetId === viewerId;
 }
 
+/** Says who shares a private exchange. It is part of the line, so a budget cut can never drop it and keep the secret. */
+function privacyNote(utterance: KnowledgeUtterance | undefined, nameOf: (id: string) => string): string {
+    if (utterance?.scope === 'whisper') {
+        const people = [utterance.speakerId, utterance.targetId ?? ''].filter(Boolean)
+            .map(id => id === 'player' ? 'the protagonist' : nameOf(id));
+        return ` [whispered: only ${people.join(' and ')} know this unless it was revealed later]`;
+    }
+    if (utterance?.scope === 'thought') return " [recorded during the protagonist's private thought: nobody else knows the thought]";
+    if (utterance?.scope === 'covert') return ' [recorded during a covert act: others know of the act only if it was discovered]';
+    return '';
+}
+
 /**
  * Shared speaker-aware selection for both gmPromptBuilder and narrativeMemoryCore.
  * Enforces authorization before ranking, reserves 1 slot for a relevant correction
@@ -246,7 +262,7 @@ export function selectNarrativeContext(
 
     // 1. Authorization BEFORE ranking (zero leakage of unauthorized items or counts).
     const authorizedRecords = allActiveRecords.filter(record =>
-        isUtteranceAuthorized(utteranceByEntryId.get(record.sourceId), surface, viewerId),
+        isUtteranceAuthorized(exchangeUtterance(entries, utteranceByEntryId, record.sourceId), surface, viewerId),
     );
     const allowedBeliefTexts = new Set(projectKnowledge(knowledge, viewerId, surface));
     const authorizedBeliefs: NarrativeBelief[] = surface === 'public'
@@ -279,7 +295,7 @@ export function selectNarrativeContext(
     const query = (text(options.playerAction, 2000) || text(options.hint, 2000)).trim();
     const queryTokens = extractQueryTokens(query);
     const sceneParticipants = (options.sceneParticipantIds ?? []).map(id => text(id, 120)).filter(Boolean);
-    const explicitTargetId = text(options.targetId, 120) || undefined;
+    const explicitTargetId = text(options.targetId, 120) || /(?:^|\n)\[whisper:([^\]\n]{1,120})\]/.exec(query)?.[1] || undefined;
     let resolvedTargetIds: string[] = [];
     let targetResolution: NarrativeSelectionResult['targetResolution'] = 'none';
 
@@ -321,36 +337,24 @@ export function selectNarrativeContext(
                 resolvedTargetIds = [explicitLast];
                 targetResolution = 'last_speaker';
             } else {
-                const recentUtterance = [...knowledge.utterances]
-                    .filter(u => u.scope !== 'direction' && isUtteranceAuthorized(u, surface, viewerId))
-                    .sort((a, b) => (entryIndex.get(b.entryId) ?? -1) - (entryIndex.get(a.entryId) ?? -1))[0];
-                let utteranceCandidate: string | undefined;
-                if (recentUtterance) {
-                    if (recentUtterance.targetId && recentUtterance.targetId !== 'player') {
-                        utteranceCandidate = recentUtterance.targetId;
-                    } else if (recentUtterance.speakerId && recentUtterance.speakerId !== 'player') {
-                        utteranceCandidate = recentUtterance.speakerId;
-                    } else {
-                        const others = recentUtterance.participantIds.filter(id => id !== 'player');
-                        if (others.length === 1) utteranceCandidate = others[0];
-                        else if (others.length > 1) targetResolution = 'ambiguous';
-                    }
-                }
-                if (utteranceCandidate && locationCompatible(utteranceCandidate)) {
-                    resolvedTargetIds = [utteranceCandidate];
+                // Only the exchange just finished counts. An older whisper says nothing about who is addressed now,
+                // and a private thought or covert act has no addressee.
+                const lastGm = [...entries].reverse().find(e => e.role === 'gm' && !e.excludedFromPrompt);
+                const recent = lastGm ? exchangeUtterance(entries, utteranceByEntryId, lastGm.id) : undefined;
+                const partner = recent?.scope === 'whisper' && isUtteranceAuthorized(recent, surface, viewerId)
+                    ? [recent.targetId, recent.speakerId].find(id => id && id !== 'player') : undefined;
+                if (partner && locationCompatible(partner)) {
+                    resolvedTargetIds = [partner];
                     targetResolution = 'last_speaker';
-                } else if (targetResolution !== 'ambiguous') {
-                    const lastGm = [...entries].reverse().find(e => e.role === 'gm' && !e.excludedFromPrompt);
-                    if (lastGm) {
-                        const lastGmMatches = [...personNames.entries()]
-                            .filter(([id, name]) => Boolean(name) && lastGm.content.includes(name) && locationCompatible(id))
-                            .map(([id]) => id);
-                        if (lastGmMatches.length === 1) {
-                            resolvedTargetIds = lastGmMatches;
-                            targetResolution = 'last_speaker';
-                        } else if (lastGmMatches.length > 1) {
-                            targetResolution = 'ambiguous';
-                        }
+                } else if (lastGm) {
+                    const lastGmMatches = [...personNames.entries()]
+                        .filter(([id, name]) => Boolean(name) && lastGm.content.includes(name) && locationCompatible(id))
+                        .map(([id]) => id);
+                    if (lastGmMatches.length === 1) {
+                        resolvedTargetIds = lastGmMatches;
+                        targetResolution = 'last_speaker';
+                    } else if (lastGmMatches.length > 1) {
+                        targetResolution = 'ambiguous';
                     }
                 }
             }
@@ -379,7 +383,8 @@ export function selectNarrativeContext(
             + (isOpenPromise ? 15 : 0);
         const line = surface === 'companion'
             ? `[${r.kind}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '')
-            : `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '');
+            : `[${r.kind}; ${r.id}; ${r.person.id}; ${r.status}] ${r.person.name}: ${r.content}` + (r.due ? ` (world day ${r.due.value})` : '')
+                + privacyNote(exchangeUtterance(entries, utteranceByEntryId, r.sourceId), id => personNames.get(id) ?? id);
         candidates.push({
             id: r.id,
             category: r.kind,
@@ -562,7 +567,7 @@ export function projectProtagonistView(
 
     const visibleRecords = options.authorView
         ? memory.records
-        : memory.records.filter(r => isUtteranceAuthorized(utteranceByEntryId.get(r.sourceId), 'public', 'player'));
+        : memory.records.filter(r => isUtteranceAuthorized(exchangeUtterance(entries, utteranceByEntryId, r.sourceId), 'public', 'player'));
 
     const playerOwnTexts = new Set(projectKnowledge(knowledge, 'player', 'companion'));
     const liveBeliefs = activeBeliefs(knowledge);
@@ -619,4 +624,4 @@ export function correctedSourceIds(state: Record<string, any>): Set<string> {
     return new Set(activeNarrativeRecords(reconcileNarrativeMemory(state.narrativeMemory, narrativeEntries(state)))
         .filter(r => r.kind === 'correction').map(r => r.sourceId));
 }
-export const NARRATIVE_MEMORY_INSTRUCTION = `Optional turn_result.narrativeMemoryProposals: up to 8 objects {kind:"memory"|"promise", content, sourceRole:"user"|"gm", quote, npcId? (known registry ID), personId? (known story ID), personName?, promisedBy:"player"|"npc", targetId? (existing promise ID), status?:"fulfilled"|"broken"|"cancelled", due?:{clock:"world",value:number}, deadlineQuote?}. Quotes must be exact excerpts of this accepted exchange, not hidden notes. Never infer player agreement from an NPC request or a question. Record only explicit shared events or promises. Reuse known person IDs; do not merge namesakes. Rumor/belief remains attributed, never established fact. A deadline is not evidence of betrayal. These records never grant money, trust, items, movement, or time. Prefer saved canonical state, then authored corrections/Lorebook, then accepted memories, then old narration.`;
+export const NARRATIVE_MEMORY_INSTRUCTION = `Optional turn_result.narrativeMemoryProposals: up to 8 objects {kind:"memory"|"promise", content, sourceRole:"user"|"gm", quote, npcId? (known registry ID), personId? (known story ID), personName?, promisedBy:"player"|"npc", targetId? (existing promise ID), status?:"fulfilled"|"broken"|"cancelled", due?:{clock:"world",value:number}, deadlineQuote?}. Quotes must be exact excerpts of this accepted exchange, not hidden notes. Never infer player agreement from an NPC request or a question. Record only explicit shared events or promises. Reuse known person IDs; do not merge namesakes. Rumor/belief remains attributed, never established fact. A deadline is not evidence of betrayal. Optional turn_result.narrativeKnowledgeProposals: up to 8 objects {personId:"npc:<registry ID>"|the ID inside a [whisper:ID] tag|"player", content (the fact), belief? (how that person understands it), confidence:"confirmed"|"suspected"|"mistaken", channel:"experience"|"witness"|"told"|"rumor"|"guess", sourceRole:"user"|"gm", quote, visibility?:"gm" (only you may know the fact)}. Add one when a person learns, suspects or misunderstands something others present may not know, above all when the player whispers a secret: quote the shortest part that states the fact. Never add one for a person who was not told and could not notice. These records never grant money, trust, items, movement, or time. Prefer saved canonical state, then authored corrections/Lorebook, then accepted memories, then old narration.`;

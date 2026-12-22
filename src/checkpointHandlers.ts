@@ -366,7 +366,10 @@ export async function handleUndoLastTurn(): Promise<void> {
         return;
     }
     await runTimelineRestore(ws, 'undo-last-turn', async () => {
-        setGameEntryHistoryWithSeenIds(truncateHistoryOneTurn(history));
+        // The undone turn includes the player's line, or a cancelled whisper would stay in the story.
+        const kept = truncateHistoryOneTurn(history);
+        if (kept[kept.length - 1]?.role === 'user') kept.pop();
+        setGameEntryHistoryWithSeenIds(kept);
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();
         return writeRestoredGameState(findLastGmEntry(getGameEntryHistory()), t('extension.info.undoSuccess'));
@@ -516,7 +519,7 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     const current = statePath ? readGameStateFromDisk(statePath) : null;
     const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
         'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn']);
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge']);
     if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
         || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
         || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {

@@ -829,8 +829,9 @@ export function processTurnResult(
             }
         }
 
+        const names = turnResult.narrativeMemoryProposals?.length || turnResult.narrativeKnowledgeProposals?.length
+            ? Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, npc]) => [id, npc.name])) : {};
         if (turnResult.narrativeMemoryProposals?.length) {
-            const names = Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, npc]) => [id, npc.name]));
             commitState.narrativeMemory = appendNarrativeProposals(commitState, turnResult.narrativeMemoryProposals,
                 loadGameRules().narrativeMemoryMode ?? 'auto', names, turnResult.turnId, turnResult.playerAction ?? '');
         }
@@ -842,6 +843,7 @@ export function processTurnResult(
             loadGameRules().narrativeMemoryMode ?? 'auto',
             turnResult.turnId,
             turnResult.playerAction ?? '',
+            names,
         );
         if (knowledge) commitState.narrativeKnowledge = knowledge;
         else delete commitState.narrativeKnowledge;

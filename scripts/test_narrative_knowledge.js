@@ -84,20 +84,20 @@ assert.equal(knowledge.projectKnowledge(accepted, undefined, 'public').length, 0
 
 const secret = 'ミナだけに王子だと話した';
 const whisperUser = {
-    id: 'user-w', role: 'user', content: '[whisper:mina]',
-    utterance: { text: secret, scope: 'whisper', speakerId: 'player', targetId: 'mina', participantIds: ['mina'] },
+    id: 'user-w', role: 'user', content: '[whisper:npc:mina]',
+    utterance: { text: secret, scope: 'whisper', speakerId: 'player', targetId: 'npc:mina', participantIds: ['npc:mina'] },
 };
 const whisperGm = { id: 'gm-w', role: 'gm', content: 'ミナは黙った。' };
 const modelUtterance = { format: 1, facts: [], beliefs: [], utterances: [{ entryId: 'user-w', scope: 'direction', speakerId: 'player', participantIds: [] }] };
 const harvested = knowledge.reconcileNarrativeKnowledge(modelUtterance, [whisperUser, whisperGm]);
 assert.equal(harvested.utterances.length, 1);
 assert.equal(harvested.utterances[0].scope, 'whisper');
-assert.equal(harvested.utterances[0].targetId, 'mina');
+assert.equal(harvested.utterances[0].targetId, 'npc:mina');
 assert.equal(whisperUser.content.includes(secret), false);
 const whisperSaved = knowledge.applyNarrativeKnowledgeProposals({ entries: [whisperUser, whisperGm] }, [{
     content: CANARY, belief: CANARY, quote: secret, personId: 'npc:mina', subjectRef: 'hero',
     confidence: 'confirmed', channel: 'told', sourceRole: 'user', visibility: 'limited',
-}], 'auto', 'gm-w', `[Author's Note: 仲間には見せない]\n[whisper:mina]\n${secret}`);
+}], 'auto', 'gm-w', `[Author's Note: 仲間には見せない]\n[whisper:npc:mina]\n${secret}`);
 assert.equal(whisperSaved.utterances[0].scope, 'whisper');
 assert.equal(whisperSaved.beliefs.some(belief => belief.belief === CANARY && belief.approval === 'accepted'), true);
 assert.equal(knowledge.projectKnowledge(whisperSaved, undefined, 'public').length, 0);

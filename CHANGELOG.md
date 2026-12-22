@@ -11,6 +11,9 @@
 
 ## [1.92.0] - 2026-12-20
 
+### Fixed (second review)
+- Memories and promises that came out of a whisper, thought or covert act now tell the GM who shares them, in the same line. The GM is told what the private tags mean and how to record who knows what. An old whisper no longer decides who is being addressed. Undo also removes the undone player line, and regenerating works again in adventures with memories.
+
 ### Added
 - Five utterance scopes: public speech, inner thought, whisper, covert action, and a GM direction. A whisper must name one known character or NPC. An unknown or ambiguous addressee is kept as a draft and is not sent as ordinary speech. Companions outside the addressee do not receive the secret, and a later send cannot downgrade the frozen scope.
 - Optional narrative knowledge for what a person has grounds to believe. Quotes come from that turn's player text or the private envelope. Edited or hidden evidence returns to pending and the old secret is not shown again. Saves without this field stay unchanged.

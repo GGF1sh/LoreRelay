@@ -11,6 +11,7 @@
 
 ### Added
 - Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.
+- Settlement view: buildings no longer vanish when a market or workshop is next to them or two places share a cell; plural names such as Quarters and Barracks are recognised. Saved layouts are unchanged.
 - Five more 3D town style kits: cyberpunk, wasteland (also zombie worlds), dark fantasy (also horror), frontier colony (sci-fi) and steampunk. Each world theme now picks its own kit; a kit can tint the ground and use neon. The box view keeps its colours.
 
 ## [1.92.0] - 2026-12-20

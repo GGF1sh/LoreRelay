@@ -432,6 +432,32 @@ if (!baseState) {
     }
 }
 
+{
+    // Buildings must not vanish under a neighbour's paving or a second place on the same cell.
+    const view = (zones) => buildSettlementViewSnapshot({ state: baseState, layout: parseSettlementLayout({
+        version: 1, settlementId: baseState.settlementId, layers: ['z0'], markers: [],
+        zones: zones.map(([label, x, y], i) => ({ id: `crowd_${i}`, layerId: 'z0', label, x, y })),
+    }) });
+    const at = (snap, label, code) => snap.tiles.filter((t) => t.label === label && t.code === code);
+    const crowd = [['Dock Clinic', 5, 5], ['Tide Shrine', 6, 6], ['Tar Depot', 6, 6], ['Guard Barracks', 7, 5],
+        ['Clerk Quarters', 5, 6], ['Main Market', 6, 5], ['Cooper Workshop', 7, 6], ['South Gate', 9, 9],
+        ['Inn Quarters', 9, 9], ['Open Yard', 11, 11], ['Corner Shrine', 11, 11]];
+    const codes = ['clinic', 'shrine', 'stockpile', 'barracks', 'quarters', 'market', 'workshop', 'gate', 'quarters', null, 'shrine'];
+    for (const zones of [crowd, [...crowd].reverse()]) {
+        const snap = view(zones);
+        crowd.forEach(([label], i) => {
+            if (codes[i] && at(snap, label, codes[i]).length !== 1) { fail(`crowded town shows ${label} ${at(snap, label, codes[i]).length} times`); }
+        });
+        const gate = at(snap, 'South Gate', 'gate')[0];
+        if (!gate || gate.x !== 9 || gate.y !== 9) { fail('a gate keeps its cell'); }
+        const clinic = at(snap, 'Dock Clinic', 'clinic')[0];
+        if (!clinic || clinic.x !== 5 || clinic.y !== 5) { fail('a building alone on its cell does not move'); }
+        if (new Set(snap.tiles.map((t) => `${t.x},${t.y}`)).size !== snap.tiles.length) { fail('one tile per cell'); }
+        if (JSON.stringify(snap) !== JSON.stringify(view(zones))) { fail('crowded town is deterministic'); }
+    }
+    ok('crowded places all stay on the map');
+}
+
 if (failed > 0) {
     console.error(`\n${failed} test(s) failed.`);
     process.exit(1);

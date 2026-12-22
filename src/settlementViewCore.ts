@@ -269,9 +269,9 @@ function inferTileCode(label: string): SettlementTileCode {
     if (/\b(market|bazaar|plaza|trade)\b/.test(lower)) { return 'market'; }
     if (/\b(workshop|forge|smith|craft)\b/.test(lower)) { return 'workshop'; }
     if (/\b(stock|store|warehouse|depot)\b/.test(lower)) { return 'stockpile'; }
-    if (/\b(quarter|housing|home|bed)\b/.test(lower)) { return 'quarters'; }
+    if (/\b(quarters?|housing|homes?|beds?)\b/.test(lower)) { return 'quarters'; }
     if (/\b(clinic|hospital|medical|heal)\b/.test(lower)) { return 'clinic'; }
-    if (/\b(barrack|guard|garrison)\b/.test(lower)) { return 'barracks'; }
+    if (/\b(barracks?|guards?|garrison)\b/.test(lower)) { return 'barracks'; }
     if (/\b(shrine|temple|altar)\b/.test(lower)) { return 'shrine'; }
     if (/\b(water|well|river|canal)\b/.test(lower)) { return 'water'; }
     if (/\b(gate|door|entrance)\b/.test(lower)) { return 'gate'; }
@@ -372,6 +372,85 @@ function expandZoneTiles(
     return tiles;
 }
 
+/** Codes that are a building or yard of their own and must never vanish from the map. */
+const ROOM_CODES = new Set<SettlementTileCode>([
+    'market', 'workshop', 'stockpile', 'quarters', 'clinic', 'barracks', 'shrine', 'ruins',
+]);
+
+/** Nearest cell nobody claimed, searched ring by ring in a fixed order so a town always looks the same. */
+function nearestFreeCell(
+    tile: SettlementViewTile,
+    width: number,
+    height: number,
+    taken: ReadonlyMap<string, SettlementViewTile>
+): { x: number; y: number } | undefined {
+    for (let ring = 1; ring < Math.max(width, height); ring++) {
+        const cells: Array<{ x: number; y: number; far: number }> = [];
+        for (let dy = -ring; dy <= ring; dy++) {
+            for (let dx = -ring; dx <= ring; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) { continue; }
+                const x = tile.x + dx;
+                const y = tile.y + dy;
+                if (x < 0 || y < 0 || x >= width || y >= height || taken.has(tileKey(x, y, tile.z))) { continue; }
+                cells.push({ x, y, far: Math.abs(dx) + Math.abs(dy) });
+            }
+        }
+        if (cells.length) { return cells.sort((a, b) => a.far - b.far || a.y - b.y || a.x - b.x)[0]; }
+    }
+    return undefined;
+}
+
+/**
+ * Puts places on the map without losing any. `groups` holds one place each: its own tile first,
+ * then the paving around it. Every place claims its cell, places sharing a cell move next to it,
+ * and paving only fills what is left. Display only: authored coordinates are not changed.
+ */
+function placeTiles(
+    groups: ReadonlyArray<{ own: SettlementViewTile; paving: readonly SettlementViewTile[] }>,
+    width: number,
+    height: number,
+    tileMap: Map<string, SettlementViewTile>
+): void {
+    const crowded: SettlementViewTile[] = [];
+    for (const { own } of groups) {
+        const key = tileKey(own.x, own.y, own.z);
+        const there = tileMap.get(key);
+        if (!there || there.label === own.label) { tileMap.set(key, own); continue; }
+        const stays = (tile: SettlementViewTile) => (tile.code === 'gate' ? 3 : tile.code === 'wall' ? 2 : ROOM_CODES.has(tile.code) ? 1 : 0);
+        // Gates and walls keep their cell, then the first building; bare ground gives way to any of them.
+        const [keeps, yields] = stays(own) > stays(there) || (stays(own) === stays(there) && !ROOM_CODES.has(own.code)) ? [own, there] : [there, own];
+        tileMap.set(key, keeps);
+        if (ROOM_CODES.has(yields.code)) { crowded.push(yields); }
+    }
+    for (const own of crowded) {
+        const free = nearestFreeCell(own, width, height, tileMap);
+        if (free) { tileMap.set(tileKey(free.x, free.y, own.z), { ...own, x: free.x, y: free.y }); }
+    }
+    const claimed = new Set(tileMap.keys());
+    for (const { paving } of groups) {
+        for (const tile of paving) {
+            const key = tileKey(tile.x, tile.y, tile.z);
+            if (!claimed.has(key)) { tileMap.set(key, tile); }
+        }
+    }
+}
+
+function zoneGroups(
+    zones: readonly SettlementZone[],
+    width: number,
+    height: number,
+    z: number,
+    seed: number,
+    revealHidden: boolean
+): Array<{ own: SettlementViewTile; paving: SettlementViewTile[] }> {
+    return zones.flatMap((zone) => {
+        const tiles = expandZoneTiles(zone, width, height, z, seed, revealHidden);
+        if (!tiles.length) { return []; }
+        const middle = Math.floor(tiles.length / 2);
+        return [{ own: tiles[middle], paving: tiles.filter((_, i) => i !== middle) }];
+    });
+}
+
 function structureToTile(
     structure: SettlementStructure,
     width: number,
@@ -467,12 +546,8 @@ function buildFromLayout(
         warnings.push('layout_mismatch');
     }
 
-    for (const zone of layout.zones) {
-        if (zone.layerId !== layerId) { continue; }
-        for (const tile of expandZoneTiles(zone, width, height, z, seed, revealHidden)) {
-            tileMap.set(tileKey(tile.x, tile.y, tile.z), tile);
-        }
-    }
+    const zones = layout.zones.filter((zone) => zone.layerId === layerId);
+    placeTiles(zoneGroups(zones, width, height, z, seed, revealHidden), width, height, tileMap);
 
     for (const marker of layout.markers) {
         if (marker.layerId !== layerId) { continue; }
@@ -652,12 +727,8 @@ function buildFallbackLayout(
         tone: 'friendly',
     });
 
-    for (const structure of state.structures) {
-        const layer = structure.layerId ?? 'z0';
-        if (layer !== layerId) { continue; }
-        const tile = structureToTile(structure, width, height, z, seed);
-        tileMap.set(tileKey(tile.x, tile.y, tile.z), tile);
-    }
+    const structures = state.structures.filter((structure) => (structure.layerId ?? 'z0') === layerId);
+    placeTiles(structures.map((s) => ({ own: structureToTile(s, width, height, z, seed), paving: [] })), width, height, tileMap);
 
     const markers = buildStateMarkers(state, layerId, width, height, seed);
     return {
@@ -805,10 +876,9 @@ export function buildSettlementExpansionPreviews(
             const zones = result.layout.zones.filter((zone) => zone.layerId === layerId);
             const rawMarkers = result.layout.markers.filter((marker) => marker.layerId === layerId);
 
-            const tiles: SettlementViewTile[] = [];
-            for (const zone of zones) {
-                tiles.push(...expandZoneTiles(zone, width, height, z, seed, false));
-            }
+            const tileMap = new Map<string, SettlementViewTile>();
+            placeTiles(zoneGroups(zones, width, height, z, seed, false), width, height, tileMap);
+            const tiles = [...tileMap.values()];
             const markers = rawMarkers.map((marker) => layoutMarkerToView(marker, width, height, z, seed));
 
             previews.push({

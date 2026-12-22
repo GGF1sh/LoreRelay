@@ -211,6 +211,10 @@ const DIORAMA_THEME_LIGHTING = {
     postapoc: { dirIntensity: 0.7, ambientIntensity: 0.6, elevation: 40, azimuth: 30 },
     industrial: { dirIntensity: 0.6, ambientIntensity: 0.55, elevation: 60, azimuth: -20 },
     eastern: { dirIntensity: 0.9, ambientIntensity: 0.65, elevation: 45, azimuth: 55 },
+    chinese: { dirIntensity: 0.95, ambientIntensity: 0.6, elevation: 40, azimuth: 50 },
+    cyberpunk: { dirIntensity: 0.6, ambientIntensity: 0.55, elevation: 60, azimuth: -20 },
+    gothic: { dirIntensity: 0.85, ambientIntensity: 0.7, elevation: 50, azimuth: 40 },
+    zombie: { dirIntensity: 0.35, ambientIntensity: 0.45, elevation: 20, azimuth: 15 },
     horror: { dirIntensity: 0.35, ambientIntensity: 0.45, elevation: 20, azimuth: 15 },
     scifi: { dirIntensity: 0.7, ambientIntensity: 0.6, elevation: 65, azimuth: -35 },
 };

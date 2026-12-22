@@ -10,6 +10,7 @@
  *
  * --view <file.json>   also show this SettlementViewSnapshot (a town that is not in the world)
  * --shots <folder>     where --measure saves its pictures (default: the temporary folder)
+ * --kits a,b           which kits --measure draws (default: all)
  * VS Code is taken from LORERELAY_QA_VSCODE or the usual Windows install path.
  */
 
@@ -24,6 +25,24 @@ const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : u
 const world = args[0];
 const measure = args.includes('--measure');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function knownTownKits() {
+    return fs.readdirSync(path.join(ROOT, 'webview', 'modules'))
+        .filter((name) => /^86g-town-kit-[a-z0-9-]+\.js$/.test(name))
+        .map((name) => name.slice('86g-town-kit-'.length, -3));
+}
+
+/** Kit ids for --measure. Checked against the kit files before VS Code is launched. */
+function kitsToMeasure() {
+    const known = knownTownKits();
+    const chosen = (option('--kits') === undefined ? knownTownKits().join(',') : option('--kits'))
+        .split(',').map((id) => id.trim()).filter(Boolean);
+    const bad = chosen.filter((id) => !known.includes(id));
+    if (!chosen.length || bad.length) {
+        throw new Error(`Unknown town kit: ${bad.join(', ') || '(empty)'}. Known kits: ${known.join(', ')}.`);
+    }
+    return chosen;
+}
 
 class Cdp {
     static async open(url) {
@@ -118,6 +137,7 @@ async function main() {
     if (!world || !fs.existsSync(path.join(world, 'game_rules.json'))) {
         throw new Error('Give a LoreRelay world folder (one with game_rules.json).');
     }
+    const kits = (measure || args.includes('--kits')) ? kitsToMeasure() : null;
     const code = process.env.LORERELAY_QA_VSCODE || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Microsoft VS Code', 'Code.exe');
     if (!fs.existsSync(code)) { throw new Error(`VS Code not found: ${code}`); }
 
@@ -216,10 +236,12 @@ async function main() {
     for (const expanded of [false, true]) {
         await run(`setDioramaExpanded(${expanded})`);
         const rows = [];
-        for (const prefs of [{ view: 'box' }, { view: 'town', kit: 'fantasy', time: 'day' }, { view: 'town', kit: 'fantasy', time: 'night' }, { view: 'town', kit: 'japan', time: 'day' }, { view: 'town', kit: 'japan', time: 'night' }]) {
+        const prefsList = [{ view: 'box' }];
+        for (const kit of kits) { prefsList.push({ view: 'town', kit, time: 'day' }, { view: 'town', kit, time: 'night' }); }
+        for (const prefs of prefsList) {
             const row = await run(`(${measureView})(${JSON.stringify(prefs)})`);
             rows.push(row);
-            if (expanded) { await shot(`vscode-${row.view}-${row.time}`); }
+            if (expanded) { await shot(prefs.kit ? `vscode-${prefs.kit}-${prefs.time}` : `vscode-box-${row.time}`); }
         }
         console.log(JSON.stringify({ expanded, settlement: await run('getDioramaSnapshot().settlementId') }));
         console.table(rows);

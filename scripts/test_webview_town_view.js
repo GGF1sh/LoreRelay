@@ -169,8 +169,12 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
 
     const pickKit = (choice, theme) => page.run(`resolveTownKit(${JSON.stringify(choice)}, ${JSON.stringify(theme)}).id`);
     assert.strictEqual(pickKit('auto', 'eastern'), 'japan', 'an eastern world gets the Japanese kit');
+    assert.strictEqual(pickKit('auto', 'chinese'), 'china', 'a chinese world gets the Chinese kit');
+    for (const [theme, id] of [['cyberpunk', 'cyberpunk'], ['postapoc', 'wasteland'], ['zombie', 'wasteland'], ['gothic', 'gothic'], ['horror', 'gothic'], ['scifi', 'colony'], ['industrial', 'steampunk']]) {
+        assert.strictEqual(pickKit('auto', theme), id, `${theme} world gets its own kit`);
+    }
     assert.strictEqual(pickKit('auto', 'fantasy'), 'fantasy');
-    assert.strictEqual(pickKit('auto', 'scifi'), 'fantasy', 'a theme without a kit uses the base kit');
+    assert.strictEqual(pickKit('auto', 'no_such_theme'), 'fantasy', 'a theme without a kit uses the base kit');
     assert.strictEqual(pickKit('japan', 'fantasy'), 'japan', 'the player choice wins');
     assert.strictEqual(pickKit('removed_kit', 'eastern'), 'japan', 'a saved kit that no longer exists follows the world');
 

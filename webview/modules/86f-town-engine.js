@@ -12,6 +12,7 @@
 //       names: { en: '…', ja: '…', 'zh-CN': '…', 'zh-TW': '…' },   // all four
 //       themes: ['eastern'],     // world themes that pick this kit on "match the world"
 //       light: { day: {…}, night: {…} },                            // optional, see TOWN_LIGHT
+//       ground: { tint: '#5a5a60', mix: 0.6, paving: '#6a6c74' },   // optional: pulls soil and grass towards tint
 //       shapes(t) { return { house(site) {…}, tree(pine) {…}, … }; },
 //   });
 //
@@ -147,6 +148,9 @@ function buildTownScene(plan, kit, options = {}) {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const look = kit.ground || {};
+    /** Soil, sand and grass colour after the kit's tint. */
+    const soil = (hex) => (look.tint ? `#${new THREE.Color(hex).lerp(new THREE.Color(look.tint), look.mix ?? 0.5).getHexString()}` : hex);
     const colors = new Map();
     const lin = (hex) => {
         if (!colors.has(hex)) { colors.set(hex, new THREE.Color(hex).convertSRGBToLinear()); }
@@ -192,8 +196,9 @@ function buildTownScene(plan, kit, options = {}) {
         lit: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, emissive: lin('#ffb347').clone(), emissiveIntensity: 0 }),
         dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.1 }),
         lamp: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: lin('#ffd08a').clone(), emissiveIntensity: 0 }),
+        neon: new THREE.MeshBasicMaterial({ vertexColors: true }),
     };
-    const fresh = () => ({ solid: new Batch(), lit: new Batch(), dark: new Batch(), lamp: new Batch() });
+    const fresh = () => ({ solid: new Batch(), lit: new Batch(), dark: new Batch(), lamp: new Batch(), neon: new Batch() });
     const flush = (batches, parent) => {
         for (const k of Object.keys(batches)) { if (batches[k].p.length) { parent.add(batches[k].mesh(mats[k])); } }
         return parent;
@@ -210,7 +215,7 @@ function buildTownScene(plan, kit, options = {}) {
         M = M.clone().multiply(tf(x, y, z, ry, 0, 0, s));
         try { fn(); } finally { M = keep; }
     };
-    /** o: rx ry rz (radians), v = colour variation 0-1, b = 'solid' | 'lit' | 'dark' | 'lamp', mid = centre the part. */
+    /** o: rx ry rz (radians), v = colour variation 0-1, b = 'solid' | 'lit' | 'dark' | 'lamp' | 'neon' (glows in its own colour, day and night), mid = centre the part. */
     const put = (geo, hex, x, y, z, o = {}) => out[o.b || 'solid'].add(geo, hex, M.clone().multiply(tf(x, y, z, o.ry, o.rx, o.rz)), o.v ?? 0.06);
     const box = (w, h, d, hex, x, y, z, o = {}) => {
         const g = new THREE.BoxGeometry(w, h, d);
@@ -260,10 +265,10 @@ function buildTownScene(plan, kit, options = {}) {
     const lamps = [];
     const smokes = [];
     const beams = [];
-    const mark = (list) => (x, y, z) => { list.push(new THREE.Vector3(x, y, z).applyMatrix4(M)); };
+    const mark = (list) => (x, y, z, color) => { list.push(Object.assign(new THREE.Vector3(x, y, z).applyMatrix4(M), { color })); };
     const tools = {
         THREE, place, put, box, cyl, ball, poly, four, hull, barrel, crate, rnd, pick,
-        /** Night light, chimney smoke, lighthouse beam at a point of the current shape. */
+        /** Night light (x, y, z, colour), chimney smoke, lighthouse beam at a point of the current shape. */
         addLamp: mark(lamps), addSmoke: mark(smokes), addBeam: mark(beams),
     };
     const baseKit = getTownKit(TOWN_BASE_KIT_ID) || kit;
@@ -295,18 +300,18 @@ function buildTownScene(plan, kit, options = {}) {
             for (let x = 0; x < W; x++) {
                 const c = at(x, y);
                 if (wet(x, y)) { continue; }
-                box(1, 1.05, 1, '#8a6b4f', x, -1.2, y, { v: 0.12 });
+                box(1, 1.05, 1, soil('#8a6b4f'), x, -1.2, y, { v: 0.12 });
                 const paved = c === 'p' || c === 'G';
                 if (paved) {
                     box(1, 0.13, 1, '#a89e8f', x, -0.15, y);
                     for (let a = 0; a < 3; a++) {
-                        for (let b = 0; b < 3; b++) { box(0.3, 0.05, 0.3, '#c9bda8', x - 0.333 + a * 0.333, -0.03, y - 0.333 + b * 0.333, { v: 0.22 }); }
+                        for (let b = 0; b < 3; b++) { box(0.3, 0.05, 0.3, look.paving || '#c9bda8', x - 0.333 + a * 0.333, -0.03, y - 0.333 + b * 0.333, { v: 0.22 }); }
                     }
                 } else {
-                    const turf = c === 'h' ? '#6b5a48' : home.home || home.ground;
+                    const turf = soil(c === 'h' ? '#6b5a48' : home.home || home.ground);
                     for (const a of [-0.25, 0.25]) { for (const b of [-0.25, 0.25]) { box(0.5, 0.15, 0.5, turf, x + a, -0.15, y + b, { v: 0.16 }); } }
                     if (c === 'r') {
-                        for (let i = 0; i < 6; i++) { cyl(0.13 + rnd() * 0.07, 0.16, 0.035, '#cdb893', x + (rnd() - 0.5) * 0.75, 0, y + (rnd() - 0.5) * 0.75, { seg: 6, v: 0.2 }); }
+                        for (let i = 0; i < 6; i++) { cyl(0.13 + rnd() * 0.07, 0.16, 0.035, soil('#cdb893'), x + (rnd() - 0.5) * 0.75, 0, y + (rnd() - 0.5) * 0.75, { seg: 6, v: 0.2 }); }
                     } else if (c === 'h') {
                         for (let i = 0; i < 3; i++) { ball(0.08 + rnd() * 0.1, i ? '#4a4038' : '#ff7a3a', x + (rnd() - 0.5) * 0.7, 0.02, y + (rnd() - 0.5) * 0.7, { det: 0, b: i ? 'solid' : 'lamp', v: 0.2 }); }
                     }
@@ -328,7 +333,7 @@ function buildTownScene(plan, kit, options = {}) {
         box(W + P * 2 + 0.8, 0.1, D + P * 2 + 0.8, '#46301f', mid.x, -1.6, mid.z);
     }
     const tufts = (x, h, y, colors) => {
-        for (let i = 0; i < 3; i++) { ball(0.05 + rnd() * 0.07, pick(colors), x + (rnd() - 0.5) * 0.8, h + 0.03, y + (rnd() - 0.5) * 0.8, { det: 0 }); }
+        for (let i = 0; i < 3; i++) { ball(0.05 + rnd() * 0.07, soil(pick(colors)), x + (rnd() - 0.5) * 0.8, h + 0.03, y + (rnd() - 0.5) * 0.8, { det: 0 }); }
     };
     /** Land from the world map: a low-poly height field around the town, bare where it would hide it. */
     function outland() {
@@ -352,13 +357,13 @@ function buildTownScene(plan, kit, options = {}) {
             for (let x = -P; x < W + P; x++) {
                 const code = landAt(x, y);
                 if (!code || code === ' ' || code === 's') { continue; }
-                const look = biome(code);
+                const site = biome(code);
                 const shore = [-2, -1, 0, 1, 2].some((a) => [-2, -1, 0, 1, 2].some((b) => Math.abs(a) + Math.abs(b) < 3 && wet(x + a, y + b)));
                 const beach = shore && 'cdpo'.includes(code);
                 const c = [[x - 0.5, height(x, y), y - 0.5], [x + 0.5, height(x + 1, y), y - 0.5], [x - 0.5, height(x, y + 1), y + 0.5], [x + 0.5, height(x + 1, y + 1), y + 0.5]];
                 const h = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
-                const lawn = look.home && code === land.home && away(x, y) < 0.6 + hash(x, y, 6) * 1.4; // town turf fades out
-                const color = beach ? TOWN_SAND : look.peak && h > 1.7 ? look.peak : lawn ? look.home : look.ground;
+                const lawn = site.home && code === land.home && away(x, y) < 0.6 + hash(x, y, 6) * 1.4; // town turf fades out
+                const color = soil(beach ? TOWN_SAND : site.peak && h > 1.7 ? site.peak : lawn ? site.home : site.ground);
                 poly([c[0], c[2], c[1]], color, { v: 0.12 });
                 poly([c[1], c[2], c[3]], color, { v: 0.12 });
                 // Banks at the water and at the rim of the model.
@@ -366,22 +371,22 @@ function buildTownScene(plan, kit, options = {}) {
                     const next = at(x + a, y + b);
                     if (next !== undefined && !wet(x + a, y + b)) { continue; }
                     const low = (q) => [q[0], -1.2, q[2]];
-                    poly([c[i], low(c[i]), c[j], c[j], low(c[i]), low(c[j])], beach && next ? '#c9b483' : '#8a6b4f', { v: 0.12 });
+                    poly([c[i], low(c[i]), c[j], c[j], low(c[i]), low(c[j])], soil(beach && next ? '#c9b483' : '#8a6b4f'), { v: 0.12 });
                     if (next && !beach) {
                         for (let k = 0; k < 2; k++) { ball(0.16 + rnd() * 0.16, '#9b948a', x + a * 0.52 + (b ? k * 0.5 - 0.25 : 0), -0.3, y + b * 0.52 + (a ? k * 0.5 - 0.25 : 0), { det: 0, sy: 0.7, v: 0.25 }); }
                     }
                 }
                 const d = away(x, y);
                 const room = townSightLine(d, near(x, y)) - h;
-                if (!beach && look.fields && hash(Math.floor(x / 3), Math.floor(y / 3), 9) < look.fields) {
+                if (!beach && site.fields && hash(Math.floor(x / 3), Math.floor(y / 3), 9) < site.fields) {
                     if (room > TOWN_PLANT_HEIGHT.field) { place(x, h, y, (hash(Math.floor(x / 3), Math.floor(y / 3), 4) > 0.5 ? 1 : 0) * Math.PI / 2, () => scenery('field')); }
                     continue;
                 }
                 let r = rnd();
-                const plant = look.grow.find(([, chance]) => (r -= beach ? chance * 0.3 : chance) < 0);
-                if (!plant) { if (rnd() < 0.4) { tufts(x, h, y, look.tufts); } continue; }
+                const plant = site.grow.find(([, chance]) => (r -= beach ? chance * 0.3 : chance) < 0);
+                if (!plant) { if (rnd() < 0.4) { tufts(x, h, y, site.tufts); } continue; }
                 const scale = Math.min(0.75 + rnd() * 0.45, room / TOWN_PLANT_HEIGHT[plant[0]]);
-                if (scale < 0.35) { tufts(x, h, y, look.tufts); continue; }
+                if (scale < 0.35) { tufts(x, h, y, site.tufts); continue; }
                 const pine = rnd() < (plant[2] || 0);
                 place(x + (rnd() - 0.5) * 0.3, h - 0.04, y + (rnd() - 0.5) * 0.3, rnd() * 6, () => scenery(plant[0], pine), scale);
             }
@@ -657,7 +662,7 @@ function buildTownScene(plan, kit, options = {}) {
     const lit = [];
     for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
     const glow = lit.map((p) => {
-        const l = new THREE.PointLight(lin('#ffab52'), 0, 5.2, 1.6);
+        const l = new THREE.PointLight(lin(p.color || '#ffab52'), 0, 5.2, 1.6);
         l.position.copy(p);
         l.position.y += 0.15;
         l.visible = false;

@@ -33,6 +33,10 @@ export type SettlementDioramaTheme =
     | 'fantasy'
     | 'industrial'
     | 'eastern'
+    | 'chinese'
+    | 'cyberpunk'
+    | 'gothic'
+    | 'zombie'
     | 'horror'
     | 'scifi';
 
@@ -174,7 +178,7 @@ const VALID_MATERIALS = new Set<SettlementDioramaMaterial>([
 ]);
 
 const VALID_THEMES = new Set<SettlementDioramaTheme>([
-    'default', 'postapoc', 'fantasy', 'industrial', 'eastern', 'horror', 'scifi',
+    'default', 'postapoc', 'fantasy', 'industrial', 'eastern', 'chinese', 'cyberpunk', 'gothic', 'zombie', 'horror', 'scifi',
 ]);
 
 const THEME_PALETTES: Record<SettlementDioramaTheme, Omit<SettlementDioramaPalette, 'theme'>> = {
@@ -183,6 +187,11 @@ const THEME_PALETTES: Record<SettlementDioramaTheme, Omit<SettlementDioramaPalet
     fantasy: { background: '#1e2a3a', ambient: '#9ab0c8', ground: '#3a5a40', accent: '#d4af37' },
     industrial: { background: '#1c1c1c', ambient: '#7a8a9a', ground: '#3a3a3a', accent: '#ff6b35' },
     eastern: { background: '#1a2420', ambient: '#8aa898', ground: '#3d4f42', accent: '#c04040' },
+    chinese: { background: '#2a1612', ambient: '#c9a684', ground: '#4e3b2e', accent: '#e34234' },
+    // These three only pick a town style; the box view keeps the colours it had before they were split off.
+    cyberpunk: { background: '#1c1c1c', ambient: '#7a8a9a', ground: '#3a3a3a', accent: '#ff6b35' },
+    gothic: { background: '#1e2a3a', ambient: '#9ab0c8', ground: '#3a5a40', accent: '#d4af37' },
+    zombie: { background: '#120f14', ambient: '#6a5a6a', ground: '#2a2230', accent: '#8b0000' },
     horror: { background: '#120f14', ambient: '#6a5a6a', ground: '#2a2230', accent: '#8b0000' },
     scifi: { background: '#0d1520', ambient: '#6a9ab8', ground: '#1e3040', accent: '#00e5ff' },
 };

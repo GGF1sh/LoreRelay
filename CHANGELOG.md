@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Added
+- Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.
+- Five more 3D town style kits: cyberpunk, wasteland (also zombie worlds), dark fantasy (also horror), frontier colony (sci-fi) and steampunk. Each world theme now picks its own kit; a kit can tint the ground and use neon. The box view keeps its colours.
+
 ## [1.92.0] - 2026-12-20
 
 ### Fixed (second review)

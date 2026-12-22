@@ -791,7 +791,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const settlementExpansionPreviews = settlementState
         ? buildSettlementExpansionPreviews(settlementState, settlementLayout)
         : [];
-    const dioramaTheme = resolveDioramaThemeFromOvermap(overmapThemeKey);
+    const dioramaTheme = resolveDioramaThemeFromOvermap(overmapThemeKey, forge.meta.theme);
     const settlementDiorama = buildWorkspaceSettlementDiorama(
         settlementView,
         gameRules,

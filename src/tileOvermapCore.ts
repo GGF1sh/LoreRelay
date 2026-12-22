@@ -71,7 +71,7 @@ function hash2(x: number, y: number, s: number): number {
 }
 
 /** Smoothstep-interpolated value noise in [0, 1]. */
-function vnoise(x: number, y: number, s: number): number {
+export function valueNoise(x: number, y: number, s: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     const fx = x - ix;
@@ -86,7 +86,7 @@ function vnoise(x: number, y: number, s: number): number {
 }
 
 function fbm(x: number, y: number, s: number): number {
-    return vnoise(x, y, s) * 0.65 + vnoise(x * 2.7, y * 2.7, s + 7) * 0.35;
+    return valueNoise(x, y, s) * 0.65 + valueNoise(x * 2.7, y * 2.7, s + 7) * 0.35;
 }
 
 function regionTileCenter(coord: number, gridSize: number): number {
@@ -144,7 +144,7 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
                 const c = centers[i];
                 const dx = c.gx - tx;
                 const dy = c.gy - ty;
-                const jitter = (vnoise(tx * 0.13 + i * 7.3, ty * 0.13, seed + i) - 0.5) * BORDER_JITTER;
+                const jitter = (valueNoise(tx * 0.13 + i * 7.3, ty * 0.13, seed + i) - 0.5) * BORDER_JITTER;
                 const score = Math.sqrt(dx * dx + dy * dy) / c.radiusTiles + jitter;
                 if (score < bestScore) {
                     bestScore = score;

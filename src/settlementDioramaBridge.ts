@@ -6,6 +6,7 @@ import {
     type SettlementDioramaTheme,
 } from './settlementDioramaCore';
 import type { SettlementViewSnapshot } from './settlementViewCore';
+import type { SettlementSurroundings } from './settlementLandCore';
 import type { OvermapThemeKey } from './tileOvermapCore';
 
 export type SettlementDioramaRuleFlags = {
@@ -37,7 +38,7 @@ export function resolveDioramaThemeFromOvermap(overmapThemeKey: OvermapThemeKey 
 export function buildWorkspaceSettlementDiorama(
     view: SettlementViewSnapshot | undefined,
     rules: SettlementDioramaRuleFlags | undefined,
-    options?: { theme?: SettlementDioramaTheme; includeLabels?: boolean; includeTown?: boolean }
+    options?: { theme?: SettlementDioramaTheme; includeLabels?: boolean; includeTown?: boolean; surroundings?: SettlementSurroundings }
 ): SettlementDioramaSnapshot | undefined {
     if (!settlementDioramaEnabled(rules) || !view) {
         return undefined;
@@ -48,6 +49,7 @@ export function buildWorkspaceSettlementDiorama(
             theme: options?.theme,
             includeLabels: options?.includeLabels ?? true,
             includeTown: options?.includeTown === true,
+            surroundings: options?.surroundings,
         },
     });
 }

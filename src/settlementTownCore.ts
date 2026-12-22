@@ -6,6 +6,7 @@
 // describes every tile ("dense") keeps its own roads and lot sizes.
 
 import type { SettlementTileCode, SettlementViewMarkerKind, SettlementViewSnapshot } from './settlementViewCore';
+import { buildTownLand, type SettlementSurroundings, type SettlementTownLand } from './settlementLandCore';
 import { hashStringToSeed } from './tileOvermapCore';
 
 export const SETTLEMENT_BUILDING_TYPES = [
@@ -59,6 +60,8 @@ export interface SettlementTownPlan {
     markers: SettlementTownMarker[];
     /** Built-up area the camera should frame (cells, inclusive). */
     focus: { x0: number; y0: number; x1: number; y1: number };
+    /** Land around the town from the world map. Absent = neutral ground, no band. */
+    land?: SettlementTownLand;
     revision: string;
 }
 
@@ -510,7 +513,10 @@ function placeMarkers(
     return out;
 }
 
-export function buildSettlementTownPlan(view: SettlementViewSnapshot): SettlementTownPlan | undefined {
+export function buildSettlementTownPlan(
+    view: SettlementViewSnapshot,
+    surroundings?: SettlementSurroundings
+): SettlementTownPlan | undefined {
     const tiles: Site[] = view.tiles
         .filter((t) => t.x >= 0 && t.y >= 0 && t.x < MAX_TOWN_SIZE && t.y < MAX_TOWN_SIZE)
         .map((t) => ({ x: t.x, y: t.y, code: t.code, label: t.label, role: roleOf(t.code, t.label) }));
@@ -569,14 +575,16 @@ export function buildSettlementTownPlan(view: SettlementViewSnapshot): Settlemen
     plan.cells.forEach((row, y) => row.forEach((cell, x) => { if ('xGdb'.includes(cell)) { see(x, y); } }));
     if (focus.x1 < 0) { Object.assign(focus, { x0: 0, y0: 0, x1: plan.width - 1, y1: plan.depth - 1 }); }
 
+    const cells = plan.cells.map((row) => row.join(''));
     const body = {
         width: plan.width,
         depth: plan.depth,
-        cells: plan.cells.map((row) => row.join('')),
+        cells,
         buildings: plan.buildings,
         wells: plan.wells,
         markers,
         focus,
+        ...(surroundings ? { land: buildTownLand(cells, surroundings) } : {}),
     };
     return { ...body, revision: `t${hashStringToSeed(JSON.stringify(body)).toString(36)}` };
 }

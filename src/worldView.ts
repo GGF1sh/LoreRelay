@@ -21,6 +21,7 @@ import { loadLocationImageCandidates } from './locationImageCandidates';
 import { safeImageUri } from './gameStateSync';
 import { toWebviewSafeMediaRef } from './mediaPaths';
 import { buildCartographyPinPositions, buildCartographyRegionLabels, buildCartographyRouteEdges } from './cartographyLayoutCore';
+import { buildSettlementSurroundings } from './settlementLandCore';
 import { buildTileOvermap, resolveOvermapThemeKey } from './tileOvermapCore';
 import { buildMapOverlayFromContext } from './mapOverlayBridge';
 import { deriveKnownNpcIds } from './mapOverlayCore';
@@ -794,7 +795,10 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const settlementDiorama = buildWorkspaceSettlementDiorama(
         settlementView,
         gameRules,
-        { theme: dioramaTheme, includeLabels: true, includeTown: true }
+        {
+            theme: dioramaTheme, includeLabels: true, includeTown: true,
+            surroundings: buildSettlementSurroundings({ forge, overmap: tileOvermap, fog, locationId: displaySettlementLocationId }),
+        }
     );
     const settlementDisplayContext: SettlementDisplayContext | null = gameRules.enableSettlementMode === true
         ? buildSettlementDisplayContext({

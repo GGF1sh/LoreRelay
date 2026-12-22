@@ -22,6 +22,8 @@
 // Scenery: tree(pine) person(coat, hair) lamp(big) wall() wallTower() gate() bridge(length)
 //   ship() boat(color) well(). Walls run along z, a gate opens along x, a bridge runs along z.
 //   Scenery the kit leaves out uses the fantasy kit's.
+// Land around the town (plan.land, from the world map): the same tree(pine), plus rock() crag()
+//   cactus() deadTree() reeds() field() ruin() vent(). One cell wide, no taller than TOWN_PLANT_HEIGHT.
 // Tools (t): see `tools` in buildTownScene. A shape that throws is replaced, not fatal.
 // ---------------------------------------------------------------------------
 
@@ -41,6 +43,38 @@ const TOWN_LIGHT = {
 };
 
 const TOWN_MAX_LAMPS = 8;
+
+/** Tallest each plant or rock may be drawn at scale 1; the engine shrinks them to keep the town in view. */
+const TOWN_PLANT_HEIGHT = { tree: 1.6, rock: 0.6, crag: 1.7, cactus: 1, deadTree: 1.2, reeds: 0.6, field: 0.3, ruin: 1, vent: 0.7 };
+
+/**
+ * Look of each world-map biome code (TILE_BIOME_CODES in src/tileOvermapCore.ts); a code not listed uses 'o'.
+ * ground/tufts = colours, rise = how steeply the land climbs away from the town,
+ * grow = [shape, chance per cell, share of pines]; the first entry also stands inside the town.
+ */
+const TOWN_LAND = {
+    o: { ground: '#7fa654', rise: 0.02, grow: [['tree', 0.16, 0.3]], tufts: ['#6f9f4a', '#8fb85e', '#f2c14e', '#f6f0e4', '#e8909a'] },
+    p: { ground: '#93b558', rise: 0.01, fields: 0.42, grow: [['tree', 0.07, 0.1]], tufts: ['#a9c266', '#d9c766', '#f2c14e', '#f6f0e4'] },
+    f: { ground: '#64904a', rise: 0.07, grow: [['tree', 0.66, 0.6], ['rock', 0.04]], tufts: ['#5d8a45', '#77a552', '#b9c86a'] },
+    c: { ground: '#84aa5a', rise: 0.04, grow: [['tree', 0.12, 0.4], ['rock', 0.07]], tufts: ['#a9b868', '#e8dcae', '#f6f0e4'] },
+    m: { ground: '#8f8b80', rise: 0.5, grow: [['tree', 0.12, 1], ['crag', 0.16], ['rock', 0.22]], tufts: ['#7d8a5c', '#a39c8d'], home: '#8a9e60', peak: '#f0f3f5' },
+    n: { ground: '#e9eff3', rise: 0.22, grow: [['tree', 0.2, 1], ['rock', 0.08]], tufts: ['#ffffff', '#cfdbe3'], peak: '#ffffff' },
+    d: { ground: '#dfc182', rise: 0.13, grow: [['cactus', 0.09], ['rock', 0.07]], tufts: ['#c9a765', '#b9a55c', '#ecd59b'] },
+    w: { ground: '#6b7d4a', rise: 0, grow: [['deadTree', 0.12], ['reeds', 0.45]], tufts: ['#59693c', '#8a9455', '#4f6040'] },
+    x: { ground: '#a08a66', rise: 0.05, grow: [['deadTree', 0.1], ['rock', 0.12]], tufts: ['#8a7650', '#b39d74'] },
+    v: { ground: '#574d4b', rise: 0.42, grow: [['rock', 0.2], ['vent', 0.09], ['crag', 0.1], ['deadTree', 0.06]], tufts: ['#453c3b', '#6b5d57'], home: '#7d8258' },
+    r: { ground: '#8a9a62', rise: 0.03, grow: [['deadTree', 0.05], ['ruin', 0.14], ['tree', 0.08, 0.2], ['rock', 0.1]], tufts: ['#76874f', '#a8a07e'] },
+    g: { ground: '#77766c', rise: 0.2, grow: [['rock', 0.24], ['crag', 0.12], ['deadTree', 0.06]], tufts: ['#66685a', '#8b8878'], home: '#87965f' },
+};
+TOWN_LAND.s = TOWN_LAND.c;
+TOWN_LAND.y = { ...TOWN_LAND.p, fields: 0.2, grow: [['tree', 0.14, 0.1]] };
+TOWN_LAND.u = TOWN_LAND.g;
+const TOWN_SAND = '#e2cf9c';
+
+/** How tall things may be at a distance (cells) from the town's edge before they cover it at the opening camera angle. */
+function townSightLine(away, towardCamera) {
+    return away * 0.6 + (towardCamera ? 0 : 1.3);
+}
 
 function registerTownKit(kit) {
     if (kit && kit.id && typeof kit.shapes === 'function') { TOWN_KITS.push(kit); }
@@ -94,9 +128,20 @@ function fitTownCamera(box, yawDeg, pitchDeg, fovDeg, aspect) {
 function buildTownScene(plan, kit, options = {}) {
     const W = plan.width;
     const D = plan.depth;
-    const size = Math.max(W, D);
+    const land = plan.land;
+    const P = land ? land.pad : 0;
+    const size = Math.max(W, D) + P * 2;
+    const biome = (code) => TOWN_LAND[code] || TOWN_LAND.o;
+    const home = biome(land ? land.home : 'o');
     const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
-    const at = (x, y) => (x >= 0 && y >= 0 && x < W && y < D ? plan.cells[y][x] : undefined);
+    const inTown = (x, y) => x >= 0 && y >= 0 && x < W && y < D;
+    const landAt = (x, y) => (land && !inTown(x, y) && land.rows[y + P] ? land.rows[y + P][x + P] : undefined);
+    /** Town cell, 'w' or ',' (land) in the band around it, undefined beyond the model. */
+    const at = (x, y) => {
+        if (inTown(x, y)) { return plan.cells[y][x]; }
+        const code = landAt(x, y);
+        return code && (code === 's' ? 'w' : ',');
+    };
     const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     let seed = 7;
@@ -258,7 +303,7 @@ function buildTownScene(plan, kit, options = {}) {
                         for (let b = 0; b < 3; b++) { box(0.3, 0.05, 0.3, '#c9bda8', x - 0.333 + a * 0.333, -0.03, y - 0.333 + b * 0.333, { v: 0.22 }); }
                     }
                 } else {
-                    const turf = c === 'h' ? '#6b5a48' : '#7fa654';
+                    const turf = c === 'h' ? '#6b5a48' : home.home || home.ground;
                     for (const a of [-0.25, 0.25]) { for (const b of [-0.25, 0.25]) { box(0.5, 0.15, 0.5, turf, x + a, -0.15, y + b, { v: 0.16 }); } }
                     if (c === 'r') {
                         for (let i = 0; i < 6; i++) { cyl(0.13 + rnd() * 0.07, 0.16, 0.035, '#cdb893', x + (rnd() - 0.5) * 0.75, 0, y + (rnd() - 0.5) * 0.75, { seg: 6, v: 0.2 }); }
@@ -279,10 +324,71 @@ function buildTownScene(plan, kit, options = {}) {
                 }
             }
         }
-        box(W + 0.5, 0.32, D + 0.5, '#5b3a26', mid.x, -1.52, mid.z);
-        box(W + 0.8, 0.1, D + 0.8, '#46301f', mid.x, -1.6, mid.z);
+        box(W + P * 2 + 0.5, 0.32, D + P * 2 + 0.5, '#5b3a26', mid.x, -1.52, mid.z);
+        box(W + P * 2 + 0.8, 0.1, D + P * 2 + 0.8, '#46301f', mid.x, -1.6, mid.z);
+    }
+    const tufts = (x, h, y, colors) => {
+        for (let i = 0; i < 3; i++) { ball(0.05 + rnd() * 0.07, pick(colors), x + (rnd() - 0.5) * 0.8, h + 0.03, y + (rnd() - 0.5) * 0.8, { det: 0 }); }
+    };
+    /** Land from the world map: a low-poly height field around the town, bare where it would hide it. */
+    function outland() {
+        if (!land) { return; }
+        const hash = (x, y, s) => {
+            let h = Math.imul(x + 64, 374761393) + Math.imul(y + 64, 668265263) + Math.imul(s, 1274126177);
+            h = Math.imul(h ^ (h >>> 13), 1103515245);
+            return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+        };
+        const away = (px, py) => Math.hypot(Math.max(-0.5 - px, px - W + 0.5, 0), Math.max(-0.5 - py, py - D + 0.5, 0));
+        const near = (px, py) => px > W - 0.5 || py > D - 0.5;
+        /** Height at the corner between cells (cx - 1, cy - 1) and (cx, cy). */
+        const height = (cx, cy) => {
+            const d = away(cx - 0.5, cy - 0.5);
+            const codes = [[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([a, b]) => landAt(cx + a, cy + b)).filter(Boolean);
+            if (!d || codes.includes('s')) { return 0; }
+            const rise = codes.reduce((sum, c) => sum + biome(c).rise, 0) / codes.length;
+            return Math.min(townSightLine(d, true) * 0.85, d * rise * (0.45 + 1.1 * hash(cx, cy, 3)));
+        };
+        for (let y = -P; y < D + P; y++) {
+            for (let x = -P; x < W + P; x++) {
+                const code = landAt(x, y);
+                if (!code || code === ' ' || code === 's') { continue; }
+                const look = biome(code);
+                const shore = [-2, -1, 0, 1, 2].some((a) => [-2, -1, 0, 1, 2].some((b) => Math.abs(a) + Math.abs(b) < 3 && wet(x + a, y + b)));
+                const beach = shore && 'cdpo'.includes(code);
+                const c = [[x - 0.5, height(x, y), y - 0.5], [x + 0.5, height(x + 1, y), y - 0.5], [x - 0.5, height(x, y + 1), y + 0.5], [x + 0.5, height(x + 1, y + 1), y + 0.5]];
+                const h = (c[0][1] + c[1][1] + c[2][1] + c[3][1]) / 4;
+                const lawn = look.home && code === land.home && away(x, y) < 0.6 + hash(x, y, 6) * 1.4; // town turf fades out
+                const color = beach ? TOWN_SAND : look.peak && h > 1.7 ? look.peak : lawn ? look.home : look.ground;
+                poly([c[0], c[2], c[1]], color, { v: 0.12 });
+                poly([c[1], c[2], c[3]], color, { v: 0.12 });
+                // Banks at the water and at the rim of the model.
+                for (const [a, b, i, j] of [[1, 0, 3, 1], [-1, 0, 0, 2], [0, 1, 2, 3], [0, -1, 1, 0]]) {
+                    const next = at(x + a, y + b);
+                    if (next !== undefined && !wet(x + a, y + b)) { continue; }
+                    const low = (q) => [q[0], -1.2, q[2]];
+                    poly([c[i], low(c[i]), c[j], c[j], low(c[i]), low(c[j])], beach && next ? '#c9b483' : '#8a6b4f', { v: 0.12 });
+                    if (next && !beach) {
+                        for (let k = 0; k < 2; k++) { ball(0.16 + rnd() * 0.16, '#9b948a', x + a * 0.52 + (b ? k * 0.5 - 0.25 : 0), -0.3, y + b * 0.52 + (a ? k * 0.5 - 0.25 : 0), { det: 0, sy: 0.7, v: 0.25 }); }
+                    }
+                }
+                const d = away(x, y);
+                const room = townSightLine(d, near(x, y)) - h;
+                if (!beach && look.fields && hash(Math.floor(x / 3), Math.floor(y / 3), 9) < look.fields) {
+                    if (room > TOWN_PLANT_HEIGHT.field) { place(x, h, y, (hash(Math.floor(x / 3), Math.floor(y / 3), 4) > 0.5 ? 1 : 0) * Math.PI / 2, () => scenery('field')); }
+                    continue;
+                }
+                let r = rnd();
+                const plant = look.grow.find(([, chance]) => (r -= beach ? chance * 0.3 : chance) < 0);
+                if (!plant) { if (rnd() < 0.4) { tufts(x, h, y, look.tufts); } continue; }
+                const scale = Math.min(0.75 + rnd() * 0.45, room / TOWN_PLANT_HEIGHT[plant[0]]);
+                if (scale < 0.35) { tufts(x, h, y, look.tufts); continue; }
+                const pine = rnd() < (plant[2] || 0);
+                place(x + (rnd() - 0.5) * 0.3, h - 0.04, y + (rnd() - 0.5) * 0.3, rnd() * 6, () => scenery(plant[0], pine), scale);
+            }
+        }
     }
     function greenery() {
+        const thick = home.grow[0][0] === 'tree' ? 1 : 0.45;
         const stood = new Set([...plan.markers, ...plan.wells].map((m) => `${m.x},${m.y}`));
         const near = (x, y) => {
             for (let a = -1; a < 2; a++) { for (let b = -1; b < 2; b++) { if (built.has(`${x + a},${y + b}`)) { return true; } } }
@@ -296,11 +402,11 @@ function buildTownScene(plan, kit, options = {}) {
                 // Only low growth on the sides nearest the camera, so trees never hide the town.
                 const front = x >= W - 2 || y >= D - 2;
                 const f = plan.focus;
-                const inTown = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
-                if (r < (front ? 0.06 : rim ? 0.5 : near(x, y) ? 0.08 : inTown ? 0.17 : 0.36)) {
-                    place(x + (rnd() - 0.5) * 0.4, 0, y + (rnd() - 0.5) * 0.4, rnd() * 6, () => scenery('tree', y < D * 0.22 || x < 2), 0.8 + rnd() * 0.45);
+                const central = x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1;
+                if (r < (front ? 0.06 : rim ? 0.5 : near(x, y) ? 0.08 : central ? 0.17 : 0.36) * (land ? thick : 1)) {
+                    place(x + (rnd() - 0.5) * 0.4, 0, y + (rnd() - 0.5) * 0.4, rnd() * 6, () => scenery(home.grow[0][0], y < D * 0.22 || x < 2 || home.grow[0][2] === 1), 0.8 + rnd() * 0.45);
                 } else if (r < 0.72) {
-                    for (let i = 0; i < 3; i++) { ball(0.05 + rnd() * 0.07, pick(['#6f9f4a', '#8fb85e', '#f2c14e', '#f6f0e4', '#e8909a']), x + (rnd() - 0.5) * 0.8, 0.03, y + (rnd() - 0.5) * 0.8, { det: 0 }); }
+                    tufts(x, 0, y, home.tufts);
                 }
             }
         }
@@ -408,7 +514,7 @@ function buildTownScene(plan, kit, options = {}) {
     const scene = new THREE.Scene();
     const town = new THREE.Group();
     scene.add(town);
-    ground(); walls(); crossings(); buildings(); streetLamps(); markers(); greenery();
+    ground(); walls(); crossings(); buildings(); streetLamps(); markers(); greenery(); outland();
     flush(out, town);
     for (const m of pickMeshes) { town.add(m); }
 
@@ -437,8 +543,8 @@ function buildTownScene(plan, kit, options = {}) {
         };
         const tint = (d) => (d < 0.12 ? foam.clone().lerp(shallow, d / 0.16) : shallow.clone().lerp(deep, Math.min(1, d / 3.2)));
         const push = (v, color) => { p.push(...v); c.push(color.r, color.g, color.b); };
-        for (let y = 0; y < D; y++) {
-            for (let x = 0; x < W; x++) {
+        for (let y = -P; y < D + P; y++) {
+            for (let x = -P; x < W + P; x++) {
                 if (!wet(x, y)) { continue; }
                 const s = 1 / 3;
                 for (let a = 0; a < 3; a++) {
@@ -628,7 +734,7 @@ function buildTownScene(plan, kit, options = {}) {
         const f = plan.focus;
         const { target, distance } = fitTownCamera({ x0: f.x0 - 0.6, x1: f.x1 + 0.6, z0: f.y0 - 0.6, z1: f.y1 + 0.6, top: 2 }, 45, 33, fov, aspect);
         // Orbit targets use the snapshot's axes: y is the plane, z is height.
-        return { target: { x: target.x, y: target.z, z: target.y }, distance, yaw: 45, pitch: 33, minDistance: 6, maxDistance: Math.max(distance * 1.8, size * 3) };
+        return { target: { x: target.x, y: target.z, z: target.y }, distance, yaw: 45, pitch: 33, minDistance: 6, maxDistance: Math.max(distance * 1.8, size * 2.6) };
     };
     api.setTime(options.time);
     api.animate(0);

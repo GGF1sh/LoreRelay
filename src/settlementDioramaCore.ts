@@ -11,6 +11,7 @@ import type {
 } from './settlementViewCore';
 import { hashStringToSeed } from './tileOvermapCore';
 import { layerIdToZ } from './settlementViewCore';
+import type { SettlementSurroundings } from './settlementLandCore';
 import { buildSettlementTownPlan, type SettlementTownPlan } from './settlementTownCore';
 
 export const SETTLEMENT_DIORAMA_VERSION = 1 as const;
@@ -110,6 +111,8 @@ export interface SettlementDioramaOptions {
     includeLabels?: boolean;
     /** Ground-level settlements only: decks and cellars have no town to draw. */
     includeTown?: boolean;
+    /** World-map land around the town; only used together with includeTown. */
+    surroundings?: SettlementSurroundings;
 }
 
 export interface SettlementDioramaInputs {
@@ -519,7 +522,7 @@ export function buildSettlementDioramaSnapshot(
     let town: SettlementTownPlan | undefined;
     if (inputs.options?.includeTown === true && view.layerId === 'z0') {
         // Decoration must never cost the player the rest of the world view: no plan means boxes.
-        try { town = buildSettlementTownPlan(view); } catch { town = undefined; }
+        try { town = buildSettlementTownPlan(view, inputs.options.surroundings); } catch { town = undefined; }
     }
 
     return {

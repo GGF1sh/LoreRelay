@@ -14,6 +14,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..');
 const modules = path.join(root, 'webview', 'modules');
 const { SETTLEMENT_BUILDING_LOTS, SETTLEMENT_BUILDING_TYPES } = require(path.join(root, 'out', 'settlementTownCore.js'));
+const { TILE_CODE_SET } = require(path.join(root, 'out', 'tileOvermapCore.js'));
 const { buildSettlementDioramaSnapshot } = require(path.join(root, 'out', 'settlementDioramaCore.js'));
 
 const kitFiles = fs.readdirSync(modules).filter((f) => /^86g-town-kit-.*\.js$/.test(f)).sort();
@@ -127,6 +128,45 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
             assert(result.triangles > 5000 && result.triangles < 600000, `${kit.id} ${time}: ${result.triangles} vertices/3 is a sane weight`);
         }
     }
+
+    // --- land from the world map ---------------------------------------------------
+    for (const kit of kits) {
+        for (const code of TILE_CODE_SET) {
+            const plan = {
+                width: 6, depth: 5, cells: Array(5).fill('......'), wells: [], markers: [], focus: { x0: 1, y0: 1, x1: 3, y1: 3 }, revision: code,
+                buildings: [{ id: 'b0', type: 'house', x: 2, y: 2, w: 2, d: 2, front: 0, variant: 0, label: 'house' }],
+            };
+            const pad = 6;
+            plan.land = { pad, home: code, rows: Array.from({ length: plan.depth + pad * 2 }, (_, y) => Array.from({ length: plan.width + pad * 2 }, (__, x) => (
+                y >= pad && y < pad + plan.depth && x >= pad && x < pad + plan.width ? ' ' : code)).join('')) };
+            page.sandbox.__plan = plan;
+            const result = page.run(`(() => {
+                const town = buildTownScene(__plan, getTownKit(${JSON.stringify(kit.id)}), { time: 'day' });
+                let hiding = 0;
+                town.scene.updateMatrixWorld(true);
+                town.scene.traverse((o) => {
+                    if (!o.isMesh || !o.geometry.attributes.color) { return; }
+                    const p = o.geometry.attributes.position;
+                    const v = new THREE.Vector3();
+                    for (let i = 0; i < p.count; i++) {
+                        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+                        const dx = v.x - __plan.width + 0.5;
+                        const dz = v.z - __plan.depth + 0.5;
+                        if (Math.max(dx, dz) > 0.9 && v.y > townSightLine(Math.hypot(Math.max(0, dx, -0.5 - v.x), Math.max(0, dz, -0.5 - v.z)), true) + 0.45) { hiding++; }
+                    }
+                });
+                const out = { warnings: [...town.warnings], hits: town.hitMeshes.length, hiding };
+                town.dispose();
+                return out;
+            })()`);
+            assert.deepStrictEqual([...result.warnings], [], `${kit.id} land ${code}: no shape failed`);
+            assert.strictEqual(result.hits, plan.buildings.length + plan.wells.length + plan.markers.length, `${kit.id} land ${code}: land is never selectable`);
+            assert.strictEqual(result.hiding, 0, `${kit.id} land ${code}: nothing between camera and town is tall enough to hide it`);
+        }
+    }
+    assert.strictEqual(page.run(`(() => { __plan.land = { pad: 1, home: '?', rows: [] }; return buildTownScene(__plan, getTownKit('fantasy'), {}).warnings.length; })()`), 0,
+        'a code from a newer version is drawn as neutral ground');
+
     const pickKit = (choice, theme) => page.run(`resolveTownKit(${JSON.stringify(choice)}, ${JSON.stringify(theme)}).id`);
     assert.strictEqual(pickKit('auto', 'eastern'), 'japan', 'an eastern world gets the Japanese kit');
     assert.strictEqual(pickKit('auto', 'fantasy'), 'fantasy');

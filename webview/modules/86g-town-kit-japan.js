@@ -171,6 +171,10 @@ registerTownKit({
                     for (let i = 0; i < 6; i++) box(.05, .012, .05, '#f7cbd4', (rnd() - .5) * 1.1, .005, (rnd() - .5) * 1.1, { ry: rnd() * 3 });
                 }
             },
+            field() { // flooded rice paddy
+                box(.98, .07, .98, '#8a7a50', 0, 0, 0, { v: .1 }); box(.86, .02, .86, '#4f94a0', 0, .06, 0, { b: 'dark', v: .05 });
+                for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) cyl(.02, .045, .15, '#8fc05a', -.33 + k * .22, .07, -.28 + i * .28, { seg: 3, v: .15 });
+            },
             person(coat, hair) {
                 cyl(.07, .12, .3, coat, 0, 0, 0); cyl(.096, .1, .035, '#f1e4c4', 0, .16, 0); ball(.085, '#f0c9a4', 0, .37, 0); ball(.092, hair, -.012, .4, -.02, { sy: .8 });
                 if (hair === '#a8552f') cyl(.01, .17, .09, '#d8bd7c', 0, .42, 0, { seg: 10 }); else ball(.035, hair, -.02, .5, -.02, { det: 0 });

@@ -21119,7 +21119,7 @@
       "name": "GrokGmClient",
       "kind": "class",
       "sourcePath": "src/grokGmClient.ts",
-      "line": 14,
+      "line": 16,
       "signature": "export class GrokGmClient implements GmConnectionAdapter",
       "public": "exported",
       "boundary": "host",

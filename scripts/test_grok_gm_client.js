@@ -4,7 +4,7 @@ const { PassThrough, Writable } = require('node:stream');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const cp = require('node:child_process'), originalSpawn = cp.spawn;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lorerelay-grok-'));
-let mode = 'success', kills = 0;
+let mode = 'success', kills = 0, firstLate = 0;
 const launches = [];
 cp.spawn = (exe, args, options) => {
     const child = new EventEmitter(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
@@ -28,7 +28,7 @@ cp.spawn = (exe, args, options) => {
             if (call.method === 'initialize') emit({ id: call.id, result: { protocolVersion: 1 } });
             if (call.method === 'session/new') {
                 if (mode === 'unauth') emit({ id: call.id, error: { code: -32000, message: 'Authentication required' } });
-                else emit({ id: call.id, result: { sessionId: 's', models: { currentModelId: mode === 'wrong-model' ? 'other' : 'fixture' } } });
+                else emit({ id: call.id, result: { sessionId: 's', models: { currentModelId: mode === 'wrong-model' || (mode === 'late-model' && launches.length === firstLate) ? 'other' : 'fixture' } } });
             }
             if (call.method === 'session/prompt' && mode !== 'pending') {
                 emit({ method: 'session/update', params: { sessionId: 's', update: {
@@ -86,7 +86,24 @@ const make = () => new GrokGmClient({ executable: __filename, profileDirectory: 
     mode = 'unauth'; client = make(); assert.equal(await client.initialize(), 'login_required');
     await assert.rejects(client.generate('never send', () => {}));
     assert(!launches.at(-1).calls.some(call => call.method === 'session/prompt')); client.dispose();
+    // A model mismatch right after connecting is checked once more on a fresh connection, before anything is sent.
+    let before = launches.length;
     mode = 'wrong-model'; client = make(); await assert.rejects(client.initialize(), /model_unverified/); client.dispose();
+    assert.equal(launches.length - before, 2, 'a lasting mismatch is refused after one retry');
+    assert(!launches.slice(before).some(launch => launch.calls.some(call => call.method === 'session/prompt')));
+    before = launches.length; firstLate = before + 1;
+    const killsBefore = kills;
+    mode = 'late-model'; client = make(); assert.equal(await client.initialize(), 'ready');
+    assert.equal(launches.length - before, 2, 'one retry');
+    assert(kills > killsBefore, 'the first process is closed');
+    assert.equal(await client.generate('fixture', () => {}), 'candidate');
+    assert.deepEqual(launches.slice(before).map(launch => launch.calls.filter(call => call.method === 'session/prompt').length), [0, 1], 'sent once');
+    client.dispose();
+    before = launches.length;
+    mode = 'wrong-model'; client = make();
+    const stopped = assert.rejects(client.initialize(), /cancelled/);
+    setTimeout(() => client.dispose(), 300); await stopped;
+    assert.equal(launches.length - before, 1, 'cancelling while waiting does not reconnect');
     for (mode of ['tools', 'partial']) {
         client = make(); await client.initialize(); await assert.rejects(client.generate('fixture', () => {})); client.dispose();
     }

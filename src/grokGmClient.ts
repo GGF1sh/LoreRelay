@@ -10,6 +10,8 @@ import { GrokGmStream } from './grokGmProtocolCore';
 interface Options { executable: string; profileDirectory: string; workingDirectory: string; model: string; timeoutMs?: number }
 type JsonObject = Record<string, any>;
 
+const MODEL_RECHECK_DELAY_MS = 1500;
+
 /** Official ACP process. It receives text context, never a canonical workspace. */
 export class GrokGmClient implements GmConnectionAdapter {
     private child?: ChildProcessWithoutNullStreams;
@@ -85,6 +87,31 @@ export class GrokGmClient implements GmConnectionAdapter {
 
     async initialize(): Promise<'ready' | 'login_required'> {
         if (this.disposed || this.child) throw new Error('grok_busy_or_closed');
+        try {
+            return await this.connect();
+        } catch (error) {
+            if (this.disposed || !(error instanceof Error) || error.message !== 'grok_model_unverified') {
+                this.dispose();
+                throw error;
+            }
+        }
+        // After a long pause the CLI renews its login and can open a session before its model list is
+        // back. Nothing has been sent yet, so one fresh connection is safe. A second mismatch is final.
+        this.rpc?.close('grok_model_unverified');
+        this.child = undefined;
+        this.rpc = undefined;
+        this.sessionId = undefined;
+        await new Promise(resolve => setTimeout(resolve, MODEL_RECHECK_DELAY_MS));
+        if (this.disposed) throw new Error('grok_cancelled');
+        try {
+            return await this.connect();
+        } catch (error) {
+            this.dispose();
+            throw error;
+        }
+    }
+
+    private async connect(): Promise<'ready' | 'login_required'> {
         const env = prepareGrokGmProfile(this.options.profileDirectory, this.options.workingDirectory);
         const executable = this.executable();
         this.clientVersion = `sha256:${createHash('sha256').update(fs.readFileSync(executable)).digest('hex')}`;
@@ -128,7 +155,6 @@ export class GrokGmClient implements GmConnectionAdapter {
             return 'ready';
         } catch (error) {
             if (error instanceof Error && error.message === 'grok_login_required') return 'login_required';
-            this.dispose();
             throw error;
         }
     }

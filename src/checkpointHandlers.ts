@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { GameEntry } from './types/GameState';
 import {
     buildStateFromGmEntry,
+    toStateEntry,
     deleteCheckpointFile,
     findLastGmEntry,
     listCheckpointMetas,
@@ -164,16 +165,25 @@ export async function handleEditEntry(id: string, content: string): Promise<void
         const state = readGameStateFromDisk(statePath);
         if (!state) { return; }
         let changed = false;
+        // A whisper, thought, covert act or direction keeps its words on the envelope. content stays the public label.
+        const applyEdit = (target: GameEntry) => {
+            const utterance = target.utterance;
+            if (utterance && utterance.scope !== 'public') utterance.text = safeCon;
+            else {
+                target.content = safeCon;
+                if (utterance) utterance.text = safeCon;
+            }
+        };
         const entry = (state.entries as GameEntry[] | undefined)?.find((e) => e.id === id);
         if (entry) {
-            entry.content = safeCon;
+            applyEdit(entry);
             (entry as GameEntry & { editedAt?: string }).editedAt = editedAt;
             writeGameStateToDisk(statePath, state);
             changed = true;
         }
         const hist = getGameEntryHistory().find((e) => e.id === id);
         if (hist) {
-            hist.content = safeCon;
+            applyEdit(hist);
             (hist as GameEntry & { editedAt?: string }).editedAt = editedAt;
             saveHistoryToDisk();
             changed = true;
@@ -309,6 +319,10 @@ async function writeRestoredGameState(
         delete newState[key];
     }
     Object.assign(newState, attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory));
+    // Memories, promises and knowledge point at their source messages. Keep every surviving message, not only the last reply.
+    if (getGameEntryHistory().length > 0) {
+        newState.entries = getGameEntryHistory().filter(e => e.role === 'gm' || e.role === 'user').map(toStateEntry);
+    }
     if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, getGameEntryHistory());
     if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, getGameEntryHistory());
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {

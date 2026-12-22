@@ -236,7 +236,8 @@ async function verifyPostMergeRepairs(temp, input, hashed, profile, lock) {
                 if (action === 'checkpoint') {
                     equal(restoredEntries.map(entry => entry.id), ['user-1', 'gm-1'], 'complete checkpoint restore persists the exact saved entry set');
                 } else {
-                    equal(restoredEntries[0].id, 'gm-1', 'successful matching restore persists target state');
+                    equal(restoredEntries.map(entry => entry.id), action === 'undo' ? ['user-1', 'gm-1', 'user-2'] : ['user-1', 'gm-1'],
+                        `${action} keeps every surviving message, so memories do not lose their source`);
                     const restored = JSON.parse(fs.readFileSync(statePath));
                     for (const [key, value] of Object.entries(canonical)) {
                         equal(restored[key], value, `${action} narrative rewind preserves canonical ${key}`);

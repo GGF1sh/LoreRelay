@@ -296,11 +296,12 @@ function makeRecord(overrides) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-perspectives-d-'));
     const stateFile = path.join(tmpDir, 'game_state.json');
     fs.writeFileSync(stateFile, JSON.stringify(state));
+    let developerCommands = false;
     const realLoad = Module._load;
     Module._load = function (name, parent, isMain) {
         if (parent?.filename.endsWith('narrativeMemoryHost.js')) {
             const mocks = {
-                vscode: { window: {} },
+                vscode: { window: {}, workspace: { getConfiguration: () => ({ get: (key, fallback) => key === 'debug.developerCommands' ? developerCommands : fallback }) } },
                 './workspacePaths': { getWorkspacePath: () => tmpDir },
                 './acceptedTurnReplayGuard': { loadExistingAcceptedTurnScope: () => ({ epoch: 1 }), getAcceptedTurnRestoreRepairLatchOutcome: () => false },
                 './stateManager': { commitGameState: () => ({ ok: true }) },
@@ -333,6 +334,12 @@ function makeRecord(overrides) {
             await handleNarrativeMemory({ action: 'authorView', enabled: true }, gate, m => posted.push(m), async () => false);
             assert.equal(posted.at(-1).authorView, false, 'denied authorization cannot open author view');
             assert.equal(JSON.stringify(posted.at(-1)).includes(CANARY_LENA_SECRET), false);
+
+            await handleNarrativeMemory({ action: 'authorView', enabled: true }, gate, m => posted.push(m), async () => true);
+            assert.equal(posted.at(-1).authorView, false, 'ordinary play cannot open author view');
+            assert.equal(posted.at(-1).canAuthorView, false);
+            assert.equal(JSON.stringify(posted.at(-1)).includes(CANARY_LENA_SECRET), false);
+            developerCommands = true;
 
             await handleNarrativeMemory({ action: 'authorView', enabled: true }, gate, m => posted.push(m), async () => true);
             assert.equal(posted.at(-1).authorView, true, 'authorized explicit toggle opens author view');

@@ -101,6 +101,17 @@ export function isValidCheckpointId(checkpointId: string): boolean {
     return CHECKPOINT_ID_RE.test(checkpointId);
 }
 
+/** History rows also hold a per-turn snapshot. game_state.json keeps only the message itself. */
+export function toStateEntry(entry: GameEntry): GameEntry {
+    const source = entry as GameEntry & Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of ['id', 'role', 'sender', 'content', 'speakerNpcId', 'image', 'imagePrompt', 'imageBlocked',
+        'excludedFromPrompt', 'editedAt', 'utterance', 'modContext']) {
+        if (source[key] !== undefined) out[key] = JSON.parse(JSON.stringify(source[key]));
+    }
+    return out as unknown as GameEntry;
+}
+
 export function buildStateFromGmEntry(entry: GameEntry & Record<string, unknown>): GmSnapshot {
     const modContext = parseModContext(entry.modContext);
     const state: GmSnapshot = {

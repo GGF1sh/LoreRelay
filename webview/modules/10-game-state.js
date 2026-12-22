@@ -290,8 +290,18 @@ function applyGameState(state, fullHistory) {
 
 // ===== メッセージ描画 =====
 /** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
+function isPrivateUtteranceEntry(entry) {
+  return !!(entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string');
+}
+
+/** The words of a private line live on its envelope. content stays the public label. */
+function applyEntryEdit(entry, content) {
+  if (isPrivateUtteranceEntry(entry)) entry.utterance.text = content;
+  else entry.content = content;
+}
+
 function getMessageDisplayContent(entry) {
-  if (entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string') {
+  if (isPrivateUtteranceEntry(entry)) {
     return entry.utterance.text;
   }
   const content = entry.content;

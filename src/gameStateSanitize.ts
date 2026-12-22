@@ -150,6 +150,27 @@ export function sanitizeGameStateForPersist(state: Record<string, unknown>): Rec
 
 const ALLOWED_ENTRY_ROLES = new Set(['gm', 'user']);
 
+/** Losing the envelope would turn a whisper into a bare label and drop who heard it. */
+function salvageUtterance(raw: unknown): Record<string, unknown> | undefined {
+    if (typeof raw !== 'object' || raw === null) {
+        return undefined;
+    }
+    const u = raw as Record<string, unknown>;
+    if (typeof u.text !== 'string' || !['public', 'thought', 'whisper', 'covert', 'direction'].includes(String(u.scope))) {
+        return undefined;
+    }
+    const id = (value: unknown): string => typeof value === 'string' ? value.slice(0, 120) : '';
+    return {
+        text: u.text.slice(0, MAX_ENTRY_CONTENT_LEN),
+        speakerId: id(u.speakerId) || 'player',
+        scope: u.scope,
+        ...(id(u.targetId) ? { targetId: id(u.targetId) } : {}),
+        participantIds: Array.isArray(u.participantIds) ? u.participantIds.map(id).filter(Boolean).slice(0, 64) : [],
+        adventureGeneration: id(u.adventureGeneration),
+        branchGeneration: id(u.branchGeneration),
+    };
+}
+
 function salvageEntry(raw: unknown): Record<string, unknown> | undefined {
     if (typeof raw !== 'object' || raw === null) {
         return undefined;
@@ -179,6 +200,10 @@ function salvageEntry(raw: unknown): Record<string, unknown> | undefined {
     }
     if (isValidEntryId(e.speakerNpcId)) {
         out.speakerNpcId = e.speakerNpcId;
+    }
+    const utterance = salvageUtterance(e.utterance);
+    if (utterance) {
+        out.utterance = utterance;
     }
     return out;
 }

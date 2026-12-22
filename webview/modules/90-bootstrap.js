@@ -1162,7 +1162,7 @@ window.addEventListener('message', (event) => {
       if (bodyEl) { bodyEl.textContent = msg.content; }
     }
     const entry = messageHistory.find((m) => m.id === msg.id);
-    if (entry) { entry.content = msg.content; }
+    if (entry) { applyEntryEdit(entry, msg.content); }
     saveState();
   } else if (msg.type === 'entryExcludeToggled') {
     const msgDiv = document.getElementById(`msg-${msg.id}`);

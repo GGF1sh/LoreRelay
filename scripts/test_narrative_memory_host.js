@@ -13,7 +13,7 @@ const realLoad = Module._load;
 Module._load = function(name, parent, isMain) {
     if (parent?.filename.endsWith('narrativeMemoryHost.js')) {
         const mocks = {
-            vscode: { window: { showQuickPick: async () => picks.shift(), showInputBox: async () => { const v = inputs.shift(); return typeof v === 'function' ? v() : v; } } },
+            vscode: { workspace: { getConfiguration: () => ({ get: (_key, fallback) => fallback }) }, window: { showQuickPick: async () => picks.shift(), showInputBox: async () => { const v = inputs.shift(); return typeof v === 'function' ? v() : v; } } },
             './workspacePaths': { getWorkspacePath: () => workspace },
             './acceptedTurnReplayGuard': { loadExistingAcceptedTurnScope: () => ({ epoch }), getAcceptedTurnRestoreRepairLatchOutcome: () => latch },
             './stateManager': { commitGameState: state => { if (failSave) return { ok: false }; commits++; save(state); return { ok: true }; } },

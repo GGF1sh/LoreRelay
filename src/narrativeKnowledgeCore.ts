@@ -21,6 +21,8 @@ export interface NarrativeBelief {
     quoteHash: string;
     anchorId: string;
     approval: 'accepted' | 'pending' | 'rejected';
+    /** Was accepted, then its evidence changed. It still hides the version it replaced. */
+    demoted?: true;
     replacesId?: string;
 }
 export interface KnowledgeUtterance {
@@ -85,6 +87,7 @@ export function readNarrativeKnowledge(raw: unknown): { knowledge: NarrativeKnow
             belief: text(belief.belief), confidence: belief.confidence as NarrativeBelief['confidence'],
             channel: belief.channel as NarrativeBelief['channel'], quote: text(belief.quote), quoteHash: String(belief.quoteHash),
             anchorId: text(belief.anchorId, 128), approval: belief.approval as NarrativeBelief['approval'],
+            ...(belief.approval === 'pending' && belief.demoted === true ? { demoted: true as const } : {}),
             ...(text(belief.replacesId, 100) ? { replacesId: text(belief.replacesId, 100) } : {}),
         });
     }
@@ -117,7 +120,7 @@ function hostUtterance(entry: Entry): KnowledgeUtterance | undefined {
 }
 
 /** The player's own line. A non-public log stores the secret on the envelope, not in public content. */
-function evidenceText(entry: Entry): string {
+export function evidenceText(entry: Entry): string {
     const uttered = hostUtterance(entry);
     const secret = uttered && typeof entry.utterance?.text === 'string' ? entry.utterance.text.trim() : '';
     return secret || entry.content;
@@ -159,23 +162,31 @@ export function reconcileNarrativeKnowledge(raw: unknown, entries: Entry[]): Nar
     const utterances = mergeUtterances(entries, source.utterances);
     if (!shouldPersist && utterances.length === 0) return empty();
     const byId = new Map(entries.map(entry => [entry.id, entry]));
+    // A fact goes with its last belief. Facts that never had one are left alone.
+    const kept = new Set(source.beliefs.filter(belief => byId.has(belief.anchorId)).map(belief => belief.factId));
+    const undone = new Set(source.beliefs.map(belief => belief.factId).filter(id => !kept.has(id)));
     return {
         format: 1,
-        facts: source.facts,
+        facts: source.facts.filter(fact => !undone.has(fact.id)),
         beliefs: source.beliefs.flatMap(belief => {
             if (!byId.has(belief.anchorId)) return [];
             if (quoteSupported(belief, entries, byId)) return [belief];
-            return [{ ...belief, approval: belief.approval === 'rejected' ? 'rejected' as const : 'pending' as const }];
+            if (belief.approval === 'rejected') return [belief];
+            return [{
+                ...belief, approval: 'pending' as const,
+                ...(belief.approval === 'accepted' || belief.demoted ? { demoted: true as const } : {}),
+            }];
         }),
         utterances,
     };
 }
 
 export function activeBeliefs(knowledge: NarrativeKnowledge): NarrativeBelief[] {
-    const live = knowledge.beliefs.filter(belief => belief.approval === 'accepted');
     const latest = new Map<string, NarrativeBelief>();
-    for (const belief of live) latest.set(`${belief.personId}\n${belief.factId}`, belief);
-    return [...latest.values()];
+    for (const belief of knowledge.beliefs) {
+        if (belief.approval === 'accepted' || belief.demoted) latest.set(`${belief.personId}\n${belief.factId}`, belief);
+    }
+    return [...latest.values()].filter(belief => belief.approval === 'accepted');
 }
 
 export function applyNarrativeKnowledgeProposals(state: Record<string, unknown>, proposals: unknown, mode: 'auto' | 'review', turnId: string, playerAction: string): NarrativeKnowledge | undefined {

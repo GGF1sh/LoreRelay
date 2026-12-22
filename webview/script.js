@@ -1308,8 +1308,18 @@ function applyGameState(state, fullHistory) {
 
 // ===== メッセージ描画 =====
 /** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
+function isPrivateUtteranceEntry(entry) {
+  return !!(entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string');
+}
+
+/** The words of a private line live on its envelope. content stays the public label. */
+function applyEntryEdit(entry, content) {
+  if (isPrivateUtteranceEntry(entry)) entry.utterance.text = content;
+  else entry.content = content;
+}
+
 function getMessageDisplayContent(entry) {
-  if (entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string') {
+  if (isPrivateUtteranceEntry(entry)) {
     return entry.utterance.text;
   }
   const content = entry.content;
@@ -3426,7 +3436,8 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   msgDiv.dataset.editing = '1';
   editBtn.disabled = true;
 
-  const original = entry.content;
+  const isPrivate = isPrivateUtteranceEntry(entry);
+  const original = isPrivate ? entry.utterance.text : entry.content;
   const ta = document.createElement('textarea');
   ta.className = 'msg-edit-textarea';
   ta.value = original;
@@ -3440,7 +3451,7 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   saveBtn.onclick = () => {
     const newContent = ta.value.trim();
     if (newContent && newContent !== original) {
-      entry.content = newContent;
+      applyEntryEdit(entry, newContent);
       bodyEl.textContent = newContent;
       vscode.postMessage({ type: 'editEntry', id: entry.id, content: newContent });
     }
@@ -7261,8 +7272,8 @@ function escapeHtml(str) {
             () => send('authorView', { enabled: !view.authorView })
         );
         authorToggle.dataset.authorViewToggle = '1';
-        body.append(authorToggle);
-        const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted').map(r => r.targetId));
+        if (view.canAuthorView) body.append(authorToggle);
+        const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted' || r.demoted).map(r => r.targetId));
         const people = new Map();
         const ensurePerson = (id, name, npcId) => {
             if (!people.has(id)) people.set(id, { person: { id, name, ...(npcId ? { npcId } : {}) }, records: [], knowledge: [], authorKnowledge: [] });
@@ -25603,7 +25614,7 @@ window.addEventListener('message', (event) => {
       if (bodyEl) { bodyEl.textContent = msg.content; }
     }
     const entry = messageHistory.find((m) => m.id === msg.id);
-    if (entry) { entry.content = msg.content; }
+    if (entry) { applyEntryEdit(entry, msg.content); }
     saveState();
   } else if (msg.type === 'entryExcludeToggled') {
     const msgDiv = document.getElementById(`msg-${msg.id}`);

@@ -275,7 +275,8 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   msgDiv.dataset.editing = '1';
   editBtn.disabled = true;
 
-  const original = entry.content;
+  const isPrivate = isPrivateUtteranceEntry(entry);
+  const original = isPrivate ? entry.utterance.text : entry.content;
   const ta = document.createElement('textarea');
   ta.className = 'msg-edit-textarea';
   ta.value = original;
@@ -289,7 +290,7 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   saveBtn.onclick = () => {
     const newContent = ta.value.trim();
     if (newContent && newContent !== original) {
-      entry.content = newContent;
+      applyEntryEdit(entry, newContent);
       bodyEl.textContent = newContent;
       vscode.postMessage({ type: 'editEntry', id: entry.id, content: newContent });
     }

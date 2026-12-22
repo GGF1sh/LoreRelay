@@ -13,18 +13,24 @@ import { readWorldStateSnapshotReadOnly } from './worldState';
 import { t } from './i18n';
 import {
     narrativeDigest,
+    narrativeEvidenceDigest,
     narrativeEntries,
     reconcileNarrativeMemory,
     activeNarrativeRecords,
     projectProtagonistView,
     type NarrativeRecord,
 } from './narrativeMemoryCore';
+import { evidenceText } from './narrativeKnowledgeCore';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 import { loadExistingAcceptedTurnScope, getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 
 const label = (key: string) => t(['webview', 'narrative', key].join('.'));
 function read(workspace: string): Record<string, any> {
     return JSON.parse(fs.readFileSync(path.join(workspace, 'game_state.json'), 'utf8'));
+}
+/** The author view shows secrets the player has not learned, so it follows the developer setting. */
+function authorViewAllowed(): boolean {
+    return vscode.workspace.getConfiguration('textAdventure').get<boolean>('debug.developerCommands', false) === true;
 }
 function witness(workspace: string, state: unknown): string { return narrativeDigest([workspace, loadExistingAcceptedTurnScope(workspace), state]); }
 export function narrativeMemoryView(
@@ -35,7 +41,8 @@ export function narrativeMemoryView(
     const entries = narrativeEntries(state);
     const npcs = loadNpcRegistry().npcs;
     const npcNames = Object.fromEntries(Object.entries(npcs).map(([id, n]) => [id, n.name]));
-    const authorView = Boolean(options?.authorView && options?.authorAuthorized);
+    const canAuthorView = authorViewAllowed();
+    const authorView = Boolean(canAuthorView && options?.authorView && options?.authorAuthorized);
     const projected = projectProtagonistView(state, { authorView, npcNames });
     const world = readWorldStateSnapshotReadOnly().state;
     const currentIds = new Set(entries.map(e => e.id));
@@ -50,6 +57,7 @@ export function narrativeMemoryView(
         records: projected.records,
         knowledge: projected.knowledge,
         authorView,
+        canAuthorView,
         ...(authorView && projected.authorKnowledge ? { authorKnowledge: projected.authorKnowledge } : {}),
         worldTurn: world?.worldTurn,
         npcs: Object.entries(npcs).map(([id, n]) => ({
@@ -100,7 +108,7 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
         } else if (message.action === 'entry' && source) {
             const pick = await vscode.window.showQuickPick(['note', 'setting', 'correction', 'memory', 'promise'].map(key => ({ label: label(key), key })));
             if (!pick) return;
-            const content = await vscode.window.showInputBox({ prompt: label(pick.key), value: source.content.slice(0, 500), validateInput: v => v.trim() && v.length <= 500 ? undefined : label('required') });
+            const content = await vscode.window.showInputBox({ prompt: label(pick.key), value: evidenceText(source).slice(0, 500), validateInput: v => v.trim() && v.length <= 500 ? undefined : label('required') });
             if (!content?.trim()) return;
             if (pick.key === 'note') {
                 if (getWorkspacePath() !== workspace || witness(workspace, read(workspace)) !== token) throw new Error(label('stale'));
@@ -115,12 +123,12 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
                 if (!name?.trim()) return;
                 const id = 'nm_' + randomUUID().replace(/-/g, '');
                 memory.records.push({ id, person: { id: 'story:' + id, name: name.trim().slice(0, 100) }, kind: pick.key as NarrativeRecord['kind'],
-                    content: content.trim(), anchorId: entries.at(-1)!.id, anchorHash: narrativeDigest(entries.at(-1)!.content), sourceId: source.id, sourceHash: narrativeDigest(source.content), quote: source.content.slice(0, 500),
+                    content: content.trim(), anchorId: entries.at(-1)!.id, anchorHash: narrativeEvidenceDigest(entries.at(-1)!), sourceId: source.id, sourceHash: narrativeEvidenceDigest(source), quote: evidenceText(source).slice(0, 500),
                     role: source.role === 'user' ? 'user' : 'gm', origin: 'player', approval: 'accepted', status: 'open',
                     ...(typeof state.world?.currentLocationId === 'string' ? { locationId: state.world.currentLocationId } : {}) });
             }
         } else if (record) {
-            if (message.action === 'reject') record.approval = 'rejected';
+            if (message.action === 'reject') { record.approval = 'rejected'; delete record.demoted; }
             else if (message.action === 'link') {
                 const persons = [...new Map(memory.records.filter(r => !r.needsIdentity).map(r => [r.person.id, r.person])).values()];
                 const npcs = Object.entries(loadNpcRegistry().npcs).map(([id, n]) => ({ id: 'npc:' + id, name: n.name, npcId: id }));
@@ -131,9 +139,10 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
                 if (record.needsIdentity) throw new Error(label('linkFirst'));
                 const e = entries.find(e => e.id === record.sourceId);
                 if (!e || e.excludedFromPrompt) throw new Error(label('stale'));
-                record.sourceHash = narrativeDigest(e.content);
-                record.quote = e.content.slice(0, 500);
-                record.anchorHash = narrativeDigest(entries.find(e => e.id === record.anchorId)!.content); record.approval = 'accepted'; record.origin = 'player';
+                record.sourceHash = narrativeEvidenceDigest(e);
+                record.quote = evidenceText(e).slice(0, 500);
+                record.anchorHash = narrativeEvidenceDigest(entries.find(e => e.id === record.anchorId)!); record.approval = 'accepted'; record.origin = 'player';
+                delete record.demoted;
             } else if (message.action === 'edit' || message.action === 'resolve') {
                 const content = await vscode.window.showInputBox({ prompt: label('edit'), value: record.content, validateInput: v => v.trim() && v.length <= 500 ? undefined : label('required') });
                 if (!content?.trim()) return;
@@ -144,8 +153,9 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
                 }
                 const latest = [...entries].reverse().find(e => !e.excludedFromPrompt);
                 if (!latest) return;
-                memory.records.push({ ...record, id: 'nm_' + randomUUID().replace(/-/g, ''), targetId: record.id, content, status,
-                    anchorId: latest.id, anchorHash: narrativeDigest(latest.content),
+                const { demoted: _demoted, ...base } = record;
+                memory.records.push({ ...base, id: 'nm_' + randomUUID().replace(/-/g, ''), targetId: record.id, content, status,
+                    anchorId: latest.id, anchorHash: narrativeEvidenceDigest(latest),
                     approval: record.needsIdentity ? 'pending' : 'accepted', origin: 'player' });
             } else return;
         } else return;

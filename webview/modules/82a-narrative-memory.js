@@ -29,8 +29,8 @@
             () => send('authorView', { enabled: !view.authorView })
         );
         authorToggle.dataset.authorViewToggle = '1';
-        body.append(authorToggle);
-        const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted').map(r => r.targetId));
+        if (view.canAuthorView) body.append(authorToggle);
+        const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted' || r.demoted).map(r => r.targetId));
         const people = new Map();
         const ensurePerson = (id, name, npcId) => {
             if (!people.has(id)) people.set(id, { person: { id, name, ...(npcId ? { npcId } : {}) }, records: [], knowledge: [], authorKnowledge: [] });

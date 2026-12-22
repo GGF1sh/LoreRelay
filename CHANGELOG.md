@@ -19,6 +19,7 @@
 
 ### Fixed
 - The author's note stays off companion calls. Protagonist guidance is one selected prompt chunk, so the confirmation screen, budget, and delivery receipt describe the same text.
+- 「1ターン戻す」や巻き戻しで、残したターンの思い出・約束・認識が消える問題を修正。耳打ちや内心は、編集しても公開用の文に書かれず、開き直しても本文を読めます。選択肢・メモ付き・耳打ちで交わした約束も記録し、会話を編集しても更新前の古い思い出は復活しません。「作者表示」は開発者向け設定をオンにしたときだけ表示します。
 - プレイヤー操作の主人公を仲間NPCとしてGMに渡さない。台詞の補完禁止は文ごとに示し、失敗後に同じ未回答の行動を再送しても履歴へ重ねない。
 
 Draft play candidate. Knowledge updates do not grant money, items, trust, movement, or time. Model compliance and the real GM scenario remain separate checks. No tag, Release, or VSIX.

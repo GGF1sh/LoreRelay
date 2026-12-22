@@ -3,6 +3,7 @@ import {
     reconcileNarrativeKnowledge,
     activeBeliefs,
     projectKnowledge,
+    evidenceText,
     type NarrativeBelief,
     type KnowledgeUtterance,
 } from './narrativeKnowledgeCore';
@@ -15,12 +16,16 @@ export interface NarrativeRecord {
     status: 'open' | 'fulfilled' | 'broken' | 'cancelled';
     targetId?: string; due?: { clock: 'world'; value: number }; locationId?: string;
     needsIdentity?: boolean;
+    /** Was accepted, then its evidence changed. It still hides the version it replaced. */
+    demoted?: true;
 }
 export interface NarrativeMemory { format: 1; records: NarrativeRecord[] }
-type Entry = { id: string; content: string; role: string; excludedFromPrompt?: boolean };
+type Entry = Parameters<typeof evidenceText>[0];
 const text = (v: unknown, max = 500): string => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const object = (v: unknown): Record<string, any> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, any> : {};
 export function narrativeDigest(v: unknown): string { return createHash('sha256').update(JSON.stringify(v) ?? '').digest('hex'); }
+/** Hash of what was really said. A non-public line keeps its words on the envelope, not in content. */
+export function narrativeEvidenceDigest(entry: Entry): string { return narrativeDigest(evidenceText(entry)); }
 export function narrativeEntries(state: Record<string, any>): Entry[] {
     return Array.isArray(state.entries) ? state.entries.filter((e: any) => e && typeof e.id === 'string' && typeof e.content === 'string') : [];
 }
@@ -41,7 +46,8 @@ export function readNarrativeMemory(raw: unknown): NarrativeMemory {
             ...(r.due?.clock === 'world' && Number.isSafeInteger(r.due.value) && r.due.value >= 0
                 ? { due: { clock: 'world', value: r.due.value } } : {}),
             ...(text(r.locationId) ? { locationId: text(r.locationId, 100) } : {}),
-            ...(r.needsIdentity === true ? { needsIdentity: true } : {}) });
+            ...(r.needsIdentity === true ? { needsIdentity: true } : {}),
+            ...(r.approval === 'pending' && r.demoted === true ? { demoted: true as const } : {}) });
     }
     return { format: 1, records };
 }
@@ -50,13 +56,16 @@ export function reconcileNarrativeMemory(raw: unknown, entries: Entry[]): Narrat
     const byId = new Map(entries.map(e => [e.id, e]));
     return { format: 1, records: readNarrativeMemory(raw).records.filter(r => byId.has(r.sourceId) && byId.has(r.anchorId)).map(r => {
         const source = byId.get(r.sourceId)!;
-        return narrativeDigest(source.content) !== r.sourceHash || narrativeDigest(byId.get(r.anchorId)!.content) !== r.anchorHash || source.excludedFromPrompt
-            ? { ...r, approval: r.approval === 'rejected' ? 'rejected' : 'pending' } : r;
+        const changed = narrativeEvidenceDigest(source) !== r.sourceHash
+            || narrativeEvidenceDigest(byId.get(r.anchorId)!) !== r.anchorHash || source.excludedFromPrompt;
+        if (!changed || r.approval === 'rejected') return r;
+        return { ...r, approval: 'pending' as const, ...(r.approval === 'accepted' || r.demoted ? { demoted: true as const } : {}) };
     }) };
 }
 export function activeNarrativeRecords(memory: NarrativeMemory): NarrativeRecord[] {
     const accepted = memory.records.filter(r => r.approval === 'accepted' && !r.needsIdentity);
-    const superseded = new Set(accepted.flatMap(r => r.targetId ? [r.targetId] : []));
+    // An update waiting for review must not bring back the version it replaced.
+    const superseded = new Set([...accepted, ...memory.records.filter(r => r.demoted)].flatMap(r => r.targetId ? [r.targetId] : []));
     return accepted.filter(r => !superseded.has(r.id));
 }
 /** Proposals carry evidence, not authority. Host assigns identity and source hashes. */
@@ -68,13 +77,22 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
     const gm = entries.find(e => e.id === turnId && e.role === 'gm');
     const user = entries.slice(0, gm ? entries.indexOf(gm) : entries.length).reverse()
         .find(e => e.role === 'user');
+    // The action sent to the GM may drop an option label or add a note and companion lines, but it still holds the player's words.
+    // Bridges that report no action can only be trusted for the line directly before the reply.
+    const said = user ? evidenceText(user).trim() : '', action = playerAction.trim();
+    const answered = Boolean(gm && user && (action
+        ? action.includes(said) || action.includes(said.replace(/^\d+\.\s*/, ''))
+        : entries.indexOf(user) === entries.indexOf(gm) - 1));
     for (const [i, raw] of proposals.slice(0, 8).entries()) {
         const p = object(raw);
         if (!['memory', 'promise'].includes(p.kind) || !text(p.content) || !text(p.quote)) continue;
-        const source = p.sourceRole === 'user' && user?.content.trim() === playerAction.trim() ? user : p.sourceRole === 'gm' ? gm : undefined;
-        if (!gm || !source || source.excludedFromPrompt || !source.content.includes(text(p.quote))) continue;
+        const source = p.sourceRole === 'user' ? (answered ? user : undefined) : p.sourceRole === 'gm' ? gm : undefined;
+        if (!gm || !source || source.excludedFromPrompt) continue;
+        const evidence = evidenceText(source), scope = source.role === 'user' ? source.utterance?.scope ?? 'public' : 'public';
+        // Nobody heard a thought, a covert act, or a stage direction, so no person can hold it as a shared memory.
+        if (!evidence.includes(text(p.quote)) || (scope !== 'public' && scope !== 'whisper')) continue;
         if (p.kind === 'promise' && p.promisedBy !== 'npc' && source.role !== 'user') continue;
-        const id = 'nm_' + narrativeDigest([turnId, source.content, i, p]).slice(0, 32);
+        const id = 'nm_' + narrativeDigest([turnId, evidence, i, p]).slice(0, 32);
         if (memory.records.some(r => r.id === id) || memory.records.length >= 2000) continue;
         const prior = typeof p.targetId === 'string' ? activeNarrativeRecords(memory).find(r => r.id === p.targetId && r.kind === 'promise') : undefined;
         if (p.targetId && !prior) continue;
@@ -86,12 +104,14 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
         const sameName = !person && (memory.records.some(r => r.person.name === text(p.personName, 100))
             || Object.values(npcNames).includes(text(p.personName, 100)));
         person ??= { id: 'story:' + id, name: text(p.personName, 100) };
+        // Only the person who heard a whisper can remember it.
+        if (scope === 'whisper' && person.id !== source.utterance?.targetId) continue;
         const due = object(p.due);
         // A numeric deadline requires an exact quoted deadline, rather than an inferred date.
         const hasDue = due.clock === 'world' && Number.isSafeInteger(due.value) && due.value >= 0
-            && text(p.deadlineQuote) && source.content.includes(text(p.deadlineQuote));
-        memory.records.push({ id, person, kind: p.kind, content: text(p.content), anchorId: gm.id, anchorHash: narrativeDigest(gm.content), sourceId: source.id,
-            sourceHash: narrativeDigest(source.content), quote: text(p.quote), role: source.role as 'gm' | 'user',
+            && text(p.deadlineQuote) && evidence.includes(text(p.deadlineQuote));
+        memory.records.push({ id, person, kind: p.kind, content: text(p.content), anchorId: gm.id, anchorHash: narrativeEvidenceDigest(gm), sourceId: source.id,
+            sourceHash: narrativeEvidenceDigest(source), quote: text(p.quote), role: source.role as 'gm' | 'user',
             origin: 'gm', approval: mode === 'review' || sameName ? 'pending' : 'accepted',
             status: prior && ['fulfilled', 'broken', 'cancelled'].includes(p.status) ? p.status : 'open',
             ...(prior ? { targetId: prior.id } : {}), ...(hasDue ? { due: { clock: 'world', value: due.value } as const } : {}),

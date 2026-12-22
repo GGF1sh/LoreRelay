@@ -1,0 +1,190 @@
+'use strict';
+// Rewind, inline edit, reload and promise recording, driven through the real handlers.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const Module = require('node:module');
+
+const out = path.join(__dirname, '..', 'out');
+const memoryCore = require(path.join(out, 'narrativeMemoryCore'));
+const knowledgeCore = require(path.join(out, 'narrativeKnowledgeCore'));
+const { salvageGameStateFromUnknown } = require(path.join(out, 'gameStateSanitize'));
+const { pickGameStateForWebview } = require(path.join(out, 'gameStateWebviewSanitizeCore'));
+
+const npcNames = { npc_mina: 'ミナ', npc_ren: 'レン' };
+const SECRET = '灯台守の手紙をなくした';
+const user = (n, content, utterance) => ({ id: `user-${n}`, role: 'user', sender: 'Player', content, ...(utterance ? { utterance } : {}) });
+const gm = (n, content) => ({ id: `turn-${n}`, role: 'gm', sender: 'GM', content });
+const envelope = (scope, text, targetId) => ({ text, speakerId: 'player', scope, ...(targetId ? { targetId } : {}), participantIds: [], adventureGeneration: '1', branchGeneration: '' });
+const promise = (quote, extra = {}) => ({ kind: 'promise', promisedBy: 'player', npcId: 'npc_mina', sourceRole: 'user', content: '風鈴を返す', quote, ...extra });
+
+function accept(state, n, playerEntry, reply, proposals = [], knowledge = [], playerAction = playerEntry.content) {
+    state.entries.push(playerEntry, gm(n, reply));
+    state.narrativeMemory = memoryCore.appendNarrativeProposals(state, proposals, 'auto', npcNames, `turn-${n}`, playerAction);
+    const next = knowledgeCore.applyNarrativeKnowledgeProposals(state, knowledge, 'auto', `turn-${n}`, playerAction);
+    if (next) state.narrativeKnowledge = next;
+    return state;
+}
+
+function threeTurns() {
+    const state = { schemaVersion: 2, entries: [], status: {}, options: [] };
+    accept(state, 1, user(1, '青い風鈴を返すと約束する'), 'ミナは頷いた。', [promise('青い風鈴を返す')]);
+    accept(state, 2, user(2, '[whisper:npc:npc_mina]', envelope('whisper', SECRET, 'npc:npc_mina')), 'ミナ「誰にも言わない」', [], [
+        { personId: 'npc:npc_mina', content: SECRET, belief: SECRET, confidence: 'confirmed', channel: 'told', sourceRole: 'user', quote: SECRET },
+    ]);
+    accept(state, 3, user(3, 'レンに会う'), 'レン「星がきれいだ」', [
+        { kind: 'memory', npcId: 'npc_ren', sourceRole: 'gm', content: 'レンと星を見た', quote: '星がきれいだ' },
+    ]);
+    return state;
+}
+
+function harness(state) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-rewind-'));
+    const statePath = path.join(root, 'game_state.json');
+    fs.writeFileSync(statePath, JSON.stringify(state));
+    let history = JSON.parse(JSON.stringify(state.entries)).map(e => e.role === 'gm' ? { ...e, status: { mood: e.id }, options: [e.id] } : e);
+    const posted = [];
+    const mocks = {
+        vscode: { window: { showErrorMessage: m => { throw new Error(m); }, showWarningMessage() {}, showInformationMessage() {} } },
+        './i18n': { t: key => key },
+        './archivePrompt': {}, './skillScriptRunner': {}, './gmPromptBuilder': {},
+        './workspacePaths': { getWorkspacePath: () => root, getGameStatePath: () => statePath, getGmProvider: () => 'grok-acp' },
+        './gameStateSync': {
+            clearTurnResultRawHashAuthorityForEpochChange() {}, getGameEntryHistory: () => history, replaceHistoryFromDisk() {},
+            saveHistoryToDisk: () => true, sendCurrentState() {}, setGameEntryHistoryWithSeenIds: next => { history = next; },
+        },
+        './gmBridgeRunner': { resetGmBridgeSessions() {} },
+        './stateManager': { commitGameState: next => { fs.writeFileSync(statePath, JSON.stringify(next)); return { ok: true }; } },
+        './waterNavigationStore': { recoverWaterNavigation() {} },
+        './acceptedTurnReplayGuard': { runAcceptedTurnTimelineRestoreTransaction: async (_ws, _reason, fn) => { await fn(); return {}; } },
+        './mods/modActivationGateCore': {},
+        './mods/modActivationGateHost': { acquireModCanonicalAuthorization: async () => ({ mode: 'unmodded' }), isModCanonicalAuthorizationCurrent: () => true },
+        './checkpointSnapshot': { CHECKPOINT_MUTABLE_LEDGER_FILES: [] },
+    };
+    const realLoad = Module._load;
+    Module._load = function (name, parent, isMain) {
+        if (name === 'vscode' || (parent?.filename.endsWith('checkpointHandlers.js') && mocks[name])) return mocks[name];
+        return realLoad.call(this, name, parent, isMain);
+    };
+    const file = path.join(out, 'checkpointHandlers.js');
+    delete require.cache[require.resolve(file)];
+    let handlers;
+    try { handlers = require(file); } finally { Module._load = realLoad; }
+    handlers.initCheckpointHandlers({ getPanel: () => ({ webview: { postMessage: m => posted.push(m) } }), isGameOverActive: () => false });
+    return { handlers, posted, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+const active = state => memoryCore.activeNarrativeRecords(memoryCore.reconcileNarrativeMemory(state.narrativeMemory, state.entries)).map(r => r.content);
+const beliefs = state => knowledgeCore.activeBeliefs(knowledgeCore.reconcileNarrativeKnowledge(state.narrativeKnowledge, state.entries)).map(b => b.belief);
+
+async function main() {
+    // 1. Undo keeps earlier memories, promises and whispered knowledge, also after the next accepted turn.
+    {
+        const h = harness(threeTurns());
+        await h.handlers.handleUndoLastTurn();
+        const state = h.read();
+        assert.deepEqual(state.entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3']);
+        assert.equal(state.entries[2].utterance.text, SECRET, 'the envelope of an earlier whisper survives');
+        assert.equal('options' in state.entries[1], false, 'history snapshots stay out of state entries');
+        assert.deepEqual(state.status, { mood: 'turn-2' }, 'status still comes from the restored turn');
+        assert.deepEqual(active(state), ['風鈴を返す'], 'only the undone turn loses its memory');
+        assert.deepEqual(beliefs(state), [SECRET]);
+        accept(state, 3, user(4, 'トワに会う'), 'トワは笑った。');
+        assert.deepEqual(state.narrativeMemory.records.map(r => r.content), ['風鈴を返す'], 'the next turn must not erase them from the save');
+        assert.deepEqual(beliefs(state), [SECRET]);
+        h.done();
+    }
+    // 2. Rewind to the first turn removes later knowledge and its fact text.
+    {
+        const h = harness(threeTurns());
+        await h.handlers.handleRestoreToTurn('turn-1');
+        const state = h.read();
+        assert.deepEqual(state.entries.map(e => e.id), ['user-1', 'turn-1']);
+        assert.deepEqual(active(state), ['風鈴を返す']);
+        assert.equal(JSON.stringify(state).includes(SECRET), false, 'an undone secret leaves no fact behind');
+        h.done();
+    }
+    // 3. Editing a private line never writes it to the public label, and its old knowledge goes back to review.
+    {
+        const h = harness(threeTurns());
+        await h.handlers.handleEditEntry('user-2', 'ただの挨拶');
+        for (const entry of [h.read().entries.find(e => e.id === 'user-2'), h.history().find(e => e.id === 'user-2')]) {
+            assert.equal(entry.content, '[whisper:npc:npc_mina]');
+            assert.equal(entry.utterance.text, 'ただの挨拶');
+        }
+        assert.deepEqual(beliefs(h.read()), [], 'the edited evidence no longer supports the secret');
+        await h.handlers.handleEditEntry('user-1', '会釈する');
+        assert.equal(h.read().entries[0].content, '会釈する', 'public lines edit as before');
+        assert.deepEqual(active(h.read()).includes('風鈴を返す'), false);
+        h.done();
+    }
+    // 4. Editing the evidence of an update must not bring back the version it replaced, even after saving again.
+    {
+        const state = { entries: [], schemaVersion: 2 };
+        accept(state, 1, user(1, '青い風鈴を返すと約束する'), 'ミナは頷いた。', [promise('青い風鈴を返す')]);
+        const old = state.narrativeMemory.records[0];
+        accept(state, 2, user(2, '風鈴を返した'), 'ミナは風鈴を受け取った。', [promise('風鈴を返した', { targetId: old.id, status: 'fulfilled', content: '返却済み' })]);
+        assert.deepEqual(active(state), ['返却済み']);
+        state.entries.find(e => e.id === 'user-2').content = '店を出た';
+        assert.deepEqual(active(state), []);
+        accept(state, 3, user(3, '歩く'), '風が吹いた。');
+        const saved = JSON.parse(JSON.stringify(state));
+        assert.deepEqual(active(saved), [], 'still hidden after the next save');
+        assert.equal(saved.narrativeMemory.records.find(r => r.content === '返却済み').approval, 'pending');
+        // A proposal nobody approved yet does not hide the accepted version.
+        const review = { entries: [], schemaVersion: 2 };
+        accept(review, 1, user(1, '青い風鈴を返すと約束する'), 'ミナは頷いた。', [promise('青い風鈴を返す')]);
+        review.entries.push(user(2, '風鈴を返した'), gm(2, 'ミナは受け取った。'));
+        review.narrativeMemory = memoryCore.appendNarrativeProposals(review, [promise('風鈴を返した', { targetId: review.narrativeMemory.records[0].id, status: 'fulfilled' })], 'review', npcNames, 'turn-2', '風鈴を返した');
+        assert.deepEqual(active(review), ['風鈴を返す']);
+        // The same rule for knowledge about one fact.
+        const row = (id, anchorId, quote, approval, extra = {}) => ({ id, factId: 'f', personId: 'npc:npc_mina', belief: id, confidence: 'confirmed', channel: 'told', quote, quoteHash: memoryCore.narrativeDigest(quote), anchorId, approval, ...extra });
+        const known = { format: 1, facts: [], beliefs: [row('old', 'turn-1', '古い', 'accepted'), row('new', 'turn-2', '新しい', 'accepted')], utterances: [] };
+        const changed = knowledgeCore.reconcileNarrativeKnowledge(known, [gm(1, '古い話'), gm(2, '書き換えた話')]);
+        assert.deepEqual(knowledgeCore.activeBeliefs(changed), []);
+        assert.deepEqual(knowledgeCore.activeBeliefs(knowledgeCore.readNarrativeKnowledge(JSON.parse(JSON.stringify(changed))).knowledge), []);
+    }
+    // 5. Player promises are recorded from option buttons, notes, companion lines and whispers.
+    {
+        const line = '青い風鈴を返すと約束する', quote = '青い風鈴を返す';
+        const count = (entry, action, extra) => {
+            const state = accept({ entries: [], schemaVersion: 2 }, 1, entry, 'ミナは頷いた。', [promise(quote, extra)], [], action);
+            return state.narrativeMemory.records.length;
+        };
+        assert.equal(count(user(1, `1. ${line}`), line), 1, 'option button');
+        assert.equal(count(user(1, line), `[Author's Note: 静かに]\n${line}`), 1, 'author note');
+        assert.equal(count(user(1, line), `${line}\n\n(AI Companions React):\n[レン]: "いいね"`), 1, 'companion lines');
+        const whisper = user(1, '[whisper:npc:npc_mina]', envelope('whisper', line, 'npc:npc_mina'));
+        assert.equal(count(whisper, `[whisper:npc:npc_mina]\n${line}`), 1, 'whisper');
+        assert.equal(count(whisper, line, { npcId: 'npc_ren' }), 0, 'a whisper to Mina cannot become a memory of Ren');
+        for (const scope of ['thought', 'covert', 'direction']) {
+            assert.equal(count(user(1, `[${scope}]`, envelope(scope, line)), line), 0, `${scope} is not a promise to anyone`);
+        }
+        assert.equal(count(user(1, line), ''), 1, 'a bridge that reports no action still has the line before the reply');
+        assert.equal(count(user(1, line), '港へ移動する'), 0, 'a reply to another action is not evidence');
+        assert.equal(count(user(1, '港を歩く'), line), 0, 'a quote the player never wrote is refused');
+    }
+    // 6. A reload shows the player their own private words, and recovery keeps the envelope.
+    {
+        const whisper = user(1, '[whisper:npc:npc_mina]', envelope('whisper', SECRET, 'npc:npc_mina'));
+        const sent = pickGameStateForWebview({ entries: [whisper, gm(1, 'はい')] }).entries;
+        assert.deepEqual(sent[0].utterance, { scope: 'whisper', text: SECRET, targetId: 'npc:npc_mina' });
+        assert.equal('utterance' in sent[1], false);
+        assert.equal('utterance' in pickGameStateForWebview({ entries: [user(1, 'x', { scope: 'bogus', text: 'y' })] }).entries[0], false);
+        const salvaged = salvageGameStateFromUnknown({ entries: [whisper], status: {}, options: [] });
+        assert.deepEqual(salvaged.entries[0].utterance, whisper.utterance);
+        const source = fs.readFileSync(path.join(__dirname, '../webview/modules/10-game-state.js'), 'utf8');
+        const context = {};
+        vm.runInNewContext(source.slice(source.indexOf('function isPrivateUtteranceEntry('), source.indexOf('function getMessageDisplayContent('))
+            + ';this.edit = applyEntryEdit;', context);
+        const shown = JSON.parse(JSON.stringify(whisper));
+        context.edit(shown, '直した');
+        assert.deepEqual([shown.content, shown.utterance.text], ['[whisper:npc:npc_mina]', '直した']);
+        for (const file of ['remotePlayServer.ts', 'replayExportSanitizeCore.ts', 'exportHtml.ts']) {
+            assert.equal(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8').includes('utterance'), false, `${file} must not read private words`);
+        }
+    }
+    console.log('PASS narrative rewind and privacy: undo keeps memories, private edits stay private, replaced versions stay hidden');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

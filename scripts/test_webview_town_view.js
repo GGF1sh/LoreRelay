@@ -209,6 +209,34 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
     await flush();
     assert.deepStrictEqual(state(page), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'back to boxes');
 
+    // --- hiding the pane and showing it again restarts the motion ------------------
+    const folded = createPage({ saved: { view: 'town' } });
+    await show(folded, snapshot());
+    assert.strictEqual(folded.run('Boolean(_dioramaThree.town.hasMotion) && _townAnimHandle !== null'), true, 'the sea moves');
+    folded.run('noteDioramaStageWidth(600)');
+    const pictures = () => folded.run('_dioramaThree.renderer.drawn.length');
+    folded.el('world-diorama-canvas').checkVisibility = () => false;
+    const before = pictures();
+    folded.run('townAnimTick(5000)');
+    assert.strictEqual(pictures(), before, 'a folded section is not drawn');
+    folded.el('world-diorama-canvas').checkVisibility = () => true;
+    folded.run('townAnimTick(9000)');
+    assert(pictures() > before, 'and is drawn again once it opens');
+    folded.el('world-diorama-canvas').clientWidth = 0;
+    folded.run('townAnimTick(1000); noteDioramaStageWidth(0)');
+    assert.strictEqual(folded.run('_townAnimHandle'), null, 'no size: no loop');
+    folded.el('world-diorama-canvas').clientWidth = 600;
+    folded.run('noteDioramaStageWidth(600)');
+    await flush();
+    assert.strictEqual(folded.run('_townAnimHandle !== null'), true, 'open again: it moves again');
+
+    // --- the GPU context comes back: shadows and picture are redrawn --------------------
+    folded.sandbox.setTimeout = (fn) => fn();
+    const drawn = folded.run('_dioramaThree.renderer.shadowMap.needsUpdate = false; _dioramaThree.renderer.drawn.length');
+    folded.el('world-diorama-canvas').fire('webglcontextrestored');
+    assert.strictEqual(folded.run('_dioramaThree.renderer.shadowMap.needsUpdate'), true);
+    assert(folded.run('_dioramaThree.renderer.drawn.length') > drawn, 'the scene is drawn again');
+
     // --- the town fails: boxes and a note, and choosing it again retries --------------
     const failing = createPage({ saved: { view: 'town' } });
     failing.run('globalThis.__real = buildTownScene; buildTownScene = () => { throw new Error("no GPU memory"); };');

@@ -456,6 +456,39 @@ if (!baseState) {
         if (JSON.stringify(snap) !== JSON.stringify(view(zones))) { fail('crowded town is deterministic'); }
     }
     ok('crowded places all stay on the map');
+
+    // Inns and towers are filed under floor, and two places may share a name.
+    for (const [a, b] of [['Main Market', 'The Gilded Inn'], ['The Gilded Inn', 'Watchtower'], ['雑貨店', '宿屋']]) {
+        for (const pair of [[a, b], [b, a]]) {
+            const labels = view(pair.map((label) => [label, 6, 5])).tiles.map((t) => t.label);
+            if (!labels.includes(a) || !labels.includes(b)) { fail(`${pair.join(' + ')} on one cell lost a place`); }
+        }
+    }
+    if (at(view([['Quarters', 3, 3], ['Quarters', 3, 3]]), 'Quarters', 'quarters').length !== 2) { fail('two places with one name are two places'); }
+    ok('unclassified and same-named places survive a shared cell');
+
+    // A marker goes with the place it names, and stays put otherwise.
+    const marked = buildSettlementViewSnapshot({ state: baseState, layout: parseSettlementLayout({
+        version: 1, settlementId: baseState.settlementId, layers: ['z0'],
+        zones: [['South Gate', 9, 9], ['Inn Quarters', 9, 9]].map(([label, x, y], i) => ({ id: `m_${i}`, layerId: 'z0', label, x, y })),
+        markers: [['keeper', 'Innkeeper'], ['guard', 'Gate captain'], ['cat', 'A cat']].map(([id, label]) => ({ id, layerId: 'z0', label, x: 9, y: 9 })),
+    }) });
+    const inn = at(marked, 'Inn Quarters', 'quarters')[0];
+    const spot = (id) => marked.markers.find((m) => m.id === `layout_${id}`);
+    if (spot('keeper').x !== inn.x || spot('keeper').y !== inn.y || (inn.x === 9 && inn.y === 9)) { fail('the innkeeper follows the moved inn'); }
+    for (const id of ['guard', 'cat']) { if (spot(id).x !== 9 || spot(id).y !== 9) { fail(`${id} stays at the authored cell`); } }
+    ok('markers follow the place they name');
+
+    // hidden_ ids stay out of the player's view, with or without a layout.
+    const secretState = parseSettlementState({ ...baseState, incidents: [{ id: 'i1', worldTurn: 1, kind: 'hidden_lab', severity: 'info', resolved: false, text: 'x' }],
+        structures: [...baseState.structures, { id: 'hidden_lab', name: 'Secret Workshop', status: 'intact', layerId: 'z0', note: 'Secret note' }] });
+    const secretLayout = parseSettlementLayout({ version: 1, settlementId: baseState.settlementId, layers: ['z0'], zones: [],
+        markers: [{ id: 'hidden_tunnel', layerId: 'z0', label: 'Secret Tunnel', x: 4, y: 4 }] });
+    for (const layout of [undefined, secretLayout]) {
+        if (/secret|hidden_/i.test(JSON.stringify(buildSettlementViewSnapshot({ state: secretState, layout })))) { fail('a hidden place or marker reached the player view'); }
+        if (!/secret/i.test(JSON.stringify(buildSettlementViewSnapshot({ state: secretState, layout, options: { revealHidden: true } })))) { fail('revealHidden still shows it'); }
+    }
+    ok('hidden places, notes, incidents and markers are not sent');
 }
 
 if (failed > 0) {

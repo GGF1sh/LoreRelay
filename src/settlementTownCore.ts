@@ -208,7 +208,6 @@ function placeDenseBuildings(plan: Plan, sites: Map<string, Site>): void {
         const b = sites.get(`${x},${y}`);
         return !!b && !used.has(`${x},${y}`) && b.role === 'building' && b.label === a.label && b.code === a.code;
     };
-    const seenLabels = new Set<string>();
     for (const site of sites.values()) {
         if (site.role !== 'building' || used.has(`${site.x},${site.y}`)) { continue; }
         const type = settlementBuildingType(site.code, site.label);
@@ -227,11 +226,13 @@ function placeDenseBuildings(plan: Plan, sites: Map<string, Site>): void {
         const a = grow(deep, wide);
         const b = grow(wide, deep);
         const [w, d] = b[0] * b[1] > a[0] * a[1] ? b : a;
+        // A thin strip left over beside a building of the same place stays a yard; a separate small house does not.
+        const leftover = [0, 1, 2, 3].some((side) => plan.side(site.x, site.y, w, d, side).some(([x, y]) => {
+            const next = sites.get(`${x},${y}`);
+            return used.has(`${x},${y}`) && next?.label === site.label && next.code === site.code;
+        }));
         for (let j = 0; j < d; j++) { for (let i = 0; i < w; i++) { used.add(`${site.x + i},${site.y + j}`); } }
-        // A thin leftover strip of a place that already has its building stays a yard.
-        const key = `${site.code}:${site.label}`;
-        if (seenLabels.has(key) && Math.min(w, d) < Math.min(deep, wide)) { continue; }
-        seenLabels.add(key);
+        if (leftover && Math.min(w, d) < Math.min(deep, wide)) { continue; }
 
         let front = 0;
         let best = -Infinity;
@@ -399,6 +400,23 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
         const free = (x: number, y: number): boolean => plan.inside(x, y) && plan.lot[y][x] < 0
             && (owner[y][x] === i || owner[y][x] < 0) && '.pr'.includes(plan.cells[y][x]);
         let best: { x: number; y: number; w: number; d: number; front: number; score: number } | undefined;
+        // Its own ground is always enough for one cell, unless a wall or water took it: then the nearest gap.
+        const squeeze = (): typeof best => {
+            for (const blocked of [kept, new Set<string>()]) {
+                let near: typeof best;
+                for (let y = 0; y < plan.depth; y++) {
+                    for (let x = 0; x < plan.width; x++) {
+                        const off = Math.hypot(x - bx - mid, y - by - mid);
+                        if ((!near || off < -near.score) && free(x, y) && !blocked.has(`${x},${y}`)) {
+                            const front = [0, 1, 2, 3].find((k) => plan.side(x, y, 1, 1, k).some(([a, b]) => plan.walkable(a, b))) ?? 0;
+                            near = { x, y, w: 1, d: 1, front, score: -off };
+                        }
+                    }
+                }
+                if (near) { return near; }
+            }
+            return undefined;
+        };
         for (let front = 0; front < 4; front++) {
             const maxW = front % 2 ? wide : deep;
             const maxD = front % 2 ? deep : wide;
@@ -423,11 +441,13 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
                 }
             }
         }
+        best = best ?? squeeze();
         if (!best) { return; }
         if (type === 'market') { plan.fill(bx, by, f, f, 'p'); }
         plan.addBuilding(type, best.x, best.y, best.w, best.d, best.front, s.label);
         const step = plan.side(best.x, best.y, best.w, best.d, best.front).filter(([a, b]) => plan.walkable(a, b));
-        for (const [a, b] of step) { kept.add(`${a},${b}`); }
+        // Never a cell some other place still has to stand on.
+        for (const [a, b] of step) { if (owner[b][a] < 0 || owner[b][a] === i) { kept.add(`${a},${b}`); } }
         if (step.length) { doors.push(step[Math.floor(step.length / 2)]); }
     });
     return doors;

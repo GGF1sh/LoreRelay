@@ -151,6 +151,9 @@ const themeCases = [
     ['oriental-fantasy', 'oriental'],
     ['modern urban', 'modern'],
     ['dark-fantasy', 'fantasy'],
+    ['War for Freedom', 'fantasy'],
+    ['Edo period', 'oriental'],
+    ['edo-mystery', 'oriental'],
 ];
 for (const [input, expected] of themeCases) {
     const got = resolveOvermapThemeKey(input);

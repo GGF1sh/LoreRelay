@@ -372,7 +372,7 @@ function expandZoneTiles(
     return tiles;
 }
 
-/** Codes that are a building or yard of their own and must never vanish from the map. */
+/** Codes that are surely a building; an inn or a watchtower is filed under plain floor and only has its name. */
 const ROOM_CODES = new Set<SettlementTileCode>([
     'market', 'workshop', 'stockpile', 'quarters', 'clinic', 'barracks', 'shrine', 'ruins',
 ]);
@@ -400,6 +400,31 @@ function nearestFreeCell(
     return undefined;
 }
 
+interface MovedPlace { label: string; stays: string; x: number; y: number; toX: number; toY: number }
+
+/** Length of the longest run of characters both names share. */
+function sharedNameLength(a: string, b: string): number {
+    const s = a.toLowerCase();
+    const t = b.toLowerCase();
+    let best = 0;
+    for (let i = 0; i < s.length; i++) {
+        while (i + best < s.length && t.includes(s.slice(i, i + best + 1))) { best++; }
+    }
+    return best;
+}
+
+/** A marker on a shared cell goes with the place that moved only when its own name points there ("Innkeeper" -> "Inn"). */
+function followMovedPlace<T extends { x: number; y: number; label: string }>(marker: T, moved: readonly MovedPlace[]): T {
+    let best = /[^\u0000-\u024f]/.test(marker.label) ? 1 : 2;
+    let target: MovedPlace | undefined;
+    for (const place of moved) {
+        if (place.x !== marker.x || place.y !== marker.y) { continue; }
+        const near = sharedNameLength(marker.label, place.label);
+        if (near > best && near > sharedNameLength(marker.label, place.stays)) { best = near; target = place; }
+    }
+    return target ? { ...marker, x: target.toX, y: target.toY } : marker;
+}
+
 /**
  * Puts places on the map without losing any. `groups` holds one place each: its own tile first,
  * then the paving around it. Every place claims its cell, places sharing a cell move next to it,
@@ -410,21 +435,27 @@ function placeTiles(
     width: number,
     height: number,
     tileMap: Map<string, SettlementViewTile>
-): void {
+): MovedPlace[] {
+    const moved: MovedPlace[] = [];
     const crowded: SettlementViewTile[] = [];
     for (const { own } of groups) {
         const key = tileKey(own.x, own.y, own.z);
         const there = tileMap.get(key);
-        if (!there || there.label === own.label) { tileMap.set(key, own); continue; }
+        if (!there) { tileMap.set(key, own); continue; }
         const stays = (tile: SettlementViewTile) => (tile.code === 'gate' ? 3 : tile.code === 'wall' ? 2 : ROOM_CODES.has(tile.code) ? 1 : 0);
         // Gates and walls keep their cell, then the first building; bare ground gives way to any of them.
         const [keeps, yields] = stays(own) > stays(there) || (stays(own) === stays(there) && !ROOM_CODES.has(own.code)) ? [own, there] : [there, own];
         tileMap.set(key, keeps);
-        if (ROOM_CODES.has(yields.code)) { crowded.push(yields); }
+        // Doubled walls, gates and water are one thing; everything else is a place somebody named.
+        const merges = ['wall', 'gate', 'empty'].includes(yields.code) || (yields.code === 'water' && yields.label === keeps.label);
+        if (!merges) { crowded.push(yields); }
     }
     for (const own of crowded) {
         const free = nearestFreeCell(own, width, height, tileMap);
-        if (free) { tileMap.set(tileKey(free.x, free.y, own.z), { ...own, x: free.x, y: free.y }); }
+        if (!free) { continue; }
+        const stays = tileMap.get(tileKey(own.x, own.y, own.z))?.label ?? '';
+        moved.push({ label: own.label, stays, x: own.x, y: own.y, toX: free.x, toY: free.y });
+        tileMap.set(tileKey(free.x, free.y, own.z), { ...own, x: free.x, y: free.y });
     }
     const claimed = new Set(tileMap.keys());
     for (const { paving } of groups) {
@@ -433,6 +464,12 @@ function placeTiles(
             if (!claimed.has(key)) { tileMap.set(key, tile); }
         }
     }
+    return moved;
+}
+
+/** Places and markers the player has not been told about carry this id prefix. */
+function isDisclosed(id: string, revealHidden: boolean): boolean {
+    return revealHidden || !id.startsWith('hidden_');
 }
 
 function zoneGroups(
@@ -547,11 +584,11 @@ function buildFromLayout(
     }
 
     const zones = layout.zones.filter((zone) => zone.layerId === layerId);
-    placeTiles(zoneGroups(zones, width, height, z, seed, revealHidden), width, height, tileMap);
+    const moved = placeTiles(zoneGroups(zones, width, height, z, seed, revealHidden), width, height, tileMap);
 
     for (const marker of layout.markers) {
-        if (marker.layerId !== layerId) { continue; }
-        const viewMarker = layoutMarkerToView(marker, width, height, z, seed);
+        if (marker.layerId !== layerId || !isDisclosed(marker.id, revealHidden)) { continue; }
+        const viewMarker = followMovedPlace(layoutMarkerToView(marker, width, height, z, seed), moved);
         markerMap.set(markerKey(viewMarker.id), viewMarker);
     }
 
@@ -600,7 +637,8 @@ function buildStateMarkers(
     layerId: SettlementLayerId,
     width: number,
     height: number,
-    seed: number
+    seed: number,
+    revealHidden: boolean
 ): SettlementViewMarker[] {
     const z = layerIdToZ(layerId);
     const center = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
@@ -653,7 +691,7 @@ function buildStateMarkers(
     }
 
     for (const incident of state.incidents) {
-        if (incident.resolved) { continue; }
+        if (incident.resolved || !isDisclosed(incident.kind, revealHidden)) { continue; }
         const incidentLayer = resolveStructureLayer(incident.kind, state.structures);
         if (incidentLayer !== layerId) { continue; }
         const coords = findStructureCoords(incident.kind, state.structures, width, height, seed + 29);
@@ -672,7 +710,7 @@ function buildStateMarkers(
     for (const structure of state.structures) {
         const layer = structure.layerId ?? 'z0';
         if (layer !== layerId) { continue; }
-        if (!structure.note) { continue; }
+        if (!structure.note || !isDisclosed(structure.id, revealHidden)) { continue; }
         const coords = stableCoords(structure.id, width, height, seed + 31, 2);
         markers.push({
             id: `note_${structure.id}`,
@@ -727,10 +765,11 @@ function buildFallbackLayout(
         tone: 'friendly',
     });
 
-    const structures = state.structures.filter((structure) => (structure.layerId ?? 'z0') === layerId);
+    const structures = state.structures.filter((structure) => (structure.layerId ?? 'z0') === layerId
+        && isDisclosed(structure.id, options.revealHidden === true));
     placeTiles(structures.map((s) => ({ own: structureToTile(s, width, height, z, seed), paving: [] })), width, height, tileMap);
 
-    const markers = buildStateMarkers(state, layerId, width, height, seed);
+    const markers = buildStateMarkers(state, layerId, width, height, seed, options.revealHidden === true);
     return {
         width,
         height,
@@ -874,7 +913,7 @@ export function buildSettlementExpansionPreviews(
 
             const z = layerIdToZ(layerId);
             const zones = result.layout.zones.filter((zone) => zone.layerId === layerId);
-            const rawMarkers = result.layout.markers.filter((marker) => marker.layerId === layerId);
+            const rawMarkers = result.layout.markers.filter((marker) => marker.layerId === layerId && isDisclosed(marker.id, false));
 
             const tileMap = new Map<string, SettlementViewTile>();
             placeTiles(zoneGroups(zones, width, height, z, seed, false), width, height, tileMap);
@@ -977,7 +1016,7 @@ export function buildSettlementViewSnapshot(
     const seed = hashStringToSeed(state.settlementId);
     const tiles = capTiles(built.tiles.map(sanitizeTile), maxTiles, warnings);
     const rawMarkers = layout
-        ? [...built.markers, ...buildStateMarkers(state, layerId, built.width, built.height, seed)]
+        ? [...built.markers, ...buildStateMarkers(state, layerId, built.width, built.height, seed, inputs.options?.revealHidden === true)]
         : built.markers;
     const markerDedup = new Map<string, SettlementViewMarker>();
     for (const marker of rawMarkers.map(sanitizeMarker).sort(sortMarkers)) {

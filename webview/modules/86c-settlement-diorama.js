@@ -59,6 +59,8 @@ function resolveDioramaViewKey(snapshot) {
 
 function townCanvasOnScreen(canvas) {
     if (!canvas || !canvas.clientWidth) { return false; }
+    // A folded <details> keeps its layout size in Chromium, so the width alone does not tell.
+    if (typeof canvas.checkVisibility === 'function' && !canvas.checkVisibility()) { return false; }
     const rect = canvas.getBoundingClientRect();
     return rect.bottom > 0 && rect.top < window.innerHeight;
 }
@@ -700,7 +702,8 @@ function dioramaWaterAnimTick(now) {
             mesh.material.opacity = mesh.userData.baseOpacity + Math.sin(phase * 0.6) * DIORAMA_WATER_OPACITY_AMPLITUDE;
         }
     }
-    renderDioramaOnce();
+    // Nothing to draw while the pane is hidden or scrolled away.
+    if (townCanvasOnScreen(document.getElementById('world-diorama-canvas'))) { renderDioramaOnce(); }
     _dioramaWaterAnimHandle = requestAnimationFrame(dioramaWaterAnimTick);
 }
 
@@ -975,6 +978,7 @@ function renderSettlementDiorama() {
     }
 
     if (!flagOn || !snapshot) {
+        setDioramaExpanded(false);
         stage.classList.add('hidden');
         if (unavailable) { unavailable.classList.add('hidden'); }
         if (empty) {
@@ -1038,6 +1042,26 @@ function queueSettlementDioramaResize() {
     });
 }
 
+/** Motion stops while the pane has no size and has to start again when it gets one. */
+let _dioramaStageWasOpen = false;
+function noteDioramaStageWidth(width) {
+    const open = width > 0;
+    const opened = open && !_dioramaStageWasOpen;
+    _dioramaStageWasOpen = open;
+    if (!opened || !_dioramaWorldMsg || (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama')) { return; }
+    renderSettlementDiorama();
+}
+
+/** Three.js rebuilds its own GPU state after a lost context; the picture and the once-drawn shadows are ours to redo. */
+function redrawDioramaAfterContextRestore() {
+    const t = _dioramaThree;
+    if (!t) { return; }
+    t.renderer.shadowMap.needsUpdate = true;
+    renderDioramaOnce();
+    startTownAnimation();
+    updateDioramaWaterAnimationState();
+}
+
 function initSettlementDioramaControls() {
     if (_dioramaControlsReady) { return; }
     _dioramaControlsReady = true;
@@ -1045,6 +1069,12 @@ function initSettlementDioramaControls() {
     const canvas = document.getElementById('world-diorama-canvas');
     const stage = document.getElementById('world-diorama-stage');
     if (!canvas || !stage) { return; }
+
+    // After Three.js has handled the same event.
+    canvas.addEventListener('webglcontextrestored', () => setTimeout(redrawDioramaAfterContextRestore, 0));
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => noteDioramaStageWidth(stage.clientWidth)).observe(stage);
+    }
 
     const zoomIn = document.getElementById('world-diorama-zoom-in');
     const zoomOut = document.getElementById('world-diorama-zoom-out');

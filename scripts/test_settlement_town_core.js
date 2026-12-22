@@ -151,4 +151,33 @@ for (const withLayout of [true, false]) {
 
 assert(!SETTLEMENT_TILE_CODES || SETTLEMENT_TILE_CODES.every((code) => SETTLEMENT_BUILDING_TYPES.includes(settlementBuildingType(code, ''))),
     'every tile code maps to a drawable type');
+// --- no building is squeezed out, however crowded the town ---------------------------------
+{
+    const { buildSettlementViewSnapshot } = require(path.join(out, 'settlementViewCore.js'));
+    const names = ['House', 'Warehouse', 'Clinic', 'Barracks', 'Shrine', 'Workshop', 'Market', 'Quarters'];
+    const state = (id, structures = []) => ({ version: 1, settlementId: id, name: 'Town', morale: 50, safety: 50, stocks: [], structures, residents: [], visitors: [], merchants: [], incidents: [] });
+    let seed = 7;
+    const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let k = 0; k < 160; k++) {
+        const labels = Array.from({ length: 4 + (k % 14) }, (_, i) => `${names[(i + k) % 8]} ${i}`);
+        const zones = [['North Wall', 0, 0], ['South Wall', 15, 15], ...labels.map((label) => [label, 2 + random(6), 2 + random(6)])];
+        const layout = { version: 1, settlementId: `c${k}`, layers: ['z0'], markers: [], zones: zones.map(([label, x, y], i) => ({ id: `z${i}`, layerId: 'z0', label, x, y })) };
+        const structures = labels.map((name, i) => ({ id: `b${k}_${i}`, name, status: 'intact', layerId: 'z0' }));
+        for (const input of [{ state: state(`c${k}`), layout }, { state: state(`f${k}`, structures) }]) {
+            const town = buildSettlementTownPlan(buildSettlementViewSnapshot(input));
+            const drawn = town.buildings.map((b) => b.label);
+            assert.deepStrictEqual(labels.filter((label) => drawn.filter((d) => d === label).length !== 1), [], `town ${k}: every building once`);
+            const cells = town.buildings.flatMap((b) => Array.from({ length: b.w * b.d }, (_, i) => `${b.x + (i % b.w)},${b.y + Math.floor(i / b.w)}`));
+            assert.strictEqual(new Set(cells).size, cells.length, `town ${k}: buildings do not overlap`);
+        }
+    }
+    // Fully tiled map: small houses with one name, far apart, are separate houses.
+    const tiles = [];
+    for (let y = 0; y < 8; y++) { for (let x = 0; x < 8; x++) {
+        const house = (x === 1 && y === 1) || (x === 6 && y === 6);
+        tiles.push({ x, y, z: 0, code: house ? 'quarters' : 'empty', label: house ? '民家' : '' });
+    } }
+    assert.strictEqual(buildSettlementTownPlan({ settlementId: 'd', name: 'd', layerId: 'z0', layers: [], legend: [], width: 8, height: 8, tiles, markers: [] }).buildings.length, 2);
+}
+
 console.log('settlement town core: all passed');

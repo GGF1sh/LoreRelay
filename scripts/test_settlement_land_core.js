@@ -89,6 +89,18 @@ assert.strictEqual(around(world('forest'), ALL, null), undefined);
     assert.strictEqual(around(forge, fogOf(['east'])), undefined, 'a previewed town in an undiscovered region gives nothing away');
 }
 
+// A hidden neighbour stays hidden even when its biome is known from somewhere else.
+for (let k = 0; k < 40; k++) {
+    const twin = (east) => {
+        const forge = world('plains', east, 'desert');
+        forge.meta.worldSeed = `twin-${k}`;
+        forge.geography.regions.push({ id: 'far', name: 'Far', type: 'other', biome: 'volcanic', x: 100, y: 100 });
+        return around(forge, fogOf(['home', 'far'])).rows;
+    };
+    assert.deepStrictEqual(twin('volcanic'), twin('snow'), `world ${k}: the hidden neighbour's biome does not leak`);
+}
+assert(!JSON.stringify(buildTileOvermap(world('plains'))).includes('east'), 'the map sent to the webview names no region');
+
 // --- the town always wins ------------------------------------------------------------------
 {
     const cells = ['..........', '..pp......', '..pp...www', '.......www'];

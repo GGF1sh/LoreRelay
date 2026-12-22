@@ -113,6 +113,16 @@ function bresenham(x0: number, y0: number, x1: number, y1: number): Array<[numbe
     return points;
 }
 
+/** Region behind each tile, kept beside the map: the map itself goes to the webview and must not name hidden regions. */
+const tileOwners = new WeakMap<TileOvermap, { ids: string[]; rows: number[][] }>();
+
+/** Region a tile belongs to; null = open water of no region, undefined = not on this map. */
+export function tileOwnerRegionId(overmap: TileOvermap, tx: number, ty: number): string | null | undefined {
+    const owners = tileOwners.get(overmap);
+    const index = owners?.rows[ty]?.[tx];
+    return index === undefined ? undefined : index < 0 ? null : owners?.ids[index];
+}
+
 function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, size: number): TileOvermap {
     const cols = size;
     const rows = size;
@@ -200,7 +210,9 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
         }
     }
 
-    return { cols, rows, seed, tileRows, roads, hazards };
+    const overmap: TileOvermap = { cols, rows, seed, tileRows, roads, hazards };
+    tileOwners.set(overmap, { ids: spec.regions.map((r) => r.id), rows: ownerRows });
+    return overmap;
 }
 
 let memoKey = '';
@@ -222,12 +234,15 @@ export function buildTileOvermap(forge: WorldForge, size: number = TILE_OVERMAP_
     memoValue = buildTileOvermapFromSpec(spec, seed, size);
     const water = forge.geography.waterways;
     if (water) {
+        const owners = tileOwners.get(memoValue)?.rows;
+        const own = (x: number, y: number, index: number): void => { if (owners?.[y]) { owners[y][x] = index; } };
         memoValue.tileRows = memoValue.tileRows.map((row, y) => [...row].map((code, x) => {
             const sea = water.seaRows[Math.round(y * 127 / (size - 1))][Math.round(x * 127 / (size - 1))];
-            if (sea !== '0') return 's';
+            if (sea !== '0') { own(x, y, -1); return 's'; }
             if (code !== 's') return code;
             const p = { x: x * 1000 / (size - 1), y: y * 1000 / (size - 1) };
             const nearest = spec.regions.filter(r => r.biome !== 'sea').sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) / a.radius - Math.hypot(b.x - p.x, b.y - p.y) / b.radius)[0];
+            own(x, y, nearest ? spec.regions.indexOf(nearest) : -1);
             return nearest ? TILE_BIOME_CODES[nearest.biome] : 'p';
         }).join(''));
         const roads = new Map<string, [number, number]>();
@@ -278,7 +293,7 @@ export function resolveOvermapThemeKey(theme?: string): OvermapThemeKey {
         return 'horror';
     }
     if (key.includes('oriental') || key.includes('wuxia') || key.includes('xianxia')
-        || key.includes('samurai') || key.includes('sengoku') || key.includes('edo')) {
+        || key.includes('samurai') || key.includes('sengoku') || /(^|[^a-z])edo([^a-z]|$)/.test(key)) { // not "freedom"
         return 'oriental';
     }
     if (key.includes('modern') || key.includes('contemporary') || key.includes('urban')) {

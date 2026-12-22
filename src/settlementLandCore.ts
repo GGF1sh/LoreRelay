@@ -6,7 +6,7 @@
 
 import { buildCartographyLayoutSpec, buildCartographyPinPositions } from './cartographyLayoutCore';
 import { buildFogRegionLayout, type FogViewPayload } from './fogOfWarCore';
-import { TILE_BIOME_CODES, valueNoise, type TileOvermap } from './tileOvermapCore';
+import { TILE_BIOME_CODES, tileOwnerRegionId, valueNoise, type TileOvermap } from './tileOvermapCore';
 import type { WorldForge } from './worldForgeCore';
 
 // TILE_BIOME_CODES values, spelled out because tileOvermapCore is still loading when this file is
@@ -53,9 +53,13 @@ export function buildSettlementSurroundings(input: {
     if (home === NEUTRAL_LAND_CODE) { return undefined; }
 
     // The map's region borders are jagged while its fog borders are smooth, so a tile inside the
-    // discovered area can still belong to a hidden neighbour. Its biome must be a known one too.
+    // discovered area can still belong to a hidden neighbour: its own region must be discovered too.
     const known = new Set(regions.filter((r) => discovered.has(r.id)).map((r) => TILE_BIOME_CODES[r.biome]));
-    if (known.has(COAST)) { known.add(SEA); }
+    const knowsSea = known.has(COAST) || known.has(SEA);
+    const isKnownTile = (tx: number, ty: number): boolean => {
+        const owner = tileOwnerRegionId(overmap, tx, ty);
+        return owner === null ? knowsSea : owner !== undefined && discovered.has(owner);
+    };
     const layout = buildFogRegionLayout(forge);
     const isDiscovered = (tx: number, ty: number): boolean => {
         const left = ((tx + 0.5) / overmap.cols) * 100;
@@ -77,7 +81,7 @@ export function buildSettlementSurroundings(input: {
         for (let dx = -SURROUNDINGS_REACH; dx <= SURROUNDINGS_REACH; dx++) {
             const code = overmap.tileRows[cy + dy]?.[cx + dx];
             if (!dx && !dy) { row += home; } else {
-                row += code && known.has(code) && isDiscovered(cx + dx, cy + dy) ? code : NEUTRAL_LAND_CODE;
+                row += code && isKnownTile(cx + dx, cy + dy) && isDiscovered(cx + dx, cy + dy) ? code : NEUTRAL_LAND_CODE;
             }
         }
         rows.push(row);

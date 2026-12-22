@@ -638,6 +638,26 @@ function applyOrbitFromCamera(camera) {
     _dioramaTarget = { x: camera.target.x, y: camera.target.y, z: camera.target.z };
 }
 
+/** Slides the point the camera looks at over the ground, as seen on screen. Stays near the town. */
+function panDiorama(right, ahead) {
+    const camera = getActiveDioramaCamera(getDioramaSnapshot());
+    if (!camera) { return; }
+    const yaw = (_dioramaOrbit.yaw * Math.PI) / 180;
+    const reach = camera.distance * 0.6;
+    const near = (value, middle) => Math.max(middle - reach, Math.min(middle + reach, value));
+    _dioramaTarget.x = near(_dioramaTarget.x + right * Math.cos(yaw) - ahead * Math.sin(yaw), camera.target.x);
+    _dioramaTarget.y = near(_dioramaTarget.y - right * Math.sin(yaw) - ahead * Math.cos(yaw), camera.target.y);
+    updateDioramaCameraPosition();
+    renderDioramaOnce();
+}
+
+const DIORAMA_PAN_STEPS = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
+function panDioramaStep(direction, share = 0.06) {
+    const step = _dioramaOrbit.distance * share;
+    const [right, ahead] = DIORAMA_PAN_STEPS[direction];
+    panDiorama(right * step, ahead * step);
+}
+
 function updateDioramaCameraPosition() {
     const t = _dioramaThree;
     if (!t) { return; }
@@ -1018,7 +1038,7 @@ function resizeSettlementDiorama({ render = true } = {}) {
     const cssWidth = Math.max(1, canvas.clientWidth || 1);
     const stage = document.getElementById('world-diorama-stage');
     const cssHeight = isDioramaExpanded()
-        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12)
+        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12 - (document.querySelector('.world-diorama-controls-hint')?.offsetHeight || 0))
         : Math.max(180, Math.min(t.town ? 560 : 420, cssWidth * 0.7));
     if (stage) { stage.style.minHeight = `${cssHeight}px`; }
     for (const camera of [t.camera, t.town?.camera]) {
@@ -1139,13 +1159,24 @@ function initSettlementDioramaControls() {
     canvas.addEventListener('mousedown', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
         _dioramaDidDrag = false;
-        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch };
+        // Left drag turns; right or middle drag, or Shift with the left button, moves.
+        if (e.button) { e.preventDefault(); }
+        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
     });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
         if (!_dioramaDrag) { return; }
         const dx = e.clientX - _dioramaDrag.x;
         const dy = e.clientY - _dioramaDrag.y;
         if (Math.hypot(dx, dy) > 4) { _dioramaDidDrag = true; }
+        if (_dioramaDrag.pan) {
+            const fov = _dioramaThree?.town ? TOWN_VIEW_FOV : 45;
+            const perPixel = (2 * _dioramaOrbit.distance * Math.tan((fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
+            _dioramaDrag.x = e.clientX;
+            _dioramaDrag.y = e.clientY;
+            panDiorama(-dx * perPixel, (dy * perPixel) / Math.max(0.35, Math.sin((_dioramaOrbit.pitch * Math.PI) / 180)));
+            return;
+        }
         _dioramaOrbit.yaw = _dioramaDrag.yaw + dx * DIORAMA_DRAG_YAW_SENSITIVITY;
         _dioramaOrbit.pitch = Math.max(
             DIORAMA_PITCH_MIN,
@@ -1155,6 +1186,22 @@ function initSettlementDioramaControls() {
         renderDioramaOnce();
     });
     window.addEventListener('mouseup', () => { _dioramaDrag = null; });
+
+    let panTimer = null;
+    const stopPan = () => { if (panTimer !== null) { clearInterval(panTimer); panTimer = null; } };
+    for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
+        const btn = document.getElementById(`world-diorama-pan-${direction}`);
+        btn?.addEventListener('pointerdown', () => { stopPan(); panDioramaStep(direction); panTimer = setInterval(() => panDioramaStep(direction, 0.018), TOWN_FRAME_MS); });
+        // The keyboard sends a click without a pointer.
+        btn?.addEventListener('click', (e) => { if (e.detail === 0) { panDioramaStep(direction); } });
+    }
+    for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
+    canvas.addEventListener('keydown', (e) => {
+        const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+        if (!direction) { return; }
+        e.preventDefault();
+        panDioramaStep(direction);
+    });
 
     canvas.addEventListener('wheel', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }

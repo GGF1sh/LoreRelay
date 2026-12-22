@@ -230,7 +230,7 @@ registerTownKit({
                 winZ(0.3, 1.35, d / 2, 0.32, 0.42, true, 1);
                 cyl(0.06, 0.08, 0.4, COPPER, -0.7, wall, -0.35, { seg: 6 });
             },
-            market() {
+            market({ stalls }) {
                 const goods = (kind) => {
                     if (kind === 0) {
                         for (const gz of [-0.24, 0.02, 0.26]) gear(0.12, 0.54, gz, 0.13, gz === 0.02 ? COPPER : BRASS, 'y');
@@ -245,7 +245,7 @@ registerTownKit({
                         ball(0.12, SOOT, 0.14, 0.574, 0.28, { det: 0, sy: 0.7 });
                     }
                 };
-                for (const [kind, z] of [[0, -1], [1, 0], [2, 1]]) place(0, 0, z, 0, () => {
+                for (const [kind, z] of stalls) place(0, 0, z, 0, () => {
                     const wz = 0.92, dx = 0.88, h = 1, rise = 0.2, run = dx / 2;
                     const L = Math.hypot(rise, run), ang = Math.atan2(rise, run);
                     for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, h, 0.06, IRON, b * (dx / 2 - 0.03), 0, a * (wz / 2 - 0.03));
@@ -264,7 +264,7 @@ registerTownKit({
                         addLamp(0, 0.92, 0, '#ffb15a');
                     }
                 });
-                box(0.08, 0.08, 2.95, IRON, 0, 1.16, 0);
+                box(0.08, 0.08, stalls.length - 0.05, IRON, 0, 1.16, 0);
             },
             warehouse() {
                 const w = 3.55, d = 1.72, wall = 1.55, fx = w / 2;

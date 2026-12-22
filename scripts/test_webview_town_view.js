@@ -270,6 +270,47 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
     const odd = createPage({ saved: { view: 'castle', kit: 7, time: 'noon' } });
     assert.deepStrictEqual(JSON.parse(odd.run('JSON.stringify(_townPrefs)')), { view: 'box', kit: 'auto', time: 'day' });
 
+    // --- markets: one to three stalls, each kit draws exactly what fits its lot ----
+    for (const kit of kits) {
+        for (const front of [0, 1]) {
+            for (const n of [1, 2, 3]) {
+                const [w, d] = front ? [n, 1] : [1, n];
+                const { parts, reach, warnings } = JSON.parse(page.run(`(() => {
+                    const kit = getTownKit(${JSON.stringify(kit.id)});
+                    let on = false, parts = 0, reach = 0;
+                    const counted = { ...kit, shapes: (t) => {
+                        const tools = { ...t };
+                        for (const tool of ['box', 'cyl', 'ball']) { tools[tool] = (...a) => { parts += on ? 1 : 0; return t[tool](...a); }; }
+                        tools.place = (x, y, z, ...rest) => { if (on) { reach = Math.max(reach, Math.abs(z)); } return t.place(x, y, z, ...rest); };
+                        const shapes = kit.shapes(tools);
+                        return { ...shapes, market: (site) => { on = true; try { shapes.market(site); } finally { on = false; } } };
+                    } };
+                    const lot = { id: 'b0', type: 'market', x: 3, y: 3, w: ${w}, d: ${d}, front: ${front}, variant: 1, label: 'M' };
+                    const town = buildTownScene({ ...__plan, width: 9, depth: 9, cells: Array.from({ length: 9 }, () => '.'.repeat(9)), buildings: [lot], wells: [], markers: [], land: undefined }, counted, { time: 'day' });
+                    return JSON.stringify({ parts, reach, warnings: [...town.warnings] });
+                })()`));
+                assert.deepStrictEqual(warnings, [], `${kit.id}: ${n} stalls drawn`);
+                assert(parts >= n * 8, `${kit.id}: ${n} stalls are ${parts} parts`);
+                assert(reach <= Math.max(1, (n - 1) / 2), `${kit.id}: ${n} stalls stay on their lot`);
+            }
+        }
+    }
+
+    // --- moving over the town ----------------------------------------------------
+    const mover = createPage({ saved: { view: 'town', kit: 'auto', time: 'day' } });
+    await show(mover, snapshot());
+    const at = () => JSON.parse(mover.run('JSON.stringify(_dioramaTarget)'));
+    const home = at();
+    mover.run('_dioramaOrbit.yaw = 0');
+    mover.el('world-diorama-pan-right').fire('click', { detail: 0 });
+    assert(at().x > home.x && Math.abs(at().y - home.y) < 1e-6, 'right moves right as seen on screen');
+    mover.el('world-diorama-canvas').fire('keydown', { key: 'ArrowUp', preventDefault() {} });
+    assert(at().y < home.y, 'up moves away from the camera');
+    mover.run("for (let i = 0; i < 500; i++) { panDioramaStep('left'); }");
+    assert(at().x > home.x - 200 && Number.isFinite(at().x), 'the town cannot be lost');
+    mover.el('world-diorama-zoom-reset').fire('click');
+    assert.deepStrictEqual(at(), home, 'reset returns to the middle');
+
     console.log(`webview town view: all passed (${kits.map((k) => k.id).join(', ')})`);
 })().catch((error) => {
     console.error(error.stack || String(error));

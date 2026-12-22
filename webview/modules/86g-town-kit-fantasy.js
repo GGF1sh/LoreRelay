@@ -92,8 +92,8 @@ registerTownKit({
                 place(0, 0, .86, 0, () => awning(1.5, 1, .28, '#f7f1e6', '#e07a5f'));
                 pot(1.42, .1); pot(-.9, 1.02); pot(.9, 1.02);
             },
-            market() {
-                [['#e07a5f', -1], ['#4c8c95', 0], ['#e3ae45', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+            market({ stalls }) {
+                stalls.map(([k, z]) => [['#e07a5f', '#4c8c95', '#e3ae45'][k], z, k]).forEach(([c, z, k]) => place(0, 0, z, Math.PI / 2, () => {
                     for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.025, .025, b < 0 ? .98 : .78, TIMBER, a * .38, 0, b * .3);
                     place(0, 0, -.42, 0, () => awning(.92, .98, .86, '#f7f1e6', c));
                     box(.76, .32, .4, '#a97a4c', 0, 0, .1);

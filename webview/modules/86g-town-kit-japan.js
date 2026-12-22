@@ -89,14 +89,14 @@ registerTownKit({
                 place(0, 0, .8, 0, () => eave(2.5, .9, .28)); bamboo(-1, 1.05);
                 cyl(.018, .022, 1, WOOD, 1.45, 0, -.72); cyl(.02, .42, .2, RED, 1.45, .95, -.72, { seg: 12, v: .05 }); box(.26, .16, .6, '#b3261e', 1.4, 0, -.45, { v: 0 });
             },
-            market() {
-                [['#2f5f86', -1], ['#b23a35', 0], ['#5a7d4a', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+            market({ stalls }) {
+                stalls.map(([k, z]) => [['#2f5f86', '#b23a35', '#5a7d4a'][k], z, k]).forEach(([c, z, k]) => place(0, 0, z, Math.PI / 2, () => {
                     for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.024, .024, b < 0 ? 1 : .86, '#a98a52', a * .4, 0, b * .32);
                     box(.98, .035, .94, '#c9ae74', 0, .95, 0, { rx: .15, v: .1 }); for (let i = 0; i < 7; i++) box(.02, .03, .94, '#a98a52', -.42 + i * .14, .975, 0, { rx: .15 });
                     place(0, 0, .26, 0, () => noren(0, .58, .8, c, .24)); box(.76, .3, .42, '#8a6142', 0, 0, .08);
                     for (let i = 0; i < 12; i++) ball(.05, pick([['#9fb8c4', '#d2dde0'], ['#e8803a', '#d9483b'], ['#7fa24c', '#f3eee0']][k]), -.3 + (i % 6) * .12, .33, Math.floor(i / 6) * .15, { det: 0 });
                 }));
-                chochin(.4, .55, 1.42);
+                chochin(.4, .55, stalls.length / 2 - .08);
             },
             workshop() {
                 place(-.35, 0, 0, 0, () => {

@@ -20,6 +20,7 @@
 //   Draw around the origin, standing on y = 0, FRONT FACING +x, inside the lot size in
 //   TOWN_LOTS ([depth along x, width along z]). The engine turns, scales and places it.
 //   site = { type, variant: 0-3, beacon, label }. A type the kit leaves out uses its house.
+//   market: draw one stall per entry of site.stalls = [[kind 0-2, z], …]; there are one to three, 1 apart along z.
 // Scenery: tree(pine) person(coat, hair) lamp(big) wall() wallTower() gate() bridge(length)
 //   ship() boat(color) well(). Walls run along z, a gate opens along x, a bridge runs along z.
 //   Scenery the kit leaves out uses the fantasy kit's.
@@ -473,8 +474,10 @@ function buildTownScene(plan, kit, options = {}) {
             const z = b.y + (b.d - 1) / 2;
             const [deep, wide] = TOWN_LOTS[b.type] || TOWN_LOTS.house;
             const fit = b.front % 2 ? Math.min(b.d / deep, b.w / wide) : Math.min(b.w / deep, b.d / wide);
-            const scale = Math.max(0.42, Math.min(1.15, fit));
-            place(x, 0.02, z, -b.front * Math.PI / 2, () => draw(b.type, pickTownShape(shapes, base, b.type), b), scale);
+            const stalls = Math.max(1, Math.min(3, b.front % 2 ? b.w : b.d));
+            const site = b.type === 'market' ? { ...b, stalls: Array.from({ length: stalls }, (_, i) => [((b.variant || 0) + i) % 3, i - (stalls - 1) / 2]) } : b;
+            const scale = b.type === 'market' ? 1 : Math.max(0.42, Math.min(1.15, fit));
+            place(x, 0.02, z, -b.front * Math.PI / 2, () => draw(b.type, pickTownShape(shapes, base, b.type), site), scale);
             pickBox(b.w * 0.92, 2.4 * scale, b.d * 0.92, x, z, { kind: 'block', label: b.label, type: b.type });
         }
         for (const w of plan.wells) {

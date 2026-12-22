@@ -983,6 +983,12 @@
                   <button type="button" id="world-diorama-zoom-reset" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaReset">Reset</button>
                   <button type="button" id="world-diorama-zoom-fit" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaFit">Fit</button>
                   <button type="button" id="world-diorama-zoom-in" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaZoomIn" title="Zoom in">+</button>
+                  <span class="world-diorama-pan">
+                    <button type="button" id="world-diorama-pan-left" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanLeft" data-i18n-title="webview.world.dioramaPanLeft" aria-label="Move left" title="Move left">◀</button>
+                    <button type="button" id="world-diorama-pan-up" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanUp" data-i18n-title="webview.world.dioramaPanUp" aria-label="Move up" title="Move up">▲</button>
+                    <button type="button" id="world-diorama-pan-down" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanDown" data-i18n-title="webview.world.dioramaPanDown" aria-label="Move down" title="Move down">▼</button>
+                    <button type="button" id="world-diorama-pan-right" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanRight" data-i18n-title="webview.world.dioramaPanRight" aria-label="Move right" title="Move right">▶</button>
+                  </span>
                 </div>
                 <div class="world-diorama-toolbar">
                   <button type="button" id="world-diorama-view-box" class="world-diorama-zoom-btn is-active" aria-pressed="true" data-i18n="webview.world.dioramaViewBox">Boxes</button>
@@ -995,9 +1001,10 @@
                 </div>
                 <p id="world-diorama-town-note" class="world-diorama-unavailable hidden" role="status"></p>
                 <div id="world-diorama-stage" class="world-diorama-stage hidden">
-                  <canvas id="world-diorama-canvas"></canvas>
+                  <canvas id="world-diorama-canvas" tabindex="0" data-i18n-aria-label="webview.world.dioramaControlsHint" aria-label="3D view"></canvas>
                   <div id="world-diorama-tooltip" class="world-diorama-tooltip hidden" role="tooltip"></div>
                 </div>
+                <p class="world-diorama-controls-hint" data-i18n="webview.world.dioramaControlsHint">Drag: turn / right-drag or Shift+drag: move / wheel: zoom</p>
                 <p id="world-diorama-empty" class="empty-text hidden" data-i18n="webview.world.dioramaEmpty">No diorama data yet.</p>
                 <p id="world-diorama-unavailable" class="world-diorama-unavailable hidden" data-i18n="webview.world.dioramaUnavailable">Three.js / WebGL is unavailable in this Webview.</p>
                 <div id="world-diorama-detail" class="world-diorama-detail hidden" aria-live="polite"></div>

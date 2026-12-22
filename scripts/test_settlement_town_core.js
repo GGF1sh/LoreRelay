@@ -104,7 +104,7 @@ for (const [width, height] of [[8, 8], [12, 5], [3, 3], [1, 1]]) {
     const plan = buildSettlementTownPlan(view(width, height, points));
     checkPlan(plan, `${width}x${height}`);
     const wanted = points.filter(([, , code]) => code !== 'water').length;
-    assert.strictEqual(plan.buildings.length, wanted, `${width}x${height}: every building got a lot`);
+    assert.strictEqual(new Set(plan.buildings.map((b) => b.label)).size, wanted, `${width}x${height}: every building got a lot`);
 }
 assert.strictEqual(buildSettlementTownPlan(view(8, 8, [])), undefined, 'nothing to draw: no town, so the box view is used');
 for (const size of [32, 60]) {
@@ -166,7 +166,8 @@ assert(!SETTLEMENT_TILE_CODES || SETTLEMENT_TILE_CODES.every((code) => SETTLEMEN
         for (const input of [{ state: state(`c${k}`), layout }, { state: state(`f${k}`, structures) }]) {
             const town = buildSettlementTownPlan(buildSettlementViewSnapshot(input));
             const drawn = town.buildings.map((b) => b.label);
-            assert.deepStrictEqual(labels.filter((label) => drawn.filter((d) => d === label).length !== 1), [], `town ${k}: every building once`);
+            assert.deepStrictEqual(labels.filter((label) => { const n = drawn.filter((d) => d === label).length; return /^Market/.test(label) ? n < 1 || n > 3 : n !== 1; }), [], `town ${k}: every building once, a market with up to two street stalls`);
+            assert.deepStrictEqual(town.buildings, buildSettlementTownPlan(buildSettlementViewSnapshot(input)).buildings, `town ${k}: same town, same stalls`);
             const cells = town.buildings.flatMap((b) => Array.from({ length: b.w * b.d }, (_, i) => `${b.x + (i % b.w)},${b.y + Math.floor(i / b.w)}`));
             assert.strictEqual(new Set(cells).size, cells.length, `town ${k}: buildings do not overlap`);
         }

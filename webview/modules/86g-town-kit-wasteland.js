@@ -224,26 +224,41 @@ registerTownKit({
                 drum(0.4, 0, 0.9, SHEET3);
                 addLamp(1.15, 1.05, 0, '#ff9a3c');
             },
-            market() {
-                const cloths = ['#d2652a', '#2c6b4a', '#3a6578'];
-                for (let k = 0; k < 3; k++) place(0, 0, -1 + k, 0, () => {
-                    const cloth = cloths[k];
-                    for (const x of [-0.38, 0.38]) for (const z of [-0.4, 0.4]) cyl(0.055, 0.06, x < 0 ? 1.0 : 0.82, IRON, x, 0, z, { seg: 5 });
-                    box(0.62, 0.4, 0.82, WOOD, -0.02, 0, 0, { v: 0.1 });
-                    box(0.66, 0.045, 0.86, WOOD2, -0.02, 0.4, 0);
-                    box(0.9, 0.05, 0.95, cloth, 0, 0.9, 0, { rz: -0.2, mid: 1, v: 0.06 });
-                    box(0.04, 0.18, 0.9, cloth, 0.44, 0.62, 0);
+            market({ stalls }) { // scrap stalls: corrugated tin, a patched lean-to, a torn tarp over a car wreck
+                // Corrugated roof: overlapping sheets with ridges, falling towards the front (+x). `gap` leaves one out.
+                const tin = (y, tilt, colors, gap = -1) => {
+                    for (let i = 0; i < 5; i++) {
+                        if (i === gap) { box(0.92, 0.03, 0.05, WOOD3, 0, y - 0.02, -0.38 + i * 0.19, { rz: -tilt, mid: 1 }); continue; }
+                        const skew = (rnd() - 0.5) * 0.09, long = 0.94 + rnd() * 0.14;
+                        box(long, 0.025, 0.2, colors[i % colors.length], 0.02, y + (i % 2) * 0.014, -0.38 + i * 0.19, { rz: -tilt, ry: skew, mid: 1, v: 0.14 });
+                        for (const s of [-0.055, 0.055]) box(long, 0.03, 0.03, colors[(i + 1) % colors.length], 0.02, y + 0.022 + (i % 2) * 0.014, -0.38 + i * 0.19 + s, { rz: -tilt, ry: skew, mid: 1, v: 0.14 });
+                    }
+                };
+                for (const [k, z0] of stalls) place(0, 0, z0, 0, () => {
+                    for (const z of [-0.3, 0, 0.3]) ball(0.035, '#ffd29a', 0.5, z ? 0.72 : 0.68, z, { det: 0, b: 'lamp', v: 0 }); // salvaged bulbs along the eave
                     if (k === 0) {
-                        for (let i = 0; i < 5; i++) cyl(0.055, 0.055, 0.12, pick([RUST, SHEET, '#3f6d8c']), -0.22 + i * 0.11, 0.445, (i % 2) * 0.14, { seg: 6 });
+                        for (const [x, z, h, lean] of [[-0.38, -0.4, 1.02, 0.03], [-0.38, 0.4, 1, -0.05], [0.38, -0.38, 0.76, 0.07], [0.36, 0.4, 0.8, -0.04]]) box(0.06, h, 0.06, WOOD3, x, 0, z, { rx: lean, v: 0.12 });
+                        tin(0.92, 0.26, [RUST, SHEET3, RUST2, SHEET, RUST], 3);
+                        for (const z of [-0.26, 0.26]) drum(0.06, 0, z, z < 0 ? RUST2 : SHEET3);
+                        box(0.42, 0.05, 0.9, WOOD2, 0.06, 0.33, 0, { rz: 0.03, v: 0.12 });
+                        for (let i = 0; i < 5; i++) cyl(0.05, 0.05, 0.11, pick([RUST, SHEET, '#3f6d8c', '#b8a25a']), 0.02 + (i % 2) * 0.12, 0.39, -0.3 + i * 0.14, { seg: 6 });
+                        tyreFlat(0.02, 0.98, -0.2); // keeps the roof from flying off
                     } else if (k === 1) {
-                        for (const [x, z] of [[-0.16, 0.02], [0.06, 0.08], [0.18, -0.06]]) box(0.16, 0.12, 0.14, WOOD2, x, 0.445, z, { v: 0.1 });
-                        cyl(0.1, 0.12, 0.14, IRON2, 0.02, 0.445, -0.12, { seg: 6 });
-                        addSmoke(0.02, 0.64, -0.12);
-                        ball(0.06, '#ffd29a', 0, 0.82, 0, { det: 0, b: 'lamp', v: 0 });
-                        addLamp(0, 0.85, 0, '#ff9a3c');
+                        for (const [x, z, h] of [[-0.38, -0.4, 1.06], [-0.38, 0.4, 0.98], [0.38, -0.4, 0.8], [0.38, 0.38, 0.72]]) cyl(0.035, 0.045, h, IRON, x, 0, z, { seg: 5 });
+                        box(0.04, 0.62, 0.86, SHEET3, -0.4, 0.1, 0, { v: 0.14 }); box(0.05, 0.3, 0.34, RUST, -0.42, 0.34, 0.16, { rx: 0.12, v: 0.1 });
+                        tin(0.91, 0.24, [SHEET, RUST3, SHEET2, RUST, SHEET3]);
+                        box(0.34, 0.02, 0.3, '#3a6578', 0.12, 0.945, 0.16, { rz: -0.24, ry: 0.25, mid: 1 });
+                        for (const y of [0, 0.13, 0.26]) box(0.5, 0.09, 0.8, WOOD, 0, y, 0, { ry: (y - 0.13) * 0.3, v: 0.16 });
+                        cyl(0.13, 0.11, 0.16, IRON2, 0.02, 0.36, -0.16, { seg: 7 }); addSmoke(0.02, 0.6, -0.16);
+                        for (const z of [0.1, 0.26]) box(0.16, 0.12, 0.12, WOOD2, 0.04, 0.35, z, { v: 0.12 });
+                        ball(0.06, '#ffd29a', 0.3, 0.68, 0, { det: 0, b: 'lamp', v: 0 }); addLamp(0.3, 0.68, 0, '#ff9a3c');
                     } else {
-                        for (let i = 0; i < 4; i++) box(0.16, 0.05, 0.22, i % 2 ? SHEET : RUST, -0.22 + i * 0.14, 0.445, 0, { ry: 0.15 });
-                        box(0.18, 0.16, 0.14, WOOD, 0.12, 0.445, 0.12);
+                        place(-0.08, 0, 0, 0, () => hulk('#8a5a3a'));
+                        for (const [x, z, h, lean] of [[-0.4, -0.42, 1.04, 0], [-0.38, 0.42, 0.96, 0.05], [0.42, -0.4, 0.74, -0.06], [0.4, 0.42, 0.84, 0.04]]) box(0.045, h, 0.045, WOOD3, x, 0, z, { rx: lean });
+                        for (const [z, w, y, hex] of [[-0.31, 0.32, 0.88, '#7c6a4a'], [0.01, 0.34, 0.84, '#6d6148'], [0.31, 0.3, 0.9, '#7c6a4a']]) box(0.9, 0.025, w, hex, 0, y, z, { rz: -0.22, rx: (z > 0 ? -1 : 1) * 0.1, mid: 1, v: 0.08 });
+                        for (const [z, h] of [[-0.36, 0.2], [-0.2, 0.1], [-0.04, 0.26], [0.16, 0.12], [0.32, 0.22]]) box(0.02, h, 0.12, '#6d6148', 0.45, 0.76 - h, z, { v: 0.1 });
+                        for (let i = 0; i < 4; i++) box(0.14, 0.05, 0.13, i % 2 ? SHEET : RUST, -0.02 + (i % 2) * 0.1, 0.36, -0.26 + i * 0.16, { ry: i * 0.5, v: 0.1 });
+                        tyreFlat(0.36, 0, 0.26);
                     }
                 });
             },
@@ -482,7 +497,8 @@ registerTownKit({
                     box(0.2, 0.1, 0.2, '#5a5854', 0, 0, 0, { v: 0.08 });
                     cyl(0.055, 0.07, 1.05, IRON, 0, 0.1, 0, { seg: 6 });
                     cyl(0.16, 0.14, 0.24, RUST2, 0, 1.05, 0, { seg: 7, v: 0.1 });
-                    cyl(0.1, 0.1, 0.12, '#ff9a3c', 0, 1.16, 0, { seg: 6, b: 'lamp', v: 0 });
+                    ball(0.12, '#ff9a3c', 0, 1.31, 0, { det: 0, b: 'lamp', v: 0 });
+                    ball(0.06, '#ffd29a', 0.03, 1.42, 0, { det: 0, b: 'lamp', v: 0 });
                     addLamp(0, 1.22, 0, '#ff7a3a');
                     return;
                 }

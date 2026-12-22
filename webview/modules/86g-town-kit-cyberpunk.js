@@ -221,8 +221,8 @@ registerTownKit({
                     addLamp(1.36, 1.2, 0, CYAN);
                 }
             },
-            market() { // three street stalls along z, each about 0.95 by 0.9 and 1 high
-                [[MAG, -1], [CYAN, 0], [ACID, 1]].forEach(([hex, z], k) => {
+            market({ stalls }) { // street stalls along z, each about 0.95 by 0.9 and 1 high
+                stalls.map(([k, z]) => [[MAG, CYAN, ACID][k], z, k]).forEach(([hex, z, k]) => {
                     box(.7, .42, .82, CONC2, -.02, 0, z);
                     box(.76, .05, .86, '#6a737c', -.02, .42, z);
                     box(.08, .5, .84, INK, -.36, .42, z);

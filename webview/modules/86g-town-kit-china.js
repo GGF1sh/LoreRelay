@@ -164,17 +164,41 @@ registerTownKit({
                 cyl(.02, .028, .05, '#f6f1e8', 1.26, .62, .48, { seg: 4, rz: .7 });
                 lantern(1.22, .7, -.15, .7, true);
             },
-            market() { // three cloth-roofed stalls: fruit, steamers, jars. Shallow along x, wide along z.
-                for (const [k, cloth, z] of [[0, '#d6452c', -1], [1, '#2f6a86', 0], [2, '#d8b15a', 1]]) place(0, 0, z, Math.PI / 2, () => {
-                    for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.024, .028, b > 0 ? .84 : 1.02, VERM, a * .39, 0, b * .32, { seg: 5 });
-                    for (let i = 0; i < 6; i++) box(.158, .035, .92, i % 2 ? '#f6ecd8' : cloth, -.395 + i * .158, .92, 0, { rx: .2, mid: 1, v: .03 });
-                    for (let i = 0; i < 6; i++) box(.15, .12, .02, i % 2 ? '#f6ecd8' : cloth, -.395 + i * .158, .71, .45, { v: 0 });
-                    box(.78, .34, .42, '#8a5c3e', 0, 0, .06, { v: .08 }); box(.84, .04, .48, WOOD, 0, .34, .06);
-                    if (k === 1) for (const x of [-.22, .06]) for (let i = 0; i < 3; i++) cyl(.12, .125, .07, i % 2 ? '#d9bd8c' : '#ead6b4', x, .38 + i * .075, .06, { seg: 9 });
-                    else if (k === 2) for (let i = 0; i < 4; i++) { cyl(.06, .075, .15, pick([JADE, '#c4794a', '#5b7f9c']), -.28 + i * .18, .38, .06, { seg: 7 }); }
-                    else for (let i = 0; i < 12; i++) ball(.055, pick(['#e25b4a', '#f0a23c', '#7daf4a']), -.3 + (i % 6) * .12, .42, Math.floor(i / 6) * .14, { det: 0 });
+            market({ stalls }) { // tiled fruit booth, tea umbrella with steamers, cloth-roofed jar seller
+                for (const [k, z] of stalls) place(0, 0, z, Math.PI / 2, () => { // front is +z here
+                    if (k === 0) {
+                        for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.034, .04, .92, VERM, a * .37, 0, b * .27, { seg: 6 });
+                        box(.8, .5, .04, WOOD, 0, .06, -.27); box(.82, .07, .05, VERM, 0, .82, .29); box(.3, .12, .03, '#1f3d36', 0, .74, .33); box(.22, .03, .02, GOLD, 0, .785, .35, { v: 0 });
+                        for (let i = 0; i < 6; i++) { // two tiled slopes, corners swept up
+                            const u = Math.abs(i - 2.5) / 2.5, curl = u * u * .1, x = -.44 + i * .176;
+                            for (const s of [-1, 1]) {
+                                box(.17, .04, .46, TILE, x, 1.06 + curl, s * .2, { rx: s * .5, mid: 1, v: .1 });
+                                box(.03, .035, .46, RIB, x, 1.09 + curl, s * .2, { rx: s * .5, mid: 1 });
+                            }
+                        }
+                        box(.9, .07, .08, RIB, 0, 1.17, 0); for (const s of [-1, 1]) box(.05, .16, .07, VERM, s * .47, 1.2, 0, { rz: -s * .5 });
+                        for (const [y, zz] of [[.2, .3], [.34, .12]]) { box(.76, .06, .22, WOOD, 0, y, zz); for (let i = 0; i < 6; i++) ball(.058, pick(['#e25b4a', '#f0a23c', '#7daf4a', '#f2c14e']), -.3 + i * .12, y + .1, zz, { det: 0 }); }
+                        box(.76, .2, .4, '#8a5c3e', 0, 0, .2, { v: .08 });
+                        lantern(-.36, .56, .36, .75, true); lantern(.36, .56, .36, .75, false);
+                    } else if (k === 1) {
+                        cyl(.022, .026, 1.12, WOOD, 0, 0, -.06, { seg: 6 });
+                        cyl(.04, .56, .26, '#c8382c', 0, .96, -.06, { seg: 8, v: .03 }); cyl(.57, .57, .035, GOLD, 0, .94, -.06, { seg: 8 });
+                        ball(.045, GOLD, 0, 1.26, -.06, { det: 0, v: 0 });
+                        box(.78, .3, .36, '#6e4631', 0, 0, .06, { v: .08 }); box(.84, .04, .42, WOOD, 0, .3, .06);
+                        for (const [x, n] of [[-.22, 4], [.06, 3]]) { for (let i = 0; i < n; i++) cyl(.12, .125, .065, i % 2 ? '#d9bd8c' : '#ead6b4', x, .34 + i * .068, .06, { seg: 10 }); }
+                        for (const x of [.24, .34]) ball(.05, '#f7f1e6', x, .38, .1, { det: 0, sy: .8 });
+                        addSmoke(-.22, .7, .06);
+                        for (const x of [-.24, .24]) cyl(.075, .085, .15, '#9b6a44', x, 0, .4, { seg: 7 });
+                    } else {
+                        for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.022, .026, b > 0 ? .8 : 1, WOOD, a * .38, 0, b * .28, { seg: 5 });
+                        box(.86, .03, .72, '#2f5f7a', 0, .91, 0, { rx: .28, mid: 1, v: .03 }); // one plain indigo cloth, weighted at the hem
+                        for (let i = 0; i < 5; i++) box(.15, i % 2 ? .1 : .14, .015, i % 2 ? '#d9e2dc' : '#2f5f7a', -.34 + i * .17, i % 2 ? .7 : .66, .35, { v: 0 });
+                        box(.76, .16, .5, '#7a5238', 0, 0, .06, { v: .08 }); box(.76, .16, .24, '#8a5c3e', 0, .16, -.08, { v: .08 });
+                        for (let i = 0; i < 4; i++) { const h = .13 + (i % 2) * .05; cyl(.05, .075, h, pick([JADE, '#c4794a', '#5b7f9c', '#e8e2d2']), -.27 + i * .18, .32, -.08, { seg: 8 }); cyl(.035, .035, .03, '#a2332a', -.27 + i * .18, .32 + h, -.08, { seg: 6 }); }
+                        for (let i = 0; i < 3; i++) cyl(.09, .1, .15, pick(['#6b4a38', '#4d6b62']), -.24 + i * .24, .16, .2, { seg: 8 });
+                        place(.42, 0, -.3, -Math.PI / 2, () => banner(0, 0, '#c8382c', .95));
+                    }
                 });
-                addSmoke(.05, .8, 0); lantern(.42, .5, 1.42, .8, true); lantern(.42, .5, -1.42, .8, false);
             },
             warehouse() { // brick granary; stepped horse-head gables face the street
                 box(3.2, .1, 1.55, STONE, 0, 0, 0, { v: .1 });

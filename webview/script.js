@@ -21713,6 +21713,26 @@ function applyOrbitFromCamera(camera) {
     _dioramaTarget = { x: camera.target.x, y: camera.target.y, z: camera.target.z };
 }
 
+/** Slides the point the camera looks at over the ground, as seen on screen. Stays near the town. */
+function panDiorama(right, ahead) {
+    const camera = getActiveDioramaCamera(getDioramaSnapshot());
+    if (!camera) { return; }
+    const yaw = (_dioramaOrbit.yaw * Math.PI) / 180;
+    const reach = camera.distance * 0.6;
+    const near = (value, middle) => Math.max(middle - reach, Math.min(middle + reach, value));
+    _dioramaTarget.x = near(_dioramaTarget.x + right * Math.cos(yaw) - ahead * Math.sin(yaw), camera.target.x);
+    _dioramaTarget.y = near(_dioramaTarget.y - right * Math.sin(yaw) - ahead * Math.cos(yaw), camera.target.y);
+    updateDioramaCameraPosition();
+    renderDioramaOnce();
+}
+
+const DIORAMA_PAN_STEPS = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
+function panDioramaStep(direction, share = 0.06) {
+    const step = _dioramaOrbit.distance * share;
+    const [right, ahead] = DIORAMA_PAN_STEPS[direction];
+    panDiorama(right * step, ahead * step);
+}
+
 function updateDioramaCameraPosition() {
     const t = _dioramaThree;
     if (!t) { return; }
@@ -22093,7 +22113,7 @@ function resizeSettlementDiorama({ render = true } = {}) {
     const cssWidth = Math.max(1, canvas.clientWidth || 1);
     const stage = document.getElementById('world-diorama-stage');
     const cssHeight = isDioramaExpanded()
-        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12)
+        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12 - (document.querySelector('.world-diorama-controls-hint')?.offsetHeight || 0))
         : Math.max(180, Math.min(t.town ? 560 : 420, cssWidth * 0.7));
     if (stage) { stage.style.minHeight = `${cssHeight}px`; }
     for (const camera of [t.camera, t.town?.camera]) {
@@ -22214,13 +22234,24 @@ function initSettlementDioramaControls() {
     canvas.addEventListener('mousedown', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
         _dioramaDidDrag = false;
-        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch };
+        // Left drag turns; right or middle drag, or Shift with the left button, moves.
+        if (e.button) { e.preventDefault(); }
+        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
     });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
         if (!_dioramaDrag) { return; }
         const dx = e.clientX - _dioramaDrag.x;
         const dy = e.clientY - _dioramaDrag.y;
         if (Math.hypot(dx, dy) > 4) { _dioramaDidDrag = true; }
+        if (_dioramaDrag.pan) {
+            const fov = _dioramaThree?.town ? TOWN_VIEW_FOV : 45;
+            const perPixel = (2 * _dioramaOrbit.distance * Math.tan((fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
+            _dioramaDrag.x = e.clientX;
+            _dioramaDrag.y = e.clientY;
+            panDiorama(-dx * perPixel, (dy * perPixel) / Math.max(0.35, Math.sin((_dioramaOrbit.pitch * Math.PI) / 180)));
+            return;
+        }
         _dioramaOrbit.yaw = _dioramaDrag.yaw + dx * DIORAMA_DRAG_YAW_SENSITIVITY;
         _dioramaOrbit.pitch = Math.max(
             DIORAMA_PITCH_MIN,
@@ -22230,6 +22261,22 @@ function initSettlementDioramaControls() {
         renderDioramaOnce();
     });
     window.addEventListener('mouseup', () => { _dioramaDrag = null; });
+
+    let panTimer = null;
+    const stopPan = () => { if (panTimer !== null) { clearInterval(panTimer); panTimer = null; } };
+    for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
+        const btn = document.getElementById(`world-diorama-pan-${direction}`);
+        btn?.addEventListener('pointerdown', () => { stopPan(); panDioramaStep(direction); panTimer = setInterval(() => panDioramaStep(direction, 0.018), TOWN_FRAME_MS); });
+        // The keyboard sends a click without a pointer.
+        btn?.addEventListener('click', (e) => { if (e.detail === 0) { panDioramaStep(direction); } });
+    }
+    for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
+    canvas.addEventListener('keydown', (e) => {
+        const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+        if (!direction) { return; }
+        e.preventDefault();
+        panDioramaStep(direction);
+    });
 
     canvas.addEventListener('wheel', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
@@ -22420,6 +22467,7 @@ window.addEventListener('message',event=>{
 //   Draw around the origin, standing on y = 0, FRONT FACING +x, inside the lot size in
 //   TOWN_LOTS ([depth along x, width along z]). The engine turns, scales and places it.
 //   site = { type, variant: 0-3, beacon, label }. A type the kit leaves out uses its house.
+//   market: draw one stall per entry of site.stalls = [[kind 0-2, z], …]; there are one to three, 1 apart along z.
 // Scenery: tree(pine) person(coat, hair) lamp(big) wall() wallTower() gate() bridge(length)
 //   ship() boat(color) well(). Walls run along z, a gate opens along x, a bridge runs along z.
 //   Scenery the kit leaves out uses the fantasy kit's.
@@ -22873,8 +22921,10 @@ function buildTownScene(plan, kit, options = {}) {
             const z = b.y + (b.d - 1) / 2;
             const [deep, wide] = TOWN_LOTS[b.type] || TOWN_LOTS.house;
             const fit = b.front % 2 ? Math.min(b.d / deep, b.w / wide) : Math.min(b.w / deep, b.d / wide);
-            const scale = Math.max(0.42, Math.min(1.15, fit));
-            place(x, 0.02, z, -b.front * Math.PI / 2, () => draw(b.type, pickTownShape(shapes, base, b.type), b), scale);
+            const stalls = Math.max(1, Math.min(3, b.front % 2 ? b.w : b.d));
+            const site = b.type === 'market' ? { ...b, stalls: Array.from({ length: stalls }, (_, i) => [((b.variant || 0) + i) % 3, i - (stalls - 1) / 2]) } : b;
+            const scale = b.type === 'market' ? 1 : Math.max(0.42, Math.min(1.15, fit));
+            place(x, 0.02, z, -b.front * Math.PI / 2, () => draw(b.type, pickTownShape(shapes, base, b.type), site), scale);
             pickBox(b.w * 0.92, 2.4 * scale, b.d * 0.92, x, z, { kind: 'block', label: b.label, type: b.type });
         }
         for (const w of plan.wells) {
@@ -23241,8 +23291,8 @@ registerTownKit({
                 place(0, 0, .86, 0, () => awning(1.5, 1, .28, '#f7f1e6', '#e07a5f'));
                 pot(1.42, .1); pot(-.9, 1.02); pot(.9, 1.02);
             },
-            market() {
-                [['#e07a5f', -1], ['#4c8c95', 0], ['#e3ae45', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+            market({ stalls }) {
+                stalls.map(([k, z]) => [['#e07a5f', '#4c8c95', '#e3ae45'][k], z, k]).forEach(([c, z, k]) => place(0, 0, z, Math.PI / 2, () => {
                     for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.025, .025, b < 0 ? .98 : .78, TIMBER, a * .38, 0, b * .3);
                     place(0, 0, -.42, 0, () => awning(.92, .98, .86, '#f7f1e6', c));
                     box(.76, .32, .4, '#a97a4c', 0, 0, .1);
@@ -23526,17 +23576,41 @@ registerTownKit({
                 cyl(.02, .028, .05, '#f6f1e8', 1.26, .62, .48, { seg: 4, rz: .7 });
                 lantern(1.22, .7, -.15, .7, true);
             },
-            market() { // three cloth-roofed stalls: fruit, steamers, jars. Shallow along x, wide along z.
-                for (const [k, cloth, z] of [[0, '#d6452c', -1], [1, '#2f6a86', 0], [2, '#d8b15a', 1]]) place(0, 0, z, Math.PI / 2, () => {
-                    for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.024, .028, b > 0 ? .84 : 1.02, VERM, a * .39, 0, b * .32, { seg: 5 });
-                    for (let i = 0; i < 6; i++) box(.158, .035, .92, i % 2 ? '#f6ecd8' : cloth, -.395 + i * .158, .92, 0, { rx: .2, mid: 1, v: .03 });
-                    for (let i = 0; i < 6; i++) box(.15, .12, .02, i % 2 ? '#f6ecd8' : cloth, -.395 + i * .158, .71, .45, { v: 0 });
-                    box(.78, .34, .42, '#8a5c3e', 0, 0, .06, { v: .08 }); box(.84, .04, .48, WOOD, 0, .34, .06);
-                    if (k === 1) for (const x of [-.22, .06]) for (let i = 0; i < 3; i++) cyl(.12, .125, .07, i % 2 ? '#d9bd8c' : '#ead6b4', x, .38 + i * .075, .06, { seg: 9 });
-                    else if (k === 2) for (let i = 0; i < 4; i++) { cyl(.06, .075, .15, pick([JADE, '#c4794a', '#5b7f9c']), -.28 + i * .18, .38, .06, { seg: 7 }); }
-                    else for (let i = 0; i < 12; i++) ball(.055, pick(['#e25b4a', '#f0a23c', '#7daf4a']), -.3 + (i % 6) * .12, .42, Math.floor(i / 6) * .14, { det: 0 });
+            market({ stalls }) { // tiled fruit booth, tea umbrella with steamers, cloth-roofed jar seller
+                for (const [k, z] of stalls) place(0, 0, z, Math.PI / 2, () => { // front is +z here
+                    if (k === 0) {
+                        for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.034, .04, .92, VERM, a * .37, 0, b * .27, { seg: 6 });
+                        box(.8, .5, .04, WOOD, 0, .06, -.27); box(.82, .07, .05, VERM, 0, .82, .29); box(.3, .12, .03, '#1f3d36', 0, .74, .33); box(.22, .03, .02, GOLD, 0, .785, .35, { v: 0 });
+                        for (let i = 0; i < 6; i++) { // two tiled slopes, corners swept up
+                            const u = Math.abs(i - 2.5) / 2.5, curl = u * u * .1, x = -.44 + i * .176;
+                            for (const s of [-1, 1]) {
+                                box(.17, .04, .46, TILE, x, 1.06 + curl, s * .2, { rx: s * .5, mid: 1, v: .1 });
+                                box(.03, .035, .46, RIB, x, 1.09 + curl, s * .2, { rx: s * .5, mid: 1 });
+                            }
+                        }
+                        box(.9, .07, .08, RIB, 0, 1.17, 0); for (const s of [-1, 1]) box(.05, .16, .07, VERM, s * .47, 1.2, 0, { rz: -s * .5 });
+                        for (const [y, zz] of [[.2, .3], [.34, .12]]) { box(.76, .06, .22, WOOD, 0, y, zz); for (let i = 0; i < 6; i++) ball(.058, pick(['#e25b4a', '#f0a23c', '#7daf4a', '#f2c14e']), -.3 + i * .12, y + .1, zz, { det: 0 }); }
+                        box(.76, .2, .4, '#8a5c3e', 0, 0, .2, { v: .08 });
+                        lantern(-.36, .56, .36, .75, true); lantern(.36, .56, .36, .75, false);
+                    } else if (k === 1) {
+                        cyl(.022, .026, 1.12, WOOD, 0, 0, -.06, { seg: 6 });
+                        cyl(.04, .56, .26, '#c8382c', 0, .96, -.06, { seg: 8, v: .03 }); cyl(.57, .57, .035, GOLD, 0, .94, -.06, { seg: 8 });
+                        ball(.045, GOLD, 0, 1.26, -.06, { det: 0, v: 0 });
+                        box(.78, .3, .36, '#6e4631', 0, 0, .06, { v: .08 }); box(.84, .04, .42, WOOD, 0, .3, .06);
+                        for (const [x, n] of [[-.22, 4], [.06, 3]]) { for (let i = 0; i < n; i++) cyl(.12, .125, .065, i % 2 ? '#d9bd8c' : '#ead6b4', x, .34 + i * .068, .06, { seg: 10 }); }
+                        for (const x of [.24, .34]) ball(.05, '#f7f1e6', x, .38, .1, { det: 0, sy: .8 });
+                        addSmoke(-.22, .7, .06);
+                        for (const x of [-.24, .24]) cyl(.075, .085, .15, '#9b6a44', x, 0, .4, { seg: 7 });
+                    } else {
+                        for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.022, .026, b > 0 ? .8 : 1, WOOD, a * .38, 0, b * .28, { seg: 5 });
+                        box(.86, .03, .72, '#2f5f7a', 0, .91, 0, { rx: .28, mid: 1, v: .03 }); // one plain indigo cloth, weighted at the hem
+                        for (let i = 0; i < 5; i++) box(.15, i % 2 ? .1 : .14, .015, i % 2 ? '#d9e2dc' : '#2f5f7a', -.34 + i * .17, i % 2 ? .7 : .66, .35, { v: 0 });
+                        box(.76, .16, .5, '#7a5238', 0, 0, .06, { v: .08 }); box(.76, .16, .24, '#8a5c3e', 0, .16, -.08, { v: .08 });
+                        for (let i = 0; i < 4; i++) { const h = .13 + (i % 2) * .05; cyl(.05, .075, h, pick([JADE, '#c4794a', '#5b7f9c', '#e8e2d2']), -.27 + i * .18, .32, -.08, { seg: 8 }); cyl(.035, .035, .03, '#a2332a', -.27 + i * .18, .32 + h, -.08, { seg: 6 }); }
+                        for (let i = 0; i < 3; i++) cyl(.09, .1, .15, pick(['#6b4a38', '#4d6b62']), -.24 + i * .24, .16, .2, { seg: 8 });
+                        place(.42, 0, -.3, -Math.PI / 2, () => banner(0, 0, '#c8382c', .95));
+                    }
                 });
-                addSmoke(.05, .8, 0); lantern(.42, .5, 1.42, .8, true); lantern(.42, .5, -1.42, .8, false);
             },
             warehouse() { // brick granary; stepped horse-head gables face the street
                 box(3.2, .1, 1.55, STONE, 0, 0, 0, { v: .1 });
@@ -23898,14 +23972,15 @@ registerTownKit({
                 box(0.3, 0.26, 0.3, PALE, -1.05, 0.12, 0.28);
             },
             // Three canopy stalls along z. Each is about 0.9 deep, 0.95 wide and 1 high.
-            market() {
-                const roof = [WHITE, PALE, GREY];
-                for (let k = 0; k < 3; k++) {
-                    place(0, 0, -1 + k, 0, () => {
+            market({ stalls }) {
+                const roof = [WHITE, '#3f8f9c', '#d98a4a'];
+                for (const [k, z0] of stalls) {
+                    place(0, 0, z0, 0, () => {
                         for (const x of [-0.36, 0.36]) for (const z of [-0.4, 0.4]) box(0.08, 1, 0.08, STEEL, x, 0, z);
                         box(0.9, 0.1, 0.95, roof[k], 0, 0.9, 0);
                         box(0.94, 0.06, 0.99, ORANGE, 0, 0.86, 0);
                         box(0.46, 0.42, 0.7, PALE, 0.14, 0, 0);
+                        box(0.05, 0.08, 0.8, WARM, 0.46, 0.84, 0, { b: 'lamp', v: 0 }); // light strip under the eave
                         box(0.32, 0.4, 0.32, k === 1 ? GREY : WHITE, -0.24, 0, -0.2);
                         box(0.36, 0.08, 0.36, ORANGE, -0.24, 0.28, -0.2);
                         if (k === 0) {
@@ -24115,12 +24190,23 @@ registerTownKit({
             },
             lamp(big) {
                 const h = big ? 1.25 : 0.78;
-                box(0.22, 0.08, 0.22, GREY, 0, 0, 0);
-                cyl(0.07, 0.08, h, PALE, 0, 0.08, 0, { seg: 6 });
-                cyl(0.11, 0.11, 0.08, ORANGE, 0, h * 0.45, 0, { seg: 6 });
-                box(0.26, 0.18, 0.26, INK, 0, h, 0);
-                box(0.16, 0.12, 0.16, WARM, 0, h + 0.02, 0, { b: 'lamp', v: 0 });
-                if (big) addLamp(0, h + 0.16, 0);
+                box(0.24, 0.08, 0.24, GREY, 0, 0, 0);
+                cyl(0.035, 0.055, h, STEEL, 0, 0.08, 0, { seg: 6 });
+                box(0.1, 0.07, 0.1, ORANGE, 0, 0.08, 0);
+                if (!big) { // path light: a bright globe under a small cap
+                    cyl(0.1, 0.1, 0.2, WARM, 0, h, 0, { seg: 8, b: 'lamp', v: 0 });
+                    cyl(0.05, 0.16, 0.06, WHITE, 0, h + 0.2, 0, { seg: 8 });
+                    return;
+                }
+                // street light: two arms with long glowing tubes, a solar panel on top
+                box(0.07, 0.05, 0.78, STEEL, 0, h, 0);
+                for (const s of [-1, 1]) {
+                    cyl(0.085, 0.085, 0.36, WARM, 0, h + 0.02, s * 0.32, { rx: Math.PI / 2, mid: 1, seg: 8, b: 'lamp', v: 0 });
+                    for (const e of [0.12, 0.52]) cyl(0.1, 0.1, 0.05, WHITE, 0, h + 0.02, s * e, { rx: Math.PI / 2, mid: 1, seg: 8 });
+                }
+                box(0.3, 0.03, 0.3, '#14384c', 0, h + 0.16, 0, { rx: -0.45, mid: 1 });
+                cyl(0.02, 0.02, 0.1, STEEL, 0, h + 0.05, 0, { seg: 5 });
+                addLamp(0, h - 0.1, 0);
             },
             wall() {
                 for (const z of [-0.42, 0.42]) {
@@ -24432,8 +24518,8 @@ registerTownKit({
                     addLamp(1.36, 1.2, 0, CYAN);
                 }
             },
-            market() { // three street stalls along z, each about 0.95 by 0.9 and 1 high
-                [[MAG, -1], [CYAN, 0], [ACID, 1]].forEach(([hex, z], k) => {
+            market({ stalls }) { // street stalls along z, each about 0.95 by 0.9 and 1 high
+                stalls.map(([k, z]) => [[MAG, CYAN, ACID][k], z, k]).forEach(([hex, z, k]) => {
                     box(.7, .42, .82, CONC2, -.02, 0, z);
                     box(.76, .05, .86, '#6a737c', -.02, .42, z);
                     box(.08, .5, .84, INK, -.36, .42, z);
@@ -25019,8 +25105,8 @@ registerTownKit({
                 addLamp(fx + 0.14, 0.7, -0.1, '#ffd9a0');
                 crow(info.ox + 0.25, info.peak - 0.02, info.oz, 0.8);
             },
-            market() {
-                [[0, -1], [1, 0], [2, 1]].forEach(([kind, z]) => place(0, 0, z, Math.PI / 2, () => stall(kind)));
+            market({ stalls }) {
+                stalls.forEach(([kind, z]) => place(0, 0, z, Math.PI / 2, () => stall(kind)));
             },
             warehouse() { // long stone store with buttresses and a low roof
                 const w = 3.5, d = 1.58, top = 1.6;
@@ -25415,14 +25501,14 @@ registerTownKit({
                 place(0, 0, .8, 0, () => eave(2.5, .9, .28)); bamboo(-1, 1.05);
                 cyl(.018, .022, 1, WOOD, 1.45, 0, -.72); cyl(.02, .42, .2, RED, 1.45, .95, -.72, { seg: 12, v: .05 }); box(.26, .16, .6, '#b3261e', 1.4, 0, -.45, { v: 0 });
             },
-            market() {
-                [['#2f5f86', -1], ['#b23a35', 0], ['#5a7d4a', 1]].forEach(([c, z], k) => place(0, 0, z, Math.PI / 2, () => {
+            market({ stalls }) {
+                stalls.map(([k, z]) => [['#2f5f86', '#b23a35', '#5a7d4a'][k], z, k]).forEach(([c, z, k]) => place(0, 0, z, Math.PI / 2, () => {
                     for (const a of [-1, 1]) for (const b of [-1, 1]) cyl(.024, .024, b < 0 ? 1 : .86, '#a98a52', a * .4, 0, b * .32);
                     box(.98, .035, .94, '#c9ae74', 0, .95, 0, { rx: .15, v: .1 }); for (let i = 0; i < 7; i++) box(.02, .03, .94, '#a98a52', -.42 + i * .14, .975, 0, { rx: .15 });
                     place(0, 0, .26, 0, () => noren(0, .58, .8, c, .24)); box(.76, .3, .42, '#8a6142', 0, 0, .08);
                     for (let i = 0; i < 12; i++) ball(.05, pick([['#9fb8c4', '#d2dde0'], ['#e8803a', '#d9483b'], ['#7fa24c', '#f3eee0']][k]), -.3 + (i % 6) * .12, .33, Math.floor(i / 6) * .15, { det: 0 });
                 }));
-                chochin(.4, .55, 1.42);
+                chochin(.4, .55, stalls.length / 2 - .08);
             },
             workshop() {
                 place(-.35, 0, 0, 0, () => {
@@ -25778,7 +25864,7 @@ registerTownKit({
                 winZ(0.3, 1.35, d / 2, 0.32, 0.42, true, 1);
                 cyl(0.06, 0.08, 0.4, COPPER, -0.7, wall, -0.35, { seg: 6 });
             },
-            market() {
+            market({ stalls }) {
                 const goods = (kind) => {
                     if (kind === 0) {
                         for (const gz of [-0.24, 0.02, 0.26]) gear(0.12, 0.54, gz, 0.13, gz === 0.02 ? COPPER : BRASS, 'y');
@@ -25793,7 +25879,7 @@ registerTownKit({
                         ball(0.12, SOOT, 0.14, 0.574, 0.28, { det: 0, sy: 0.7 });
                     }
                 };
-                for (const [kind, z] of [[0, -1], [1, 0], [2, 1]]) place(0, 0, z, 0, () => {
+                for (const [kind, z] of stalls) place(0, 0, z, 0, () => {
                     const wz = 0.92, dx = 0.88, h = 1, rise = 0.2, run = dx / 2;
                     const L = Math.hypot(rise, run), ang = Math.atan2(rise, run);
                     for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, h, 0.06, IRON, b * (dx / 2 - 0.03), 0, a * (wz / 2 - 0.03));
@@ -25812,7 +25898,7 @@ registerTownKit({
                         addLamp(0, 0.92, 0, '#ffb15a');
                     }
                 });
-                box(0.08, 0.08, 2.95, IRON, 0, 1.16, 0);
+                box(0.08, 0.08, stalls.length - 0.05, IRON, 0, 1.16, 0);
             },
             warehouse() {
                 const w = 3.55, d = 1.72, wall = 1.55, fx = w / 2;
@@ -26341,26 +26427,41 @@ registerTownKit({
                 drum(0.4, 0, 0.9, SHEET3);
                 addLamp(1.15, 1.05, 0, '#ff9a3c');
             },
-            market() {
-                const cloths = ['#d2652a', '#2c6b4a', '#3a6578'];
-                for (let k = 0; k < 3; k++) place(0, 0, -1 + k, 0, () => {
-                    const cloth = cloths[k];
-                    for (const x of [-0.38, 0.38]) for (const z of [-0.4, 0.4]) cyl(0.055, 0.06, x < 0 ? 1.0 : 0.82, IRON, x, 0, z, { seg: 5 });
-                    box(0.62, 0.4, 0.82, WOOD, -0.02, 0, 0, { v: 0.1 });
-                    box(0.66, 0.045, 0.86, WOOD2, -0.02, 0.4, 0);
-                    box(0.9, 0.05, 0.95, cloth, 0, 0.9, 0, { rz: -0.2, mid: 1, v: 0.06 });
-                    box(0.04, 0.18, 0.9, cloth, 0.44, 0.62, 0);
+            market({ stalls }) { // scrap stalls: corrugated tin, a patched lean-to, a torn tarp over a car wreck
+                // Corrugated roof: overlapping sheets with ridges, falling towards the front (+x). `gap` leaves one out.
+                const tin = (y, tilt, colors, gap = -1) => {
+                    for (let i = 0; i < 5; i++) {
+                        if (i === gap) { box(0.92, 0.03, 0.05, WOOD3, 0, y - 0.02, -0.38 + i * 0.19, { rz: -tilt, mid: 1 }); continue; }
+                        const skew = (rnd() - 0.5) * 0.09, long = 0.94 + rnd() * 0.14;
+                        box(long, 0.025, 0.2, colors[i % colors.length], 0.02, y + (i % 2) * 0.014, -0.38 + i * 0.19, { rz: -tilt, ry: skew, mid: 1, v: 0.14 });
+                        for (const s of [-0.055, 0.055]) box(long, 0.03, 0.03, colors[(i + 1) % colors.length], 0.02, y + 0.022 + (i % 2) * 0.014, -0.38 + i * 0.19 + s, { rz: -tilt, ry: skew, mid: 1, v: 0.14 });
+                    }
+                };
+                for (const [k, z0] of stalls) place(0, 0, z0, 0, () => {
+                    for (const z of [-0.3, 0, 0.3]) ball(0.035, '#ffd29a', 0.5, z ? 0.72 : 0.68, z, { det: 0, b: 'lamp', v: 0 }); // salvaged bulbs along the eave
                     if (k === 0) {
-                        for (let i = 0; i < 5; i++) cyl(0.055, 0.055, 0.12, pick([RUST, SHEET, '#3f6d8c']), -0.22 + i * 0.11, 0.445, (i % 2) * 0.14, { seg: 6 });
+                        for (const [x, z, h, lean] of [[-0.38, -0.4, 1.02, 0.03], [-0.38, 0.4, 1, -0.05], [0.38, -0.38, 0.76, 0.07], [0.36, 0.4, 0.8, -0.04]]) box(0.06, h, 0.06, WOOD3, x, 0, z, { rx: lean, v: 0.12 });
+                        tin(0.92, 0.26, [RUST, SHEET3, RUST2, SHEET, RUST], 3);
+                        for (const z of [-0.26, 0.26]) drum(0.06, 0, z, z < 0 ? RUST2 : SHEET3);
+                        box(0.42, 0.05, 0.9, WOOD2, 0.06, 0.33, 0, { rz: 0.03, v: 0.12 });
+                        for (let i = 0; i < 5; i++) cyl(0.05, 0.05, 0.11, pick([RUST, SHEET, '#3f6d8c', '#b8a25a']), 0.02 + (i % 2) * 0.12, 0.39, -0.3 + i * 0.14, { seg: 6 });
+                        tyreFlat(0.02, 0.98, -0.2); // keeps the roof from flying off
                     } else if (k === 1) {
-                        for (const [x, z] of [[-0.16, 0.02], [0.06, 0.08], [0.18, -0.06]]) box(0.16, 0.12, 0.14, WOOD2, x, 0.445, z, { v: 0.1 });
-                        cyl(0.1, 0.12, 0.14, IRON2, 0.02, 0.445, -0.12, { seg: 6 });
-                        addSmoke(0.02, 0.64, -0.12);
-                        ball(0.06, '#ffd29a', 0, 0.82, 0, { det: 0, b: 'lamp', v: 0 });
-                        addLamp(0, 0.85, 0, '#ff9a3c');
+                        for (const [x, z, h] of [[-0.38, -0.4, 1.06], [-0.38, 0.4, 0.98], [0.38, -0.4, 0.8], [0.38, 0.38, 0.72]]) cyl(0.035, 0.045, h, IRON, x, 0, z, { seg: 5 });
+                        box(0.04, 0.62, 0.86, SHEET3, -0.4, 0.1, 0, { v: 0.14 }); box(0.05, 0.3, 0.34, RUST, -0.42, 0.34, 0.16, { rx: 0.12, v: 0.1 });
+                        tin(0.91, 0.24, [SHEET, RUST3, SHEET2, RUST, SHEET3]);
+                        box(0.34, 0.02, 0.3, '#3a6578', 0.12, 0.945, 0.16, { rz: -0.24, ry: 0.25, mid: 1 });
+                        for (const y of [0, 0.13, 0.26]) box(0.5, 0.09, 0.8, WOOD, 0, y, 0, { ry: (y - 0.13) * 0.3, v: 0.16 });
+                        cyl(0.13, 0.11, 0.16, IRON2, 0.02, 0.36, -0.16, { seg: 7 }); addSmoke(0.02, 0.6, -0.16);
+                        for (const z of [0.1, 0.26]) box(0.16, 0.12, 0.12, WOOD2, 0.04, 0.35, z, { v: 0.12 });
+                        ball(0.06, '#ffd29a', 0.3, 0.68, 0, { det: 0, b: 'lamp', v: 0 }); addLamp(0.3, 0.68, 0, '#ff9a3c');
                     } else {
-                        for (let i = 0; i < 4; i++) box(0.16, 0.05, 0.22, i % 2 ? SHEET : RUST, -0.22 + i * 0.14, 0.445, 0, { ry: 0.15 });
-                        box(0.18, 0.16, 0.14, WOOD, 0.12, 0.445, 0.12);
+                        place(-0.08, 0, 0, 0, () => hulk('#8a5a3a'));
+                        for (const [x, z, h, lean] of [[-0.4, -0.42, 1.04, 0], [-0.38, 0.42, 0.96, 0.05], [0.42, -0.4, 0.74, -0.06], [0.4, 0.42, 0.84, 0.04]]) box(0.045, h, 0.045, WOOD3, x, 0, z, { rx: lean });
+                        for (const [z, w, y, hex] of [[-0.31, 0.32, 0.88, '#7c6a4a'], [0.01, 0.34, 0.84, '#6d6148'], [0.31, 0.3, 0.9, '#7c6a4a']]) box(0.9, 0.025, w, hex, 0, y, z, { rz: -0.22, rx: (z > 0 ? -1 : 1) * 0.1, mid: 1, v: 0.08 });
+                        for (const [z, h] of [[-0.36, 0.2], [-0.2, 0.1], [-0.04, 0.26], [0.16, 0.12], [0.32, 0.22]]) box(0.02, h, 0.12, '#6d6148', 0.45, 0.76 - h, z, { v: 0.1 });
+                        for (let i = 0; i < 4; i++) box(0.14, 0.05, 0.13, i % 2 ? SHEET : RUST, -0.02 + (i % 2) * 0.1, 0.36, -0.26 + i * 0.16, { ry: i * 0.5, v: 0.1 });
+                        tyreFlat(0.36, 0, 0.26);
                     }
                 });
             },
@@ -26599,7 +26700,8 @@ registerTownKit({
                     box(0.2, 0.1, 0.2, '#5a5854', 0, 0, 0, { v: 0.08 });
                     cyl(0.055, 0.07, 1.05, IRON, 0, 0.1, 0, { seg: 6 });
                     cyl(0.16, 0.14, 0.24, RUST2, 0, 1.05, 0, { seg: 7, v: 0.1 });
-                    cyl(0.1, 0.1, 0.12, '#ff9a3c', 0, 1.16, 0, { seg: 6, b: 'lamp', v: 0 });
+                    ball(0.12, '#ff9a3c', 0, 1.31, 0, { det: 0, b: 'lamp', v: 0 });
+                    ball(0.06, '#ffd29a', 0.03, 1.42, 0, { det: 0, b: 'lamp', v: 0 });
                     addLamp(0, 1.22, 0, '#ff7a3a');
                     return;
                 }

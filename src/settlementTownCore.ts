@@ -378,7 +378,9 @@ function layGround(plan: Plan, sites: Site[], at: Map<string, Site>, f: number, 
     }
 }
 
-function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number, minY: number): Array<[number, number]> {
+interface MarketSpot { x: number; y: number; label: string }
+
+function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number, minY: number): { doors: Array<[number, number]>; markets: MarketSpot[] } {
     const owner = Array.from({ length: plan.depth }, () => Array<number>(plan.width).fill(-1));
     const spots = sites.filter((s) => s.role === 'building' || s.role === 'well');
     spots.forEach((s, i) => {
@@ -386,6 +388,7 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
     });
     const kept = new Set<string>(); // doorsteps other lots must leave open
     const doors: Array<[number, number]> = [];
+    const markets: MarketSpot[] = [];
     const mid = (f - 1) / 2;
     spots.forEach((s, i) => {
         const bx = (s.x - minX) * f + PAD;
@@ -396,7 +399,10 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
             return;
         }
         const type = settlementBuildingType(s.code, s.label);
-        const [deep, wide] = SETTLEMENT_BUILDING_LOTS[type];
+        const isMarket = type === 'market';
+        const taste = hashStringToSeed(s.label);
+        const deep = SETTLEMENT_BUILDING_LOTS[type][0];
+        const wide = isMarket ? 2 + (taste % 2) : SETTLEMENT_BUILDING_LOTS[type][1]; // a row of two or three stalls
         const free = (x: number, y: number): boolean => plan.inside(x, y) && plan.lot[y][x] < 0
             && (owner[y][x] === i || owner[y][x] < 0) && '.pr'.includes(plan.cells[y][x]);
         let best: { x: number; y: number; w: number; d: number; front: number; score: number } | undefined;
@@ -432,8 +438,12 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
                             const step = plan.side(x, y, w, d, front);
                             const open = step.filter(([a, b]) => plan.walkable(a, b)).length / step.length;
                             const own = step.filter(([a, b]) => plan.inside(a, b) && (owner[b][a] === i || owner[b][a] < 0)).length / step.length;
-                            const off = Math.hypot(x + (w - 1) / 2 - bx - mid, y + (d - 1) / 2 - by - mid);
-                            const score = Math.min(1, lotScale(type, w, d, front)) * 10 + open * 3 + own * 3
+                            // Stalls line the back edge of their square, so the square in front stays open.
+                            const back = isMarket ? STEP[front].map((v) => -v * mid) : [0, 0];
+                            const off = Math.hypot(x + (w - 1) / 2 - bx - mid - back[0], y + (d - 1) / 2 - by - mid - back[1])
+                                - (isMarket && front === taste % 5 % 2 ? 1 : 0);
+                            const size = isMarket ? (front % 2 ? w : d) / wide : Math.min(1, lotScale(type, w, d, front));
+                            const score = size * 10 + open * 3 + own * 3
                                 - off * 1.2 - FRONT_BIAS[front] * 0.6 - w * d * 0.05;
                             if (!best || score > best.score) { best = { x, y, w, d, front, score }; }
                         }
@@ -443,14 +453,39 @@ function placeSparseBuildings(plan: Plan, sites: Site[], f: number, minX: number
         }
         best = best ?? squeeze();
         if (!best) { return; }
-        if (type === 'market') { plan.fill(bx, by, f, f, 'p'); }
+        if (isMarket) { plan.fill(bx, by, f, f, 'p'); markets.push({ x: bx + mid, y: by + mid, label: s.label }); }
         plan.addBuilding(type, best.x, best.y, best.w, best.d, best.front, s.label);
         const step = plan.side(best.x, best.y, best.w, best.d, best.front).filter(([a, b]) => plan.walkable(a, b));
         // Never a cell some other place still has to stand on.
         for (const [a, b] of step) { if (owner[b][a] < 0 || owner[b][a] === i) { kept.add(`${a},${b}`); } }
         if (step.length) { doors.push(step[Math.floor(step.length / 2)]); }
     });
-    return doors;
+    return { doors, markets };
+}
+
+/** A market spills into the streets: single and double stalls on free ground, right at a road, facing it. */
+function placeStreetStalls(plan: Plan, markets: readonly MarketSpot[]): void {
+    for (const market of markets) {
+        const seed = hashStringToSeed(`${market.label}:street`);
+        for (const n of seed % 3 === 0 ? [1, 2] : seed % 3 === 1 ? [1, 1] : [2, 1]) {
+            let best: { x: number; y: number; w: number; d: number; front: number; far: number } | undefined;
+            for (let front = 0; front < 4; front++) {
+                const [w, d] = front % 2 ? [n, 1] : [1, n];
+                for (let y = PAD; y <= plan.depth - PAD - d; y++) {
+                    for (let x = PAD; x <= plan.width - PAD - w; x++) {
+                        const far = Math.hypot(x - market.x, y - market.y) + FRONT_BIAS[front] + (hashStringToSeed(`${seed}:${x},${y}`) % 100) / 50;
+                        if (far > 8 || (best && far >= best.far)) { continue; }
+                        const own = Array.from({ length: n }, (_, i): [number, number] => (front % 2 ? [x + i, y] : [x, y + i]));
+                        const clear = own.every(([a, b]) => plan.get(a, b) === '.' && plan.lot[b][a] < 0
+                            && STEP.every(([dx, dy]) => !plan.inside(a + dx, b + dy) || plan.lot[b + dy][a + dx] < 0));
+                        if (!clear || !plan.side(x, y, w, d, front).every(([a, b]) => 'pr'.includes(plan.get(a, b) ?? '-'))) { continue; }
+                        best = { x, y, w, d, front, far };
+                    }
+                }
+            }
+            if (best) { plan.addBuilding('market', best.x, best.y, best.w, best.d, best.front, market.label); }
+        }
+    }
 }
 
 /** Links every doorstep and gate into one road net; crosses water only where it has to. */
@@ -569,8 +604,9 @@ export function buildSettlementTownPlan(
         plan = new Plan(Math.min(MAX_TOWN_SIZE + pad, spanX * f + pad), Math.min(MAX_TOWN_SIZE + pad, spanY * f + pad));
         const at = new Map(sites.map((s) => [`${s.x},${s.y}`, s]));
         layGround(plan, sites, at, f, minX, minY, spanX, spanY);
-        const doors = placeSparseBuildings(plan, sites, f, minX, minY);
+        const { doors, markets } = placeSparseBuildings(plan, sites, f, minX, minY);
         layRoads(plan, doors);
+        placeStreetStalls(plan, markets);
         toCell = (x, y) => [
             Math.max(0, Math.min(spanX - 1, x - minX)) * f + PAD + Math.floor(f / 2),
             Math.max(0, Math.min(spanY - 1, y - minY)) * f + PAD + Math.floor(f / 2),

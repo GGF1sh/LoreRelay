@@ -300,8 +300,8 @@ registerTownKit({
                 addLamp(fx + 0.14, 0.7, -0.1, '#ffd9a0');
                 crow(info.ox + 0.25, info.peak - 0.02, info.oz, 0.8);
             },
-            market() {
-                [[0, -1], [1, 0], [2, 1]].forEach(([kind, z]) => place(0, 0, z, Math.PI / 2, () => stall(kind)));
+            market({ stalls }) {
+                stalls.forEach(([kind, z]) => place(0, 0, z, Math.PI / 2, () => stall(kind)));
             },
             warehouse() { // long stone store with buttresses and a low roof
                 const w = 3.5, d = 1.58, top = 1.6;

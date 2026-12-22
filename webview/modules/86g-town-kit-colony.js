@@ -161,14 +161,15 @@ registerTownKit({
                 box(0.3, 0.26, 0.3, PALE, -1.05, 0.12, 0.28);
             },
             // Three canopy stalls along z. Each is about 0.9 deep, 0.95 wide and 1 high.
-            market() {
-                const roof = [WHITE, PALE, GREY];
-                for (let k = 0; k < 3; k++) {
-                    place(0, 0, -1 + k, 0, () => {
+            market({ stalls }) {
+                const roof = [WHITE, '#3f8f9c', '#d98a4a'];
+                for (const [k, z0] of stalls) {
+                    place(0, 0, z0, 0, () => {
                         for (const x of [-0.36, 0.36]) for (const z of [-0.4, 0.4]) box(0.08, 1, 0.08, STEEL, x, 0, z);
                         box(0.9, 0.1, 0.95, roof[k], 0, 0.9, 0);
                         box(0.94, 0.06, 0.99, ORANGE, 0, 0.86, 0);
                         box(0.46, 0.42, 0.7, PALE, 0.14, 0, 0);
+                        box(0.05, 0.08, 0.8, WARM, 0.46, 0.84, 0, { b: 'lamp', v: 0 }); // light strip under the eave
                         box(0.32, 0.4, 0.32, k === 1 ? GREY : WHITE, -0.24, 0, -0.2);
                         box(0.36, 0.08, 0.36, ORANGE, -0.24, 0.28, -0.2);
                         if (k === 0) {
@@ -378,12 +379,23 @@ registerTownKit({
             },
             lamp(big) {
                 const h = big ? 1.25 : 0.78;
-                box(0.22, 0.08, 0.22, GREY, 0, 0, 0);
-                cyl(0.07, 0.08, h, PALE, 0, 0.08, 0, { seg: 6 });
-                cyl(0.11, 0.11, 0.08, ORANGE, 0, h * 0.45, 0, { seg: 6 });
-                box(0.26, 0.18, 0.26, INK, 0, h, 0);
-                box(0.16, 0.12, 0.16, WARM, 0, h + 0.02, 0, { b: 'lamp', v: 0 });
-                if (big) addLamp(0, h + 0.16, 0);
+                box(0.24, 0.08, 0.24, GREY, 0, 0, 0);
+                cyl(0.035, 0.055, h, STEEL, 0, 0.08, 0, { seg: 6 });
+                box(0.1, 0.07, 0.1, ORANGE, 0, 0.08, 0);
+                if (!big) { // path light: a bright globe under a small cap
+                    cyl(0.1, 0.1, 0.2, WARM, 0, h, 0, { seg: 8, b: 'lamp', v: 0 });
+                    cyl(0.05, 0.16, 0.06, WHITE, 0, h + 0.2, 0, { seg: 8 });
+                    return;
+                }
+                // street light: two arms with long glowing tubes, a solar panel on top
+                box(0.07, 0.05, 0.78, STEEL, 0, h, 0);
+                for (const s of [-1, 1]) {
+                    cyl(0.085, 0.085, 0.36, WARM, 0, h + 0.02, s * 0.32, { rx: Math.PI / 2, mid: 1, seg: 8, b: 'lamp', v: 0 });
+                    for (const e of [0.12, 0.52]) cyl(0.1, 0.1, 0.05, WHITE, 0, h + 0.02, s * e, { rx: Math.PI / 2, mid: 1, seg: 8 });
+                }
+                box(0.3, 0.03, 0.3, '#14384c', 0, h + 0.16, 0, { rx: -0.45, mid: 1 });
+                cyl(0.02, 0.02, 0.1, STEEL, 0, h + 0.05, 0, { seg: 5 });
+                addLamp(0, h - 0.1, 0);
             },
             wall() {
                 for (const z of [-0.42, 0.42]) {

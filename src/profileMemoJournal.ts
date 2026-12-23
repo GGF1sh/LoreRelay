@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { isValidCharacterId } from './characterId';
 import { writeJsonAtomicNoVscode as writeJson } from './campaignCombatAtomicWriteCore';
 
 /**
@@ -13,6 +14,7 @@ interface TimelineEntry { id?: unknown; role?: unknown; content?: unknown; edite
 export interface ProfileMemoSnapshot { notes: Record<string, string>; journal: ProfileMemoChange[] }
 
 const MAX_CHANGES = 400;
+const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 export const profileNotesPath = (ws: string) => path.join(ws, 'characters', 'dynamic_profiles.json');
 /** Outside runtime/, which Git Timeline ignores: each branch must carry the history of its own notes. */
 export const PROFILE_MEMO_JOURNAL_FILE = '.text-adventure/profile_memo_journal.json';
@@ -37,8 +39,19 @@ function parseJournal(raw: unknown): ProfileMemoChange[] {
 
 const readJournal = (ws: string) => parseJournal(readJson(profileJournalPath(ws)));
 
-export function captureProfileMemos(ws: string): ProfileMemoSnapshot {
-    return { notes: Object.fromEntries(readProfiles(ws)), journal: readJournal(ws) };
+/** A missing file is empty. A file that is there but cannot be read must not be taken for an empty one. */
+function readForSnapshot(file: string, empty: unknown): unknown {
+    if (!fs.existsSync(file)) return empty;
+    const stat = fs.lstatSync(file);
+    return stat.isFile() && stat.size <= MAX_SNAPSHOT_BYTES ? readJson(file) : undefined;
+}
+
+/** Undefined when a file is damaged: the checkpoint then holds no notes, and restoring it cannot wipe them. */
+export function captureProfileMemos(ws: string): ProfileMemoSnapshot | undefined {
+    return parseProfileMemoSnapshot({
+        notes: readForSnapshot(profileNotesPath(ws), {}),
+        journal: readForSnapshot(profileJournalPath(ws), []),
+    });
 }
 
 /** Undefined when the value is not a snapshot, as in checkpoints saved before notes were included. */
@@ -46,7 +59,22 @@ export function parseProfileMemoSnapshot(raw: unknown): ProfileMemoSnapshot | un
     const value = raw as { notes?: unknown; journal?: unknown } | null | undefined;
     if (!value || typeof value !== 'object' || !value.notes || typeof value.notes !== 'object' || Array.isArray(value.notes)
         || !Array.isArray(value.journal)) return undefined;
-    return { notes: Object.fromEntries(parseNotes(value.notes)), journal: parseJournal(value.journal) };
+    const snapshot = { notes: Object.fromEntries(parseNotes(value.notes)), journal: parseJournal(value.journal) };
+    return Buffer.byteLength(JSON.stringify(snapshot), 'utf8') <= MAX_SNAPSHOT_BYTES ? snapshot : undefined;
+}
+
+/** Notes straight from a GM reply. The turn is already accepted, so a wrong shape is skipped, never an error. */
+export function applyGmProfileUpdates(ws: string, entryId: string, updates: unknown): void {
+    if (!Array.isArray(updates)) return;
+    const notes: Record<string, string> = {};
+    for (const update of updates) {
+        if (isValidCharacterId(update?.characterId) && typeof update.dynamicProfile === 'string' && update.dynamicProfile.trim()) {
+            notes[update.characterId] = update.dynamicProfile;
+        }
+    }
+    if (!Object.keys(notes).length) return;
+    recordProfileMemoChanges(ws, entryId, notes);
+    writeJson(profileNotesPath(ws), { ...Object.fromEntries(readProfiles(ws)), ...notes });
 }
 
 /** Call before the notes are written. `updates` maps a character ID to its new note. */

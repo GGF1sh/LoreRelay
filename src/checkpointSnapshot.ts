@@ -109,11 +109,12 @@ export function captureCheckpointStateSnapshot(
         return undefined;
     }
 
+    const characterNotes = captureProfileMemos(workspaceRoot);
     return {
         format: CHECKPOINT_STATE_SNAPSHOT_FORMAT,
         gameState: cloneJson(gameState),
         ledgers,
-        characterNotes: captureProfileMemos(workspaceRoot),
+        ...(characterNotes ? { characterNotes } : {}),
     };
 }
 

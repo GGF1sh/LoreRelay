@@ -194,6 +194,15 @@ try {
     equal(restoreNotes(legacy), true, 'a checkpoint saved without notes still restores');
     equal(readJson(notesPath), { npc_mina: 'A' }, 'and leaves the notes to the rollback');
     equal('characterNotes' in snapshotCore.parseCheckpointStateSnapshot({ ...newer, characterNotes: { notes: [], journal: 1 } }), false, 'malformed notes are dropped');
+    const savedId = checkpoint.saveCheckpointFile(notesRoot, gameState.entries, 'damaged').id;
+    const savedPath = path.join(notesRoot, '.text-adventure', 'checkpoints', `${savedId}.json`);
+    const damaged = readJson(savedPath);
+    damaged.stateSnapshot.characterNotes = { notes: [], journal: 1 };
+    writeJson(savedPath, damaged);
+    equal('characterNotes' in checkpoint.loadCheckpointFile(notesRoot, savedId).stateSnapshot, false, 'the restore handler does not see malformed notes either');
+    fs.writeFileSync(notesPath, '{ "npc_mina": "A", ', 'utf8');
+    const unread = checkpoint.saveCheckpointFile(notesRoot, gameState.entries, 'unreadable notes');
+    equal('characterNotes' in checkpoint.loadCheckpointFile(notesRoot, unread.id).stateSnapshot, false, 'an unreadable notes file is not saved as empty notes');
 } finally {
     fs.rmSync(root, { recursive: true, force: true });
 }

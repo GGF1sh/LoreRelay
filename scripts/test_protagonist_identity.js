@@ -387,6 +387,12 @@ assert.equal(context.messageHistory[0].id, 'user-saved');
     view.messageHistory = [line('local-1', 'A'), line('local-2', 'B')];
     apply([line('host-1', 'A'), line('host-2', 'B')], false);
     assert.deepEqual(ids(), ['host-1', 'host-2']);
+    // The host has saved only the first two of three lines. The last one stays, in its place.
+    view.messageHistory = [line('local-1', 'A'), line('local-2', 'B'), line('local-3', 'A')];
+    apply([line('host-3', 'A'), line('host-4', 'B')], false);
+    assert.deepEqual(ids(), ['host-3', 'host-4', 'local-3']);
+    apply([line('host-3', 'A'), line('host-4', 'B'), line('host-5', 'A')], false);
+    assert.deepEqual(ids(), ['host-3', 'host-4', 'host-5']);
 }
 
 // A stale party id must not leave an instruction with nobody to act on it.

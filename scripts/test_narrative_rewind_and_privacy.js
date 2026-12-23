@@ -196,6 +196,24 @@ async function main() {
         memo.rollbackProfileMemos(w.ws, turns(404, 405), turns(404));
         assert.equal(w.note(), 'note 404');
         w.done();
+        // The turn is already accepted when its notes arrive: a wrong shape is skipped and never throws.
+        w = fresh();
+        w.put('A');
+        for (const wrong of [undefined, null, 'text', { npc_mina: 'B' }, [], [null, { characterId: '../x', dynamicProfile: 'B' }, { characterId: 'npc_mina', dynamicProfile: { a: 1 } }]]) {
+            memo.applyGmProfileUpdates(w.ws, 'turn-1', wrong);
+            assert.equal(w.note(), 'A');
+        }
+        assert.equal(fs.existsSync(memo.profileJournalPath(w.ws)), false, 'nothing noted, nothing recorded');
+        memo.applyGmProfileUpdates(w.ws, 'turn-1', [{ characterId: 'npc_mina', dynamicProfile: 'B' }, { characterId: 'npc_ren', dynamicProfile: 'C' }]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(memo.profileNotesPath(w.ws), 'utf8')), { npc_mina: 'B', npc_ren: 'C' });
+        memo.rollbackProfileMemos(w.ws, turns(1), []);
+        assert.deepEqual(JSON.parse(fs.readFileSync(memo.profileNotesPath(w.ws), 'utf8')), { npc_mina: 'A' });
+        for (const damaged of ['null', '[]']) {
+            fs.writeFileSync(memo.profileNotesPath(w.ws), damaged);
+            memo.applyGmProfileUpdates(w.ws, 'turn-2', [{ characterId: 'npc_mina', dynamicProfile: 'B' }]);
+            assert.equal(w.note(), 'B', 'a damaged notes file does not swallow the new note');
+        }
+        w.done();
         // Git Timeline ignores runtime/. The history must be committed with the notes it belongs to.
         assert.equal(memo.PROFILE_MEMO_JOURNAL_FILE.includes('/runtime/'), false);
         assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'gitManager.ts'), 'utf8'), /'characters\/',\s+PROFILE_MEMO_JOURNAL_FILE,/);

@@ -1093,15 +1093,22 @@ const mergedPlayerEntryIds = new Set();
 /** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
 function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
   if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
-  const matches = [];
+  let matches = [];
+  let between = false;
   for (let i = messageHistory.length - 1; i >= 0; i--) {
     const entry = messageHistory[i];
     if (isNonAnswerStatusEntry(entry)) continue;
     if (!entry || entry.role !== 'user') break;
     if (entry.id === hostEntry.id) return false;
-    if (samePlayerCopy(entry, hostEntry)) matches.push(i);
-    // Another saved line in between: the player really said the first one again later.
-    else if (hostIds && hostIds.has(entry.id)) break;
+    if (samePlayerCopy(entry, hostEntry)) {
+      // Another line came after this one, so the same words further down are a later line of their own.
+      if (between) matches = [];
+      between = false;
+      matches.push(i);
+    } else {
+      if (hostIds && hostIds.has(entry.id)) break;
+      between = true;
+    }
   }
   if (matches.length === 0) return false;
   const keepIndex = matches[matches.length - 1];

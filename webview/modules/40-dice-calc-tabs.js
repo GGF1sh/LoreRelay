@@ -198,6 +198,8 @@ function activateStatusPane(targetId) {
     return false;
   }
 
+  if (targetId !== 'pane-world' && typeof setWorldMapExpanded === 'function') { setWorldMapExpanded(false); } // it covers every tab
+
   document.querySelectorAll('#status-tabs .tab-btn').forEach(b => {
     const isActive = b.dataset.target === targetId;
     b.classList.toggle('active', isActive);

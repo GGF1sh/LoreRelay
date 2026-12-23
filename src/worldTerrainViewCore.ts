@@ -37,14 +37,20 @@ export function buildWorldTerrainView(forge: WorldForge, overmap: TileOvermap, f
     const isKnown = (id: string | null | undefined): id is string => Boolean(id) && (discovered.has(id as string) || rumored.has(id as string));
     const biomes = new Map(buildCartographyLayoutSpec(forge).regions.map((r) => [r.id, r.biome]));
     const knowsSea = [...biomes].some(([id, biome]) => isKnown(id) && (biome === 'sea' || biome === 'coast'));
-    /** The outer sea only exists because some region has a coast. Until one is known, the land under it is shown. */
+    const drawnWater = Boolean(forge.geography.waterways);
+    /**
+     * Open water has no owner. Where the world draws its own water, it belongs to the region around it. Otherwise
+     * it is an outer sea that only exists because some region has a coast: until one is known, the land under it is shown.
+     */
     const ownerAt = (x: number, y: number): string | null | undefined => {
         const id = tileOwnerRegionId(overmap, x, y);
-        return id === null && !knowsSea ? tileGroundRegionId(overmap, x, y) : id;
+        return id === null && (drawnWater || !knowsSea) ? tileGroundRegionId(overmap, x, y) : id;
     };
     const codeAt = (x: number, y: number): string => {
-        const under = tileOwnerRegionId(overmap, x, y) === null && !knowsSea && !forge.geography.waterways;
-        const biome = under ? biomes.get(tileGroundRegionId(overmap, x, y) ?? '') : undefined;
+        const ground = tileGroundRegionId(overmap, x, y) ?? '';
+        // Hearsay names a region's kind of land, not where its water lies.
+        const under = tileOwnerRegionId(overmap, x, y) === null && (drawnWater ? !discovered.has(ground) : !knowsSea);
+        const biome = under ? biomes.get(ground) : undefined;
         return under ? (biome && TILE_BIOME_CODES[biome]) || TILE_BIOME_CODES.other : overmap.tileRows[y][x];
     };
 

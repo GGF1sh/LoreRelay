@@ -304,6 +304,19 @@ function closeWorldRelief() {
     if (_relief && _relief.model) { _relief.model.dispose(); _relief.model = null; _relief.key = null; }
 }
 
+/** True while the 3D map shows the latest message, so nothing has to be drawn again. */
+function isReliefCurrent() {
+    return Boolean(_worldMapStyle === 'relief' && _relief && _relief.model && _relief.labelsFor === _tileOvermapMsg && reliefEl('stage').clientWidth);
+}
+
+/** Moves the 3D map to a marker. False = the 3D map is not on screen. */
+function focusReliefMarker(marker) {
+    if (!isReliefCurrent() || !_reliefView) { return false; }
+    Object.assign(_reliefView, { x: marker.x + 0.5, z: marker.y + 0.5, moved: true });
+    renderRelief();
+    return true;
+}
+
 /** Shows the 3D map in the tile map's panel. False = not possible here, use the painted map. */
 function drawWorldRelief(msg) {
     const panel = reliefEl('');
@@ -460,7 +473,7 @@ function startReliefMotion() {
 
 function reliefTick(now) {
     _reliefFrame = null;
-    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !reliefEl('canvas').clientWidth) { return; }
+    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !_relief.model.hasMotion || !reliefEl('canvas').clientWidth) { return; }
     if (now - _reliefLast >= TOWN_FRAME_MS && townCanvasOnScreen(reliefEl('canvas'))) {
         _reliefLast = now;
         _relief.model.animate(now / 1000);
@@ -472,6 +485,7 @@ function reliefTick(now) {
 function moveRelief(change) {
     const v = _reliefView;
     if (!v || !_relief || !_relief.model) { return; }
+    v.moved = true;
     const t = _relief.model.field;
     if (change.zoom) { v.distance = Math.max(7, Math.min(150, v.distance * change.zoom)); }
     if (change.yaw !== undefined) { v.yaw = change.yaw; }
@@ -593,7 +607,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => {
             if (worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !stage.clientWidth) { return; }
-            if (_relief && _relief.model) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
+            if (isReliefCurrent()) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
         }).observe(stage);
     }
 });

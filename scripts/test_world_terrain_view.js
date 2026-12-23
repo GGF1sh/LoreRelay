@@ -77,10 +77,34 @@ assert.ok(outerSea > 0, 'the outer sea shows once a coast is known');
     assert.deepStrictEqual([...new Set(seen)].sort(), [UNKNOWN_TERRAIN_CODE, 's']);
 }
 
+// Drawn water stays put: hearing of a coast elsewhere changes nothing in discovered land, and hearsay gives no water away.
+{
+    const lake = (k) => {
+        const forge = world();
+        Object.assign(forge.geography.regions[1], { type: 'plains', biome: 'plains' });
+        forge.geography.waterways = { roads: [], seaRows: Array.from({ length: 128 }, (_, y) => Array.from({ length: 128 }, (_, x) => (k && x > 50 && x < 90 && y > 20 && y < 70 ? '1' : '0')).join('')) };
+        return forge;
+    };
+    const water = (view, id) => {
+        const mark = String.fromCharCode(48 + view.regions.findIndex((r) => r.id === id));
+        return view.codes.map((row, y) => [...row].map((c, x) => (c === 's' && view.owners[y][x] === mark ? `${x},${y}` : '')).join(' ')).join(' ').split(/ +/).filter(Boolean).join(' ');
+    };
+    const alone = water(terrain(lake(1), fogOf(['wood'])), 'wood');
+    assert.ok(alone.split(' ').length > 100, 'the lake of a discovered region is drawn, its middle too');
+    for (const fog of [fogOf(['wood'], ['coast']), fogOf(['wood', 'coast'])]) { assert.strictEqual(water(terrain(lake(1), fog), 'wood'), alone); }
+    assert.deepStrictEqual(terrain(lake(1), fogOf([], ['wood'])).codes, terrain(lake(0), fogOf([], ['wood'])).codes);
+}
+
 // A region without coordinates: overlay markers follow the layout instead of piling up in the corner.
 const loose = world({ x: undefined, y: undefined });
 const spot = layout.buildCartographyLayoutSpec(loose).regions.find((r) => r.id === 'secret');
 assert.deepStrictEqual(resolveRegionTileCoords(loose, 'secret', 64), { x: Math.floor(spot.x / 1000 * 64), y: Math.floor(spot.y / 1000 * 64) });
+
+{
+    const many = world();
+    for (let i = 0; i < 30; i++) { many.geography.regions.push({ id: `far${i}`, name: 'Far', type: 'plains', biome: 'plains', connectedTo: [] }); }
+    assert.strictEqual(resolveRegionTileCoords(many, 'far29', 64), undefined, 'no place on the map: no marker in the corner');
+}
 
 // --- page -----------------------------------------------------------------------
 const modules = path.join(root, 'webview', 'modules');
@@ -181,6 +205,34 @@ assert.strictEqual(glade.placeId, undefined);
     assert.strictEqual(relief('_reliefDrag'), null, 'a release outside the view ends the drag');
     relief("_worldMapStyle = 'relief'; _relief = { model: { hasMotion: true } }; reliefTick(1000)");
     assert.strictEqual(relief('_reliefFrame'), null, 'no size: no loop');
+    relief("reliefEl('canvas')").clientWidth = 600;
+    relief('_relief.model.hasMotion = false; reliefTick(2000)');
+    assert.strictEqual(relief('_reliefFrame'), null, 'nothing moves: no loop');
+
+    // Without 3D the painted map takes over, pointer notes included. Choosing 3D again tries again.
+    const classes = () => { const set = new Set(); return { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle: (c, on = !set.has(c)) => { if (on) { set.add(c); } else { set.delete(c); } return on; } }; };
+    const panel = Object.assign(relief("document.getElementById('world-overmap')"), { classList: classes(), setAttribute() {}, removeAttribute() {}, showPopover() { this.open = true; }, hidePopover() { this.open = false; } });
+    Object.assign(relief("reliefEl('')"), { classList: classes() });
+    relief('_relief = null; window.painted = 0; drawPaintedWorldMap = () => { window.painted++; }; isThreeAvailable = () => true; createReliefRenderer = () => { throw new Error("no WebGL"); }; reportDioramaLoaderError = () => {}; drawTileOvermap = () => {}');
+    relief('(m) => { _tileOvermapMsg = m; }')(msg);
+    const button = { classList: classes(), setAttribute() {}, options: [1], value: '', addEventListener() {}, focus() {}, style: {} };
+    for (const name of ['glyph', 'painted', 'relief']) { elements.set(`world-overmap-style-${name}`, { ...button, classList: classes() }); }
+    elements.set('world-overmap-kit', button);
+    elements.set('world-overmap-expand', button);
+    const target = { parentElement: panel, style: {} };
+    assert.strictEqual(relief('drawWorldMapStyle')(msg, target), true);
+    assert.deepStrictEqual(relief('[_worldMapShown, window.painted, _reliefFailed]'), ['painted', 1, true]);
+    assert.ok(elements.get('world-overmap-style-painted').classList.contains('is-active') && !elements.get('world-overmap-style-relief').classList.contains('is-active'));
+    relief("setWorldMapStyle('relief')");
+    assert.strictEqual(relief('_reliefFailed'), false);
+
+    // Leaving the map ends the enlarged view and frees the model.
+    relief('setWorldMapExpanded(true); reliefEl("").classList.remove("hidden"); window.freed = 0; _relief = { model: { dispose() { window.freed++; } } };');
+    assert.ok(panel.open && panel.classList.contains('is-expanded'));
+    relief('leaveWorldMap()');
+    assert.ok(!panel.open && !panel.classList.contains('is-expanded'));
+    assert.deepStrictEqual(relief('[window.freed, _relief.model]'), [1, null]);
+    for (const bad of [{ cols: 0, rows: 0, codes: [], owners: [] }, { cols: 2, rows: 1, codes: ['pp'] }]) { assert.strictEqual(relief('worldTerrainOf')({ worldTerrain: bad }), null); }
 }
 
 console.log('test_world_terrain_view: all assertions passed');

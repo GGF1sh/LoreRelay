@@ -3018,6 +3018,8 @@ function activateStatusPane(targetId) {
     return false;
   }
 
+  if (targetId !== 'pane-world' && typeof setWorldMapExpanded === 'function') { setWorldMapExpanded(false); } // it covers every tab
+
   document.querySelectorAll('#status-tabs .tab-btn').forEach(b => {
     const isActive = b.dataset.target === targetId;
     b.classList.toggle('active', isActive);
@@ -9462,6 +9464,7 @@ function selectWorldLocationPin(locationId) {
     if (meta.fogVisibility === 'rumored' || meta.fogVisibility === 'unknown') { return; }
     const next = (_selectedPinId === locationId) ? null : locationId;
     _selectedPinId = next;
+    if (next && typeof setWorldMapExpanded === 'function') { setWorldMapExpanded(false); } // the details are beside the map
     syncWorldPinSelectionUi();
     renderWorldLocationDetailPanel();
     // Reuse World-pin selection for settlement diorama preview (does not travel).
@@ -9820,8 +9823,9 @@ function applyWorldMapModeVisibility() {
         // The canvas has zero width while its panel is hidden — draw after unhide.
         requestAnimationFrame(() => drawTileOvermap());
         if (typeof registerTileOvermapAnimation === 'function') { registerTileOvermapAnimation(); }
-    } else if (typeof unregisterTileOvermapAnimation === 'function') {
-        unregisterTileOvermapAnimation();
+    } else {
+        if (typeof unregisterTileOvermapAnimation === 'function') { unregisterTileOvermapAnimation(); }
+        if (typeof leaveWorldMap === 'function') { leaveWorldMap(); }
     }
     if (typeof syncVehicleTileHint === 'function') {
         syncVehicleTileHint(_worldViewMsg);
@@ -18061,6 +18065,7 @@ function registerTileOvermapAnimation() {
     _tileAnimRegistered = true;
     window.LR_anim.register('tile-overmap', (phase) => {
         _tileAnimPhase = phase;
+        if (typeof isReliefCurrent === 'function' && isReliefCurrent()) { return; } // the 3D map moves by itself
         drawTileOvermap();
     }, { fps: 10 });
 }
@@ -18187,8 +18192,8 @@ function showMapOverlayTooltip(marker, clientX, clientY, cluster) {
     const rect = panel.getBoundingClientRect();
     const left = Math.min(Math.max(clientX - rect.left + 8, 4), rect.width - 4);
     const top = Math.min(Math.max(clientY - rect.top - 28, 4), rect.height - 4);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
+    el.style.left = `${left + (panel.scrollLeft || 0)}px`;
+    el.style.top = `${top + (panel.scrollTop || 0)}px`;
 }
 
 /** Returns the full hit record ({ marker, cluster, px, py }) for the nearest marker/cluster under the cursor, or null. */
@@ -18538,12 +18543,13 @@ function syncVehicleTileHint(msg) {
 }
 
 function flashMapOverlayMarkerTooltip(marker) {
+    if (typeof focusReliefMarker === 'function' && focusReliefMarker(marker)) { return; }
     const hit = _overlayMarkerHits.find((h) => h.marker && h.marker.id === marker.id);
     if (!hit) { return; }
     const panel = document.getElementById('world-overmap');
     const canvas = document.getElementById('world-overmap-canvas');
     if (!panel || !canvas) { return; }
-    const rect = panel.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     showMapOverlayTooltip(marker, rect.left + hit.px, rect.top + hit.py, hit.cluster);
     window.setTimeout(() => hideMapOverlayTooltip(), 3200);
 }
@@ -18698,6 +18704,7 @@ function drawTileOvermap() {
     canvas.style.display = hasData ? 'block' : 'none';
     if (!hasData) {
         renderMapOverlayLegend(null);
+        if (typeof leaveWorldMap === 'function') { leaveWorldMap(); }
         return;
     }
 
@@ -21156,6 +21163,12 @@ function resolveDioramaViewKey(snapshot) {
     return key === _townFailedKey ? 'box' : key;
 }
 
+function setTownTime(t) {
+    t.town.setTime(_townPrefs.time);
+    t.townTime = _townPrefs.time;
+    t.renderer.shadowMap.needsUpdate = true;
+}
+
 function townCanvasOnScreen(canvas) {
     if (!canvas || !canvas.clientWidth) { return false; }
     // A folded <details> keeps its layout size in Chromium, so the width alone does not tell.
@@ -21195,6 +21208,7 @@ function showTownScene(snapshot) {
         const town = buildTownScene(snapshot.town, kit, { time: _townPrefs.time });
         town.camera = new THREE.PerspectiveCamera(TOWN_VIEW_FOV, t.camera.aspect, 1, 400);
         t.town = town;
+        t.townTime = _townPrefs.time;
         t.hitMeshes = town.hitMeshes;
         // The town stands still apart from sea and smoke, so its shadows are drawn once.
         t.renderer.shadowMap.autoUpdate = false;
@@ -21924,6 +21938,7 @@ function markDioramaSceneState(snapshot) {
 
 function ensureSettlementDioramaScene(snapshot) {
     if (_dioramaThree && !dioramaSceneChanged(snapshot)) {
+        if (_dioramaThree.town && _dioramaThree.townTime !== _townPrefs.time) { setTownTime(_dioramaThree); } // changed on the world map
         return _dioramaThree;
     }
 
@@ -22249,8 +22264,7 @@ function initSettlementDioramaControls() {
         saveTownViewPrefs({ time: _townPrefs.time === 'night' ? 'day' : 'night' });
         const t = _dioramaThree;
         if (t?.town) {
-            t.town.setTime(_townPrefs.time);
-            t.renderer.shadowMap.needsUpdate = true;
+            setTownTime(t);
         }
         syncTownViewControls(getDioramaSnapshot());
         renderDioramaOnce();
@@ -26890,6 +26904,7 @@ const WORLD_KIT_ROOF = {
 };
 
 let _worldMapStyle = loadWorldMapStyle();
+let _worldMapShown = 'glyph'; // what is on screen: 'painted' while the 3D map cannot be drawn
 let _paintedBase = null; // { key, canvas }
 let _terrainTip = null;
 
@@ -26903,6 +26918,7 @@ function loadWorldMapStyle() {
 function setWorldMapStyle(style) {
     if (!WORLD_MAP_STYLES.includes(style)) { return; }
     _worldMapStyle = style;
+    if (style === 'relief') { _reliefFailed = false; } // choosing it again tries again
     try { localStorage.setItem(WORLD_MAP_STYLE_KEY, style); } catch { /* this session only */ }
     hideWorldTerrainTip();
     hideMapOverlayTooltip();
@@ -26911,7 +26927,7 @@ function setWorldMapStyle(style) {
 
 function worldTerrainOf(msg) {
     const t = msg && msg.worldTerrain;
-    return t && Array.isArray(t.codes) && t.codes.length === t.rows ? t : null;
+    return t && t.cols > 0 && t.rows > 0 && [t.codes, t.owners].every((rows) => Array.isArray(rows) && rows.length === t.rows) ? t : null;
 }
 
 function worldMapKit(msg) {
@@ -27425,14 +27441,27 @@ function setWorldMapExpanded(on) {
         btn.setAttribute('aria-pressed', String(on));
         btn.textContent = T(on ? 'webview.world.dioramaCollapse' : 'webview.world.dioramaExpand');
     }
+    if (worldMapMode !== 'tile') { return; }
     drawTileOvermap();
-    resetReliefView();
+    if (_reliefView && !_reliefView.moved) { resetReliefView(); } // a view the player chose stays
+}
+
+/** The tile map is no longer on screen: nothing of it may stay over the page or on the graphics card. */
+function leaveWorldMap() {
+    closeWorldRelief();
+    setWorldMapExpanded(false);
+    hideWorldTerrainTip();
 }
 
 // ---- switch between the three looks -----------------------------------------
 /** Called by drawTileOvermap. True = drawn here, the character map is not needed. */
 function drawWorldMapStyle(msg, canvas) {
-    const style = worldTerrainOf(msg) ? _worldMapStyle : 'glyph';
+    let style = worldTerrainOf(msg) ? _worldMapStyle : 'glyph';
+    canvas.parentElement.classList.toggle('is-scenic', style !== 'glyph');
+    const relief = style === 'relief' && drawWorldRelief(msg);
+    if (!relief) { closeWorldRelief(); }
+    if (style === 'relief' && !relief) { style = 'painted'; }
+    _worldMapShown = style;
     for (const id of WORLD_MAP_STYLES) {
         const btn = document.getElementById(`world-overmap-style-${id}`);
         if (!btn) { continue; }
@@ -27453,9 +27482,6 @@ function drawWorldMapStyle(msg, canvas) {
         }
         if (select.value !== choice) { select.value = choice; }
     }
-    canvas.parentElement.classList.toggle('is-scenic', style !== 'glyph');
-    const relief = style === 'relief' && drawWorldRelief(msg);
-    if (!relief) { closeWorldRelief(); }
     if (relief) { canvas.style.display = 'none'; return true; }
     if (style === 'glyph') { return false; }
     drawPaintedWorldMap(msg, canvas);
@@ -27466,14 +27492,14 @@ window.addEventListener('DOMContentLoaded', () => {
     for (const id of WORLD_MAP_STYLES) { document.getElementById(`world-overmap-style-${id}`)?.addEventListener('click', () => setWorldMapStyle(id)); }
     document.getElementById('world-overmap-expand')?.addEventListener('click', () => setWorldMapExpanded(!document.getElementById('world-overmap').classList.contains('is-expanded')));
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && document.getElementById('world-overmap')?.classList.contains('is-expanded')) { e.preventDefault(); setWorldMapExpanded(false); }
+        if (e.key === 'Escape' && document.getElementById('world-overmap')?.classList.contains('is-expanded')) { e.preventDefault(); setWorldMapExpanded(false); document.getElementById('world-overmap-expand')?.focus(); }
     });
     document.getElementById('world-overmap-kit')?.addEventListener('change', (e) => { saveTownViewPrefs({ kit: e.target.value }); drawTileOvermap(); });
     const canvas = document.getElementById('world-overmap-canvas');
     if (!canvas) { return; }
     canvas.addEventListener('mousemove', (e) => {
         const t = worldTerrainOf(_tileOvermapMsg);
-        if (_worldMapStyle !== 'painted' || worldMapMode !== 'tile' || !t || hitTestMapOverlayMarkerHit(e.clientX, e.clientY, canvas)) { hideWorldTerrainTip(); return; }
+        if (_worldMapShown !== 'painted' || worldMapMode !== 'tile' || !t || hitTestMapOverlayMarkerHit(e.clientX, e.clientY, canvas)) { hideWorldTerrainTip(); return; }
         const rect = canvas.getBoundingClientRect();
         showWorldTerrainTip(describeWorldPoint(_tileOvermapMsg, (e.clientX - rect.left) / rect.width * t.cols, (e.clientY - rect.top) / rect.height * t.rows),
             e.clientX, e.clientY, document.getElementById('world-overmap'));
@@ -27788,6 +27814,19 @@ function closeWorldRelief() {
     if (_relief && _relief.model) { _relief.model.dispose(); _relief.model = null; _relief.key = null; }
 }
 
+/** True while the 3D map shows the latest message, so nothing has to be drawn again. */
+function isReliefCurrent() {
+    return Boolean(_worldMapStyle === 'relief' && _relief && _relief.model && _relief.labelsFor === _tileOvermapMsg && reliefEl('stage').clientWidth);
+}
+
+/** Moves the 3D map to a marker. False = the 3D map is not on screen. */
+function focusReliefMarker(marker) {
+    if (!isReliefCurrent() || !_reliefView) { return false; }
+    Object.assign(_reliefView, { x: marker.x + 0.5, z: marker.y + 0.5, moved: true });
+    renderRelief();
+    return true;
+}
+
 /** Shows the 3D map in the tile map's panel. False = not possible here, use the painted map. */
 function drawWorldRelief(msg) {
     const panel = reliefEl('');
@@ -27944,7 +27983,7 @@ function startReliefMotion() {
 
 function reliefTick(now) {
     _reliefFrame = null;
-    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !reliefEl('canvas').clientWidth) { return; }
+    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !_relief.model.hasMotion || !reliefEl('canvas').clientWidth) { return; }
     if (now - _reliefLast >= TOWN_FRAME_MS && townCanvasOnScreen(reliefEl('canvas'))) {
         _reliefLast = now;
         _relief.model.animate(now / 1000);
@@ -27956,6 +27995,7 @@ function reliefTick(now) {
 function moveRelief(change) {
     const v = _reliefView;
     if (!v || !_relief || !_relief.model) { return; }
+    v.moved = true;
     const t = _relief.model.field;
     if (change.zoom) { v.distance = Math.max(7, Math.min(150, v.distance * change.zoom)); }
     if (change.yaw !== undefined) { v.yaw = change.yaw; }
@@ -28077,7 +28117,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => {
             if (worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !stage.clientWidth) { return; }
-            if (_relief && _relief.model) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
+            if (isReliefCurrent()) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
         }).observe(stage);
     }
 });

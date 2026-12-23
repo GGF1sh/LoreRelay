@@ -1213,6 +1213,7 @@ function selectWorldLocationPin(locationId) {
     if (meta.fogVisibility === 'rumored' || meta.fogVisibility === 'unknown') { return; }
     const next = (_selectedPinId === locationId) ? null : locationId;
     _selectedPinId = next;
+    if (next && typeof setWorldMapExpanded === 'function') { setWorldMapExpanded(false); } // the details are beside the map
     syncWorldPinSelectionUi();
     renderWorldLocationDetailPanel();
     // Reuse World-pin selection for settlement diorama preview (does not travel).
@@ -1571,8 +1572,9 @@ function applyWorldMapModeVisibility() {
         // The canvas has zero width while its panel is hidden — draw after unhide.
         requestAnimationFrame(() => drawTileOvermap());
         if (typeof registerTileOvermapAnimation === 'function') { registerTileOvermapAnimation(); }
-    } else if (typeof unregisterTileOvermapAnimation === 'function') {
-        unregisterTileOvermapAnimation();
+    } else {
+        if (typeof unregisterTileOvermapAnimation === 'function') { unregisterTileOvermapAnimation(); }
+        if (typeof leaveWorldMap === 'function') { leaveWorldMap(); }
     }
     if (typeof syncVehicleTileHint === 'function') {
         syncVehicleTileHint(_worldViewMsg);

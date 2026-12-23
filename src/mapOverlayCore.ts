@@ -144,9 +144,10 @@ export function resolveRegionTileCoords(
     const at = typeof region.x === 'number' && typeof region.y === 'number'
         ? region
         : buildCartographyLayoutSpec(forge).regions.find((r) => r.id === regionId);
+    if (!at) { return undefined; } // beyond the layout's region limit: no place on the map
     return {
-        x: regionCoordToTileIndex(at?.x ?? 0, gridSize),
-        y: regionCoordToTileIndex(at?.y ?? 0, gridSize),
+        x: regionCoordToTileIndex(at.x ?? 0, gridSize),
+        y: regionCoordToTileIndex(at.y ?? 0, gridSize),
     };
 }
 

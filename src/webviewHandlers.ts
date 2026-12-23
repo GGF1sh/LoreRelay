@@ -39,7 +39,8 @@ export interface WebviewHandlerDeps {
         authorsNote?: string,
         entryId?: string,
         source?: { kind: 'quick_option'; optionIndex: number },
-        presentationText?: string
+        presentationText?: string,
+        utterance?: { scope?: unknown; targetId?: unknown }
     ): Promise<void>;
     cancelGmTurn(): void;
     runImageGeneration(prompt: string, mode: string, entryId?: string): Promise<void>;
@@ -232,7 +233,13 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
                     : undefined,
                 typeof message.presentationText === 'string'
                     ? clampString(message.presentationText, 2000)
-                    : undefined
+                    : undefined,
+                message.type === 'selectOption'
+                    ? { scope: 'public' }
+                    : {
+                        scope: message.utteranceScope,
+                        targetId: message.utteranceTarget,
+                    }
             );
             break;
         case 'cancelGmTurn':
@@ -544,11 +551,11 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
             await deps.archiveSaga();
             break;
         case 'undoLastTurn':
-            await deps.handleUndoLastTurn();
+            if (await confirmDestructive(t('webview.narrative.undoScope'), t('extension.confirm.rewindButton'))) await deps.handleUndoLastTurn();
             break;
         case 'restoreToTurn':
             if (typeof message.entryId === 'string') {
-                if (await confirmDestructive(t('extension.confirm.rewind'), t('extension.confirm.rewindButton'))) {
+                if (await confirmDestructive(t('webview.narrative.undoScope'), t('extension.confirm.rewindButton'))) {
                     await deps.handleRestoreToTurn(message.entryId);
                 }
             }
@@ -565,7 +572,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
         }
         case 'restoreCheckpoint':
             if (typeof message.checkpointId === 'string' && isValidCheckpointId(message.checkpointId)) {
-                await deps.handleRestoreCheckpoint(message.checkpointId);
+                if (await confirmDestructive(t('webview.narrative.restoreScope'), t('extension.confirm.rewindButton'))) await deps.handleRestoreCheckpoint(message.checkpointId);
             }
             break;
         case 'deleteCheckpoint':
@@ -605,7 +612,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
             break;
         case 'branchFromEntry':
             if (typeof message.entryId === 'string' && isValidEntryId(message.entryId)) {
-                if (await confirmDestructive(t('extension.confirm.rewind'), t('extension.confirm.rewindButton'))) {
+                if (await confirmDestructive(t('webview.narrative.undoScope'), t('extension.confirm.rewindButton'))) {
                     await deps.handleRestoreToTurn(message.entryId);
                 }
             }

@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { NARRATIVE_MEMORY_INSTRUCTION } from './narrativeMemoryCore';
+import { applyGmProfileUpdates } from './profileMemoJournal';
 import * as fs from 'fs';
 import * as path from 'path';
 import { cancelGmConnection, isGmConnectionBusy, runConnectedGmCandidate } from './gmConnectionHost';
@@ -882,6 +884,7 @@ async function invokeCustomGmBridge(playerAction: string): Promise<boolean> {
 // ===== vscode-lm プロバイダ =====
 
 const VSCODE_LM_JSON_SCHEMA = `
+${NARRATIVE_MEMORY_INSTRUCTION}
 JSON schema (output CHANGES only — LoreRelay merges into existing state):
 {
   "entries": [{"id":"turn-N","role":"gm","sender":"Game Master","content":"(narrative)","imagePrompt":"(optional English scene prompt)"}],
@@ -892,9 +895,11 @@ JSON schema (output CHANGES only — LoreRelay merges into existing state):
   "mood": "tense",
   "sfx": "door_open",
   "profileUpdates": [{"characterId":"alice","dynamicProfile":"Updated memory..."}],
-  "gameOver": {"active":true,"message":"Ending...","victory":false}
+  "gameOver": {"active":true,"message":"Ending...","victory":false},
+  "turn_result": {"elapsedWorldTurns":0,"tradeOps":[],"resolvedQuests":[],"reputationOps":[]}
 }
-theme values: fantasy / cyberpunk / scifi / postapoc / modern / eastern / horror / steampunk`;
+theme values: fantasy / cyberpunk / scifi / postapoc / modern / eastern / horror / steampunk
+turn_result contains only commands explicitly warranted by this action. Use the exact marketLocationId, commodityId and quest IDs supplied in context, never translated display names. Do not replay a previous trade or quest reward. Empty commands mean narration only; do not claim an unsubmitted purchase, delivery or reward has been applied. Keep elapsedWorldTurns=0 for ordinary conversation. Canonical current location, cargo and credits override older narration or scenario setup. If movement cannot be committed from the supplied context, direct the player to the travel UI instead of declaring arrival.`;
 
 const VSCODE_LM_SYSTEM_PROMPTS: Record<string, string> = {
     ja: `あなたはテキストアドベンチャーのゲームマスター（GM）です。プレイヤーの行動に対してリアルな描写・NPC反応・環境変化を返してください。\n\n【乱数ルール】公平な乱数が必要な場面では {{DICE:1d20}} のようにマーカーを出力してください。システムが実際のダイスを振ります。\n\n【出力形式】\n1. 日本語のナラティブを書く\n2. 最後に \`\`\`json ブロックを1つ付ける\n3. NPCとプレイヤーの関係性が変わった場合は profileUpdates を含める\n${VSCODE_LM_JSON_SCHEMA}`,
@@ -928,24 +933,6 @@ function vscodeLmLoadDiceLedger(wsPath: string): DiceLedgerEntry[] | undefined {
     }
 }
 
-function vscodeLmProcessProfileUpdates(wsPath: string, llmJson: VscodeLmGmJson | null): void {
-    const profileUpdates = llmJson?.profileUpdates;
-    if (!profileUpdates || profileUpdates.length === 0) {
-        return;
-    }
-    const dynPath = path.join(wsPath, 'characters', 'dynamic_profiles.json');
-    let profiles: Record<string, string> = {};
-    if (fs.existsSync(dynPath)) {
-        try { profiles = JSON.parse(fs.readFileSync(dynPath, 'utf-8')); } catch { /* ignore */ }
-    }
-    for (const up of profileUpdates) {
-        if (up.characterId && up.dynamicProfile) {
-            profiles[up.characterId] = up.dynamicProfile;
-        }
-    }
-    writeJsonAtomic(dynPath, profiles);
-}
-
 /** Write turn_result.json for the extension pipeline (no direct game_state.json merge). */
 function vscodeLmWriteTurnResult(
     wsPath: string,
@@ -966,7 +953,7 @@ function vscodeLmWriteTurnResult(
     const narrative = stripVscodeLmJsonBlock(withDice);
     const turnId = vscodeLmNextTurnId(wsPath);
 
-    vscodeLmProcessProfileUpdates(wsPath, llmJson);
+    applyGmProfileUpdates(wsPath, turnId, llmJson?.profileUpdates);
 
     const hint = `${playerAction}\n${narrative}`;
     const triggeredLore = getTriggeredLoreLabels(hint);
@@ -1247,7 +1234,7 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
                 promptReceipt: buildTurnResultPromptReceiptMeta(receipt),
             });
         }, () => { vscode.window.setStatusBarMessage('GM: 応答中（未確定）'); },
-        () => { vscodeLmProcessProfileUpdates(workspace, acceptedJson); }, provider);
+        () => { applyGmProfileUpdates(workspace, turnId, (acceptedJson as VscodeLmGmJson | null)?.profileUpdates); }, provider);
         pendingDiceLedgerWritten = false;
         requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', success: accepted });
         return accepted;

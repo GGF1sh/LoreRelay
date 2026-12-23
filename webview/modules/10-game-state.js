@@ -18,6 +18,132 @@ function shouldApplyGameStateUpdate(msg) {
   return true;
 }
 
+function utteranceIdentityOf(value) {
+  const utterance = value && typeof value === 'object' ? value : undefined;
+  const scope = utterance && typeof utterance.scope === 'string' && utterance.scope ? utterance.scope : 'public';
+  const target = scope === 'whisper' && utterance && typeof utterance.targetId === 'string' ? utterance.targetId : '';
+  const text = utterance && typeof utterance.text === 'string' ? utterance.text : '';
+  return { scope, target, text };
+}
+
+function playerEntryContent(value) {
+  return value && typeof value.content === 'string' ? value.content : '';
+}
+
+function isNonAnswerStatusEntry(value) {
+  const role = value && value.role;
+  return role === 'system' || role === 'error';
+}
+
+function sameUnansweredPlayerInput(entry, incoming) {
+  const next = typeof incoming?.content === 'string' ? incoming.content : '';
+  if (playerEntryContent(entry) !== next) return false;
+  const left = utteranceIdentityOf(entry && entry.utterance);
+  const right = utteranceIdentityOf(incoming && incoming.utterance);
+  return left.scope === right.scope && left.target === right.target && left.text === right.text;
+}
+
+/** Same rule as src/playerInputEntryCore.ts. System and error rows are not answers. */
+function decideUnansweredPlayerInput(entries, incoming) {
+  const list = Array.isArray(entries) ? entries : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user' || !sameUnansweredPlayerInput(entry, incoming)) {
+      return { append: true };
+    }
+    const id = entry.id;
+    return typeof id === 'string' && id ? { append: false, reuseId: id } : { append: false };
+  }
+  return { append: true };
+}
+
+function samePlayerCopy(localEntry, hostEntry) {
+  if (sameUnansweredPlayerInput(localEntry, hostEntry)) return true;
+  const localU = utteranceIdentityOf(localEntry && localEntry.utterance);
+  const hostU = utteranceIdentityOf(hostEntry && hostEntry.utterance);
+  if (localU.scope === 'public' || hostU.scope === 'public') return false;
+  if (localU.scope !== hostU.scope || localU.target !== hostU.target || localU.text !== hostU.text) return false;
+  if (!localU.text) return false;
+  const localContent = playerEntryContent(localEntry);
+  return localContent === localU.text || playerEntryContent(hostEntry) === hostU.text;
+}
+
+/** Saved repeats of one player line that share a bubble with a later copy. */
+const mergedPlayerEntryIds = new Set();
+
+/** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
+function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
+  if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
+  let matches = [];
+  let between = false;
+  for (let i = messageHistory.length - 1; i >= 0; i--) {
+    const entry = messageHistory[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user') break;
+    if (entry.id === hostEntry.id) return false;
+    if (samePlayerCopy(entry, hostEntry)) {
+      // Another line came after this one, so the same words further down are a later line of their own.
+      if (between) matches = [];
+      between = false;
+      matches.push(i);
+    } else {
+      if (hostIds && hostIds.has(entry.id)) break;
+      between = true;
+    }
+  }
+  if (matches.length === 0) return false;
+  const keepIndex = matches[matches.length - 1];
+  const keep = messageHistory[keepIndex];
+  const oldId = keep.id;
+  keep.id = hostEntry.id;
+  // Saved by the host too, but shown as one bubble. Without this it would come back at the end of the chat.
+  if (hostIds && oldId !== hostEntry.id && hostIds.has(oldId)) mergedPlayerEntryIds.add(oldId);
+  if (oldId && oldId !== hostEntry.id && document.getElementById) {
+    const el = document.getElementById(`msg-${oldId}`);
+    if (el) el.id = `msg-${hostEntry.id}`;
+  }
+  const removeIndexes = matches.filter((index) => index !== keepIndex).sort((a, b) => b - a);
+  for (const index of removeIndexes) {
+    const removed = messageHistory[index];
+    messageHistory.splice(index, 1);
+    if (hostIds && removed && hostIds.has(removed.id)) mergedPlayerEntryIds.add(removed.id);
+    if (removed && removed.id && removed.id !== hostEntry.id && document.getElementById) {
+      const el = document.getElementById(`msg-${removed.id}`);
+      if (el && el.remove) el.remove();
+    }
+  }
+  return true;
+}
+
+/** The host kept an earlier unanswered entry. Remove the extra optimistic bubble. */
+function dropReusedPlayerInput(entryId, reuseId) {
+  if (typeof entryId !== 'string' || typeof reuseId !== 'string' || entryId === reuseId) return false;
+  const index = messageHistory.findIndex((entry) => entry.id === entryId && entry.role === 'user');
+  if (index < 0) return false;
+  const el = document.getElementById(`msg-${entryId}`);
+  if (messageHistory.some((entry) => entry.id === reuseId)) {
+    messageHistory.splice(index, 1);
+    if (el) el.remove();
+  } else {
+    messageHistory[index].id = reuseId;
+    if (el) el.id = `msg-${reuseId}`;
+  }
+  return true;
+}
+
+function pushOptimisticPlayerEntry(content, utterance) {
+  const incoming = utterance ? { content, utterance } : { content };
+  const decision = decideUnansweredPlayerInput(messageHistory, incoming);
+  if (!decision.append) return decision.reuseId || `user-${Date.now()}`;
+  const id = `user-${Date.now()}`;
+  const entry = { id, role: 'user', content, sender: T('webview.sender.player') };
+  if (utterance && utterance.scope && utterance.scope !== 'public') entry.utterance = utterance;
+  messageHistory.push(entry);
+  renderMessage(entry);
+  return id;
+}
+
 function applyEntryPatch(patch) {
   if (!patch?.id) return;
   const idx = messageHistory.findIndex(m => m.id === patch.id);
@@ -51,15 +177,22 @@ function applyGameState(state, fullHistory) {
       messageHistory = [];
       chatLog.innerHTML = '';
       seenHiddenDiceIds.clear();
+      mergedPlayerEntryIds.clear();
     }
+    const hostIds = new Set(state.entries.map(e => e && e.id));
     const existingIds = new Set(messageHistory.map(m => m.id));
     let lastAddedEntry = null;
     for (const entry of state.entries) {
+      if (entry && mergedPlayerEntryIds.has(entry.id)) continue;
       if (!existingIds.has(entry.id)) {
-        messageHistory.push(entry);
-        renderMessage(entry);
-        if (entry.role === 'gm') {
-          lastAddedEntry = entry;
+        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry, hostIds)) {
+          existingIds.add(entry.id);
+        } else {
+          messageHistory.push(entry);
+          renderMessage(entry);
+          if (entry.role === 'gm') {
+            lastAddedEntry = entry;
+          }
         }
       } else {
         const idx = messageHistory.findIndex(m => m.id === entry.id);
@@ -106,16 +239,20 @@ function applyGameState(state, fullHistory) {
     if (btn) btn.classList.add('active');
   }
 
-  // Summary
-  if (state.summary !== undefined) {
-    document.getElementById('story-summary').value = state.summary;
+  // Full history is a replacement, including absent optional presentation fields.
+  // Partial updates must retain fields that were not supplied.
+  if (state.summary !== undefined || fullHistory) {
+    document.getElementById('story-summary').value = state.summary ?? '';
   }
 
   if (state.background) {
     setSceneBackground(state.background);
+  } else if (fullHistory && bgLayer) {
+    bgLayer.style.backgroundImage = '';
+    bgLayer.className = `theme-${currentTheme}`;
   }
 
-  if (state.sprite) {
+  if (state.sprite || fullHistory) {
     setSceneSprite(state.sprite);
   }
 
@@ -170,6 +307,29 @@ function applyGameState(state, fullHistory) {
 }
 
 // ===== メッセージ描画 =====
+/** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
+function isPrivateUtteranceEntry(entry) {
+  return !!(entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string');
+}
+
+/** The words of a private line live on its envelope. content stays the public label. */
+function applyEntryEdit(entry, content) {
+  if (isPrivateUtteranceEntry(entry)) entry.utterance.text = content;
+  else entry.content = content;
+}
+
+function getMessageDisplayContent(entry) {
+  if (isPrivateUtteranceEntry(entry)) {
+    return entry.utterance.text;
+  }
+  const content = entry.content;
+  if (entry.role !== 'gm' || typeof content !== 'string') return content;
+  // Ambiguous code/path-bearing messages stay verbatim rather than guessing which escapes are prose.
+  if (/`|~{3,}|(?:^|\n)(?: {4}|\t)|[a-zA-Z]:\\|\\\\/.test(content)) return content;
+  // A single literal backslash-n may be intentional. Only repair repeated paragraph separators.
+  return content.replace(/(?:\\n){2,}/g, breaks => '\n'.repeat(breaks.length / 2));
+}
+
 function renderMessage(entry) {
   const div = document.createElement('div');
   div.className = `msg ${entry.role || 'gm'}`;
@@ -182,7 +342,7 @@ function renderMessage(entry) {
   const defaultSender = entry.role === 'user' ? T('webview.sender.player') : T('webview.sender.gm');
   let html = `<div class="msg-sender" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
 
-  let bodyHtml = escapeHtml(entry.content);
+  let bodyHtml = escapeHtml(getMessageDisplayContent(entry));
   if (bodyHtml.includes('```mermaid')) {
     bodyHtml = bodyHtml.replace(/```mermaid\n([\s\S]*?)```/g, (match, p1) => {
       return `<div class="mermaid">${p1}</div>`;
@@ -233,6 +393,12 @@ function renderMessage(entry) {
       window.visualComposer.open(entry.id);
     };
     if (entry.role === 'gm') actionsBar.appendChild(genImgBtn);
+
+    const memoryBtn = document.createElement('button');
+    memoryBtn.className = 'msg-action-btn';
+    memoryBtn.textContent = T('webview.narrative.entryMenu');
+    memoryBtn.onclick = () => window.narrativeMemoryEntry?.(entry.id);
+    actionsBar.appendChild(memoryBtn);
 
     // 🚩 チェックポイント
     const cpBtn = document.createElement('button');
@@ -394,22 +560,42 @@ function addSystemMessage(text) {
 }
 
 // ===== ステータス更新 =====
+let lastNarrativeFunds;
+let lastNarrativeLocation;
+
+function renderStatusLocation(worldView) {
+  const id = worldView?.enabled === true ? worldView.currentLocationId : undefined;
+  const pins = Array.isArray(worldView?.locationPinCatalog) ? worldView.locationPinCatalog : [];
+  const pin = id ? pins.find(item => item.locationId === id) : undefined;
+  const location = id ? (pin?.locationName || id) : lastNarrativeLocation;
+  const value = document.getElementById('status-location');
+  const row = document.getElementById('status-row-location');
+  if (value) value.textContent = location || '';
+  if (row) row.style.display = location ? '' : 'none';
+}
+
+
+function renderStatusFunds(commerce, commerceEnabled) {
+  const funds = commerceEnabled && Number.isFinite(commerce?.credits)
+    ? `${commerce.credits} credits` : lastNarrativeFunds;
+  const value = document.getElementById('status-funds');
+  const row = document.getElementById('status-row-funds');
+  if (value) value.textContent = funds || '';
+  if (row) row.style.display = funds ? '' : 'none';
+}
+
 function updateStatus(status) {
+  lastNarrativeFunds = status?.funds;
+  lastNarrativeLocation = status?.location;
+  const worldView = typeof _worldViewMsg !== 'undefined' ? _worldViewMsg : null;
+  renderStatusLocation(worldView);
+  renderStatusFunds(worldView?.playerCommerce, worldView?.enabled !== false && worldView?.enableCommerce === true);
   const statusContent = document.getElementById('status-content');
   if (!status) {
     if (statusContent) statusContent.style.display = 'none';
     return;
   }
   if (statusContent) statusContent.style.display = '';
-
-  // Location
-  const locRow = document.getElementById('status-row-location');
-  if (status.location) {
-    document.getElementById('status-location').textContent = status.location;
-    if (locRow) locRow.style.display = '';
-  } else {
-    if (locRow) locRow.style.display = 'none';
-  }
 
   // Time
   const timeRow = document.getElementById('status-row-time');
@@ -418,15 +604,6 @@ function updateStatus(status) {
     if (timeRow) timeRow.style.display = '';
   } else {
     if (timeRow) timeRow.style.display = 'none';
-  }
-
-  // Funds
-  const fundsRow = document.getElementById('status-row-funds');
-  if (status.funds) {
-    document.getElementById('status-funds').textContent = status.funds;
-    if (fundsRow) fundsRow.style.display = '';
-  } else {
-    if (fundsRow) fundsRow.style.display = 'none';
   }
 
   // Dynamic Resources (HP, MP, Sanity, Shields, etc.)
@@ -608,7 +785,7 @@ function renderOptions(options) {
       if (isInputLocked() || btn.disabled) return;
       window.speechSynthesis?.cancel();
 
-      const entryId = `user-${Date.now()}`;
+      const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
       vscode.postMessage({
@@ -616,13 +793,10 @@ function renderOptions(options) {
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
+        utteranceScope: 'public',
         entryId
       });
       clearAuthorsNote();
-      // UIにもPlayerメッセージとして追加
-      const entry = { id: entryId, role: 'user', content: displayText, sender: T('webview.sender.player') };
-      messageHistory.push(entry);
-      renderMessage(entry);
       optionsBar.innerHTML = '';
       scrollToBottom();
       saveState();

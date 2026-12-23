@@ -27,6 +27,7 @@ export const MAX_CONTEXT_INSPECTOR_PREVIEW_CHARS = 160;
 
 export const CONTEXT_INSPECTOR_CATEGORY_BY_CHUNK_ID: Readonly<Record<string, ContextInspectorCategory>> = {
     gameRules: 'system',
+    narrativeGuidance: 'system',
     narrativeTime: 'system',
     director: 'director',
     partyDirector: 'director',
@@ -59,6 +60,7 @@ export const CONTEXT_INSPECTOR_CATEGORY_BY_CHUNK_ID: Readonly<Record<string, Con
 
 export const DEFAULT_CONTEXT_INSPECTOR_LABELS: Readonly<Record<string, string>> = {
     gameRules: 'Game Rules',
+    narrativeGuidance: 'Narrative Guidance',
     narrativeTime: 'Narrative Time',
     campaignKit: 'Campaign Kit',
     discoveryLedger: 'Discoveries',

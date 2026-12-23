@@ -2,6 +2,16 @@
 
 import { CHARACTER_ID_PATTERN } from './characterId';
 import { normalizeWorldPacing, type WorldPacingSettings } from './worldPacingCore';
+import {
+    normalizeControlFields,
+    type ControlChoice,
+    type ControlPreset,
+    type StyleDensity,
+    type StylePace,
+    type StyleRatio,
+    type StyleScale,
+    type StyleSwitch,
+} from './protagonistControlCore';
 
 export type AiParticipationPolicy = 'always' | 'onDemand' | 'simulationOnly';
 export type MerchantTravelMode = 'instant_free' | 'world_time';
@@ -14,6 +24,21 @@ export type MerchantTravelMode = 'instant_free' | 'world_time';
 export type EconomyProfile = 'abundant' | 'plentiful' | 'normal' | 'scarce' | 'barren';
 
 export interface GameRules {
+    narrativeMemoryMode?: 'auto' | 'review';
+    protagonistControl?: ControlPreset;
+    controlDialogue?: ControlChoice;
+    controlThought?: ControlChoice;
+    controlBody?: ControlChoice;
+    controlDaily?: ControlChoice;
+    controlRomance?: ControlChoice;
+    controlDecision?: ControlChoice;
+    narrativeLength?: StyleScale;
+    narrativeDialogue?: StyleRatio;
+    narrativeDensity?: StyleDensity;
+    narrativePace?: StylePace;
+    narrativeRepetition?: StyleSwitch;
+    narrativeChoices?: StyleSwitch;
+    narrativeChapterSummary?: StyleSwitch;
     enableRpgMechanics: boolean;
     defaultMaxHp: number;
     defaultMaxMp: number;
@@ -92,6 +117,21 @@ export interface GameRules {
 }
 
 export const DEFAULT_GAME_RULES: GameRules = {
+    narrativeMemoryMode: 'auto',
+    protagonistControl: 'legacy',
+    controlDialogue: 'inherit',
+    controlThought: 'inherit',
+    controlBody: 'inherit',
+    controlDaily: 'inherit',
+    controlRomance: 'inherit',
+    controlDecision: 'inherit',
+    narrativeLength: 'inherit',
+    narrativeDialogue: 'inherit',
+    narrativeDensity: 'inherit',
+    narrativePace: 'inherit',
+    narrativeRepetition: 'inherit',
+    narrativeChoices: 'inherit',
+    narrativeChapterSummary: 'inherit',
     enableRpgMechanics: true,
     defaultMaxHp: 100,
     defaultMaxMp: 50,
@@ -297,6 +337,9 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
     }
 
     const normalized: GameRules = {
+        narrativeMemoryMode: src.narrativeMemoryMode === 'review' || src.narrativeMemoryMode === 'auto'
+            ? src.narrativeMemoryMode : base.narrativeMemoryMode ?? 'auto',
+        ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),
         defaultMaxMp: clampInt(src.defaultMaxMp, 1, 99999, base.defaultMaxMp),

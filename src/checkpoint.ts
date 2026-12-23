@@ -101,6 +101,17 @@ export function isValidCheckpointId(checkpointId: string): boolean {
     return CHECKPOINT_ID_RE.test(checkpointId);
 }
 
+/** History rows also hold a per-turn snapshot. game_state.json keeps only the message itself. */
+export function toStateEntry(entry: GameEntry): GameEntry {
+    const source = entry as GameEntry & Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of ['id', 'role', 'sender', 'content', 'speakerNpcId', 'image', 'imagePrompt', 'imageBlocked',
+        'excludedFromPrompt', 'editedAt', 'utterance', 'modContext']) {
+        if (source[key] !== undefined) out[key] = JSON.parse(JSON.stringify(source[key]));
+    }
+    return out as unknown as GameEntry;
+}
+
 export function buildStateFromGmEntry(entry: GameEntry & Record<string, unknown>): GmSnapshot {
     const modContext = parseModContext(entry.modContext);
     const state: GmSnapshot = {
@@ -343,6 +354,7 @@ export function parseCheckpointFile(value: unknown): CheckpointFile | undefined 
         || !Array.isArray(value.history)) {
         return undefined;
     }
+    let snapshot: ReturnType<typeof parseCheckpointStateSnapshot>;
     if (value.format === 'text-adventure-checkpoint/1.2') {
         const lock = validateModLock(value.modLockSnapshot);
         if (!lock.ok
@@ -351,7 +363,7 @@ export function parseCheckpointFile(value: unknown): CheckpointFile | undefined 
             return undefined;
         }
     } else if (value.format === 'text-adventure-checkpoint/1.3') {
-        const snapshot = parseCheckpointStateSnapshot(value.stateSnapshot);
+        snapshot = parseCheckpointStateSnapshot(value.stateSnapshot);
         if (!snapshot || validateGameState(snapshot.gameState).length > 0) return undefined;
         const hasLock = value.modLockSnapshot !== undefined || value.modLockFingerprint !== undefined;
         const snapshotFingerprints = new Set<string>();
@@ -376,7 +388,8 @@ export function parseCheckpointFile(value: unknown): CheckpointFile | undefined 
         return undefined;
     }
     if (value.format !== 'text-adventure-checkpoint/1.3' && value.stateSnapshot !== undefined) return undefined;
-    return value as unknown as CheckpointFile;
+    // Hand on what was validated, so damaged character notes are absent for every reader.
+    return (snapshot ? { ...value, stateSnapshot: snapshot } : value) as unknown as CheckpointFile;
 }
 
 export function deleteCheckpointFile(ws: string, checkpointId: string): boolean {

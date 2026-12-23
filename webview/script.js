@@ -1036,6 +1036,132 @@ function shouldApplyGameStateUpdate(msg) {
   return true;
 }
 
+function utteranceIdentityOf(value) {
+  const utterance = value && typeof value === 'object' ? value : undefined;
+  const scope = utterance && typeof utterance.scope === 'string' && utterance.scope ? utterance.scope : 'public';
+  const target = scope === 'whisper' && utterance && typeof utterance.targetId === 'string' ? utterance.targetId : '';
+  const text = utterance && typeof utterance.text === 'string' ? utterance.text : '';
+  return { scope, target, text };
+}
+
+function playerEntryContent(value) {
+  return value && typeof value.content === 'string' ? value.content : '';
+}
+
+function isNonAnswerStatusEntry(value) {
+  const role = value && value.role;
+  return role === 'system' || role === 'error';
+}
+
+function sameUnansweredPlayerInput(entry, incoming) {
+  const next = typeof incoming?.content === 'string' ? incoming.content : '';
+  if (playerEntryContent(entry) !== next) return false;
+  const left = utteranceIdentityOf(entry && entry.utterance);
+  const right = utteranceIdentityOf(incoming && incoming.utterance);
+  return left.scope === right.scope && left.target === right.target && left.text === right.text;
+}
+
+/** Same rule as src/playerInputEntryCore.ts. System and error rows are not answers. */
+function decideUnansweredPlayerInput(entries, incoming) {
+  const list = Array.isArray(entries) ? entries : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user' || !sameUnansweredPlayerInput(entry, incoming)) {
+      return { append: true };
+    }
+    const id = entry.id;
+    return typeof id === 'string' && id ? { append: false, reuseId: id } : { append: false };
+  }
+  return { append: true };
+}
+
+function samePlayerCopy(localEntry, hostEntry) {
+  if (sameUnansweredPlayerInput(localEntry, hostEntry)) return true;
+  const localU = utteranceIdentityOf(localEntry && localEntry.utterance);
+  const hostU = utteranceIdentityOf(hostEntry && hostEntry.utterance);
+  if (localU.scope === 'public' || hostU.scope === 'public') return false;
+  if (localU.scope !== hostU.scope || localU.target !== hostU.target || localU.text !== hostU.text) return false;
+  if (!localU.text) return false;
+  const localContent = playerEntryContent(localEntry);
+  return localContent === localU.text || playerEntryContent(hostEntry) === hostU.text;
+}
+
+/** Saved repeats of one player line that share a bubble with a later copy. */
+const mergedPlayerEntryIds = new Set();
+
+/** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
+function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
+  if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
+  let matches = [];
+  let between = false;
+  for (let i = messageHistory.length - 1; i >= 0; i--) {
+    const entry = messageHistory[i];
+    if (isNonAnswerStatusEntry(entry)) continue;
+    if (!entry || entry.role !== 'user') break;
+    if (entry.id === hostEntry.id) return false;
+    if (samePlayerCopy(entry, hostEntry)) {
+      // Another line came after this one, so the same words further down are a later line of their own.
+      if (between) matches = [];
+      between = false;
+      matches.push(i);
+    } else {
+      if (hostIds && hostIds.has(entry.id)) break;
+      between = true;
+    }
+  }
+  if (matches.length === 0) return false;
+  const keepIndex = matches[matches.length - 1];
+  const keep = messageHistory[keepIndex];
+  const oldId = keep.id;
+  keep.id = hostEntry.id;
+  // Saved by the host too, but shown as one bubble. Without this it would come back at the end of the chat.
+  if (hostIds && oldId !== hostEntry.id && hostIds.has(oldId)) mergedPlayerEntryIds.add(oldId);
+  if (oldId && oldId !== hostEntry.id && document.getElementById) {
+    const el = document.getElementById(`msg-${oldId}`);
+    if (el) el.id = `msg-${hostEntry.id}`;
+  }
+  const removeIndexes = matches.filter((index) => index !== keepIndex).sort((a, b) => b - a);
+  for (const index of removeIndexes) {
+    const removed = messageHistory[index];
+    messageHistory.splice(index, 1);
+    if (hostIds && removed && hostIds.has(removed.id)) mergedPlayerEntryIds.add(removed.id);
+    if (removed && removed.id && removed.id !== hostEntry.id && document.getElementById) {
+      const el = document.getElementById(`msg-${removed.id}`);
+      if (el && el.remove) el.remove();
+    }
+  }
+  return true;
+}
+
+/** The host kept an earlier unanswered entry. Remove the extra optimistic bubble. */
+function dropReusedPlayerInput(entryId, reuseId) {
+  if (typeof entryId !== 'string' || typeof reuseId !== 'string' || entryId === reuseId) return false;
+  const index = messageHistory.findIndex((entry) => entry.id === entryId && entry.role === 'user');
+  if (index < 0) return false;
+  const el = document.getElementById(`msg-${entryId}`);
+  if (messageHistory.some((entry) => entry.id === reuseId)) {
+    messageHistory.splice(index, 1);
+    if (el) el.remove();
+  } else {
+    messageHistory[index].id = reuseId;
+    if (el) el.id = `msg-${reuseId}`;
+  }
+  return true;
+}
+
+function pushOptimisticPlayerEntry(content, utterance) {
+  const incoming = utterance ? { content, utterance } : { content };
+  const decision = decideUnansweredPlayerInput(messageHistory, incoming);
+  if (!decision.append) return decision.reuseId || `user-${Date.now()}`;
+  const id = `user-${Date.now()}`;
+  const entry = { id, role: 'user', content, sender: T('webview.sender.player') };
+  if (utterance && utterance.scope && utterance.scope !== 'public') entry.utterance = utterance;
+  messageHistory.push(entry);
+  renderMessage(entry);
+  return id;
+}
+
 function applyEntryPatch(patch) {
   if (!patch?.id) return;
   const idx = messageHistory.findIndex(m => m.id === patch.id);
@@ -1069,15 +1195,22 @@ function applyGameState(state, fullHistory) {
       messageHistory = [];
       chatLog.innerHTML = '';
       seenHiddenDiceIds.clear();
+      mergedPlayerEntryIds.clear();
     }
+    const hostIds = new Set(state.entries.map(e => e && e.id));
     const existingIds = new Set(messageHistory.map(m => m.id));
     let lastAddedEntry = null;
     for (const entry of state.entries) {
+      if (entry && mergedPlayerEntryIds.has(entry.id)) continue;
       if (!existingIds.has(entry.id)) {
-        messageHistory.push(entry);
-        renderMessage(entry);
-        if (entry.role === 'gm') {
-          lastAddedEntry = entry;
+        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry, hostIds)) {
+          existingIds.add(entry.id);
+        } else {
+          messageHistory.push(entry);
+          renderMessage(entry);
+          if (entry.role === 'gm') {
+            lastAddedEntry = entry;
+          }
         }
       } else {
         const idx = messageHistory.findIndex(m => m.id === entry.id);
@@ -1124,16 +1257,20 @@ function applyGameState(state, fullHistory) {
     if (btn) btn.classList.add('active');
   }
 
-  // Summary
-  if (state.summary !== undefined) {
-    document.getElementById('story-summary').value = state.summary;
+  // Full history is a replacement, including absent optional presentation fields.
+  // Partial updates must retain fields that were not supplied.
+  if (state.summary !== undefined || fullHistory) {
+    document.getElementById('story-summary').value = state.summary ?? '';
   }
 
   if (state.background) {
     setSceneBackground(state.background);
+  } else if (fullHistory && bgLayer) {
+    bgLayer.style.backgroundImage = '';
+    bgLayer.className = `theme-${currentTheme}`;
   }
 
-  if (state.sprite) {
+  if (state.sprite || fullHistory) {
     setSceneSprite(state.sprite);
   }
 
@@ -1188,6 +1325,29 @@ function applyGameState(state, fullHistory) {
 }
 
 // ===== メッセージ描画 =====
+/** Repair over-escaped GM paragraphs for display only; copy/history keep the original text. */
+function isPrivateUtteranceEntry(entry) {
+  return !!(entry && entry.utterance && entry.utterance.scope && entry.utterance.scope !== 'public' && typeof entry.utterance.text === 'string');
+}
+
+/** The words of a private line live on its envelope. content stays the public label. */
+function applyEntryEdit(entry, content) {
+  if (isPrivateUtteranceEntry(entry)) entry.utterance.text = content;
+  else entry.content = content;
+}
+
+function getMessageDisplayContent(entry) {
+  if (isPrivateUtteranceEntry(entry)) {
+    return entry.utterance.text;
+  }
+  const content = entry.content;
+  if (entry.role !== 'gm' || typeof content !== 'string') return content;
+  // Ambiguous code/path-bearing messages stay verbatim rather than guessing which escapes are prose.
+  if (/`|~{3,}|(?:^|\n)(?: {4}|\t)|[a-zA-Z]:\\|\\\\/.test(content)) return content;
+  // A single literal backslash-n may be intentional. Only repair repeated paragraph separators.
+  return content.replace(/(?:\\n){2,}/g, breaks => '\n'.repeat(breaks.length / 2));
+}
+
 function renderMessage(entry) {
   const div = document.createElement('div');
   div.className = `msg ${entry.role || 'gm'}`;
@@ -1200,7 +1360,7 @@ function renderMessage(entry) {
   const defaultSender = entry.role === 'user' ? T('webview.sender.player') : T('webview.sender.gm');
   let html = `<div class="msg-sender" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
 
-  let bodyHtml = escapeHtml(entry.content);
+  let bodyHtml = escapeHtml(getMessageDisplayContent(entry));
   if (bodyHtml.includes('```mermaid')) {
     bodyHtml = bodyHtml.replace(/```mermaid\n([\s\S]*?)```/g, (match, p1) => {
       return `<div class="mermaid">${p1}</div>`;
@@ -1251,6 +1411,12 @@ function renderMessage(entry) {
       window.visualComposer.open(entry.id);
     };
     if (entry.role === 'gm') actionsBar.appendChild(genImgBtn);
+
+    const memoryBtn = document.createElement('button');
+    memoryBtn.className = 'msg-action-btn';
+    memoryBtn.textContent = T('webview.narrative.entryMenu');
+    memoryBtn.onclick = () => window.narrativeMemoryEntry?.(entry.id);
+    actionsBar.appendChild(memoryBtn);
 
     // 🚩 チェックポイント
     const cpBtn = document.createElement('button');
@@ -1412,22 +1578,42 @@ function addSystemMessage(text) {
 }
 
 // ===== ステータス更新 =====
+let lastNarrativeFunds;
+let lastNarrativeLocation;
+
+function renderStatusLocation(worldView) {
+  const id = worldView?.enabled === true ? worldView.currentLocationId : undefined;
+  const pins = Array.isArray(worldView?.locationPinCatalog) ? worldView.locationPinCatalog : [];
+  const pin = id ? pins.find(item => item.locationId === id) : undefined;
+  const location = id ? (pin?.locationName || id) : lastNarrativeLocation;
+  const value = document.getElementById('status-location');
+  const row = document.getElementById('status-row-location');
+  if (value) value.textContent = location || '';
+  if (row) row.style.display = location ? '' : 'none';
+}
+
+
+function renderStatusFunds(commerce, commerceEnabled) {
+  const funds = commerceEnabled && Number.isFinite(commerce?.credits)
+    ? `${commerce.credits} credits` : lastNarrativeFunds;
+  const value = document.getElementById('status-funds');
+  const row = document.getElementById('status-row-funds');
+  if (value) value.textContent = funds || '';
+  if (row) row.style.display = funds ? '' : 'none';
+}
+
 function updateStatus(status) {
+  lastNarrativeFunds = status?.funds;
+  lastNarrativeLocation = status?.location;
+  const worldView = typeof _worldViewMsg !== 'undefined' ? _worldViewMsg : null;
+  renderStatusLocation(worldView);
+  renderStatusFunds(worldView?.playerCommerce, worldView?.enabled !== false && worldView?.enableCommerce === true);
   const statusContent = document.getElementById('status-content');
   if (!status) {
     if (statusContent) statusContent.style.display = 'none';
     return;
   }
   if (statusContent) statusContent.style.display = '';
-
-  // Location
-  const locRow = document.getElementById('status-row-location');
-  if (status.location) {
-    document.getElementById('status-location').textContent = status.location;
-    if (locRow) locRow.style.display = '';
-  } else {
-    if (locRow) locRow.style.display = 'none';
-  }
 
   // Time
   const timeRow = document.getElementById('status-row-time');
@@ -1436,15 +1622,6 @@ function updateStatus(status) {
     if (timeRow) timeRow.style.display = '';
   } else {
     if (timeRow) timeRow.style.display = 'none';
-  }
-
-  // Funds
-  const fundsRow = document.getElementById('status-row-funds');
-  if (status.funds) {
-    document.getElementById('status-funds').textContent = status.funds;
-    if (fundsRow) fundsRow.style.display = '';
-  } else {
-    if (fundsRow) fundsRow.style.display = 'none';
   }
 
   // Dynamic Resources (HP, MP, Sanity, Shields, etc.)
@@ -1626,7 +1803,7 @@ function renderOptions(options) {
       if (isInputLocked() || btn.disabled) return;
       window.speechSynthesis?.cancel();
 
-      const entryId = `user-${Date.now()}`;
+      const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
       vscode.postMessage({
@@ -1634,13 +1811,10 @@ function renderOptions(options) {
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
+        utteranceScope: 'public',
         entryId
       });
       clearAuthorsNote();
-      // UIにもPlayerメッセージとして追加
-      const entry = { id: entryId, role: 'user', content: displayText, sender: T('webview.sender.player') };
-      messageHistory.push(entry);
-      renderMessage(entry);
       optionsBar.innerHTML = '';
       scrollToBottom();
       saveState();
@@ -2041,6 +2215,59 @@ function getAuthorsNote() {
   return el ? el.value.trim() : '';
 }
 
+function utteranceForOptimisticEntry(text, form) {
+  const scope = form && form.utteranceScope ? form.utteranceScope : 'public';
+  if (!scope || scope === 'public') return undefined;
+  const utterance = {
+    text,
+    speakerId: 'player',
+    scope,
+    participantIds: [],
+    adventureGeneration: '',
+    branchGeneration: '',
+  };
+  if (scope === 'whisper' && form.utteranceTarget) utterance.targetId = String(form.utteranceTarget);
+  return utterance;
+}
+
+function readUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  const scope = scopeEl && scopeEl.value ? scopeEl.value : 'public';
+  return { utteranceScope: scope, utteranceTarget: targetEl ? targetEl.value.trim() : '' };
+}
+
+function resetUtteranceForm() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl) scopeEl.value = 'public';
+  if (targetEl) {
+    targetEl.value = '';
+    targetEl.hidden = true;
+  }
+}
+
+function restoreUtteranceForm(pending) {
+  if (!pending) return;
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (scopeEl && pending.utteranceScope) scopeEl.value = pending.utteranceScope;
+  if (targetEl) {
+    targetEl.value = pending.utteranceTarget || '';
+    targetEl.hidden = scopeEl?.value !== 'whisper';
+  }
+}
+
+function syncUtteranceTarget() {
+  const scopeEl = document.getElementById('utterance-scope');
+  const targetEl = document.getElementById('utterance-target');
+  if (!targetEl) return;
+  targetEl.hidden = !scopeEl || scopeEl.value !== 'whisper';
+}
+
+const utteranceScopeEl = document.getElementById('utterance-scope');
+if (utteranceScopeEl) utteranceScopeEl.addEventListener('change', syncUtteranceTarget);
+
 function clearAuthorsNote() {
   const el = document.getElementById('authors-note-input');
   if (el) el.value = '';
@@ -2051,16 +2278,19 @@ function sendFreeInput() {
   stopListening();
   const text = freeInput.value.trim();
   if (!text) return;
+  const utterance = readUtteranceForm();
+  if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    return;
+  }
   window.speechSynthesis?.cancel();
-  const entryId = `user-${Date.now()}`;
-  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote() };
-  // Share this id with the extension so the persisted entry it later sends back
-  // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
-  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId });
+  window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
+  const spoken = utteranceForOptimisticEntry(text, utterance);
+  // Reuse the unanswered bubble's id so a failed send does not draw a second copy.
+  const entryId = pushOptimisticPlayerEntry(text, spoken);
+  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
   clearAuthorsNote();
-  const entry = { id: entryId, role: 'user', content: text, sender: T('webview.sender.player') };
-  messageHistory.push(entry);
-  renderMessage(entry);
+  resetUtteranceForm();
   freeInput.value = '';
   autoGrowFreeInput();
   scrollToBottom();
@@ -2122,8 +2352,9 @@ function saveState() {
   const draftText = freeInput ? freeInput.value : '';
   const noteEl = document.getElementById('authors-note-input');
   const authorsNoteText = noteEl ? noteEl.value : '';
+  const utterance = readUtteranceForm();
   const storySummary = document.getElementById('story-summary')?.value || '';
-  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, storySummary });
+  vscode.setState({ messageHistory, galleryImages, currentTheme, ttsEnabled, ttsSpeed, ttsVolume, draftText, authorsNoteText, utteranceScope: utterance.utteranceScope, utteranceTarget: utterance.utteranceTarget, storySummary });
 }
 
 // ===== 画像生成ローディング =====
@@ -2313,6 +2544,14 @@ function hideGmLoading(success) {
     setRelayUiState('idle');
   }
   if (success === false) {
+    if (window.gmPendingInput && freeInput && !freeInput.value) {
+      freeInput.value = window.gmPendingInput.text;
+      const note = document.getElementById('authors-note-input');
+      if (note && !note.value) note.value = window.gmPendingInput.authorsNote || '';
+      restoreUtteranceForm(window.gmPendingInput);
+      autoGrowFreeInput();
+      saveState();
+    }
     addSystemMessage(T('webview.gm.failed'));
   }
 }
@@ -2646,13 +2885,8 @@ async function handleDiceRequest(req) {
 function sendDiceResultToGm() {
   if (!lastDiceRoll) return;
   const text = `${T('webview.dice.sendPrefix')} ${lastDiceRoll}`;
-  const entryId = `user-${Date.now()}`;
-  // Share this id with the extension so the persisted entry it later sends back
-  // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
+  const entryId = pushOptimisticPlayerEntry(text);
   vscode.postMessage({ type: 'freeInput', text, entryId });
-  const entry = { id: entryId, role: 'user', content: text, sender: T('webview.sender.player') };
-  messageHistory.push(entry);
-  renderMessage(entry);
   scrollToBottom();
   saveState();
 }
@@ -3220,7 +3454,8 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   msgDiv.dataset.editing = '1';
   editBtn.disabled = true;
 
-  const original = entry.content;
+  const isPrivate = isPrivateUtteranceEntry(entry);
+  const original = isPrivate ? entry.utterance.text : entry.content;
   const ta = document.createElement('textarea');
   ta.className = 'msg-edit-textarea';
   ta.value = original;
@@ -3234,7 +3469,7 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   saveBtn.onclick = () => {
     const newContent = ta.value.trim();
     if (newContent && newContent !== original) {
-      entry.content = newContent;
+      applyEntryEdit(entry, newContent);
       bodyEl.textContent = newContent;
       vscode.postMessage({ type: 'editEntry', id: entry.id, content: newContent });
     }
@@ -4881,8 +5116,35 @@ window.addEventListener('message', (event) => {
         enableNpcRelationships: document.getElementById('gr-npc-relationships'),
         enableTravelEncounters: document.getElementById('gr-travel-encounters'),
         travelEncounterDensity: document.getElementById('gr-travel-density'),
-        simIntervalTurns: document.getElementById('gr-sim-interval')
+        simIntervalTurns: document.getElementById('gr-sim-interval'),
+        protagonistControl: document.getElementById('gr-protagonist-control'),
+        controlDialogue: document.getElementById('gr-control-dialogue'),
+        controlThought: document.getElementById('gr-control-thought'),
+        controlBody: document.getElementById('gr-control-body'),
+        controlDaily: document.getElementById('gr-control-daily'),
+        controlRomance: document.getElementById('gr-control-romance'),
+        controlDecision: document.getElementById('gr-control-decision'),
+        narrativeLength: document.getElementById('gr-narrative-length'),
+        narrativeDialogue: document.getElementById('gr-narrative-dialogue'),
+        narrativeDensity: document.getElementById('gr-narrative-density'),
+        narrativePace: document.getElementById('gr-narrative-pace'),
+        narrativeRepetition: document.getElementById('gr-narrative-repetition'),
+        narrativeChoices: document.getElementById('gr-narrative-choices'),
+        narrativeChapterSummary: document.getElementById('gr-narrative-chapter')
     };
+    const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary'];
+    const controlFallback = { protagonistControl: 'legacy' };
+    let controlReady = false;
+    function showControl(rules) {
+        for (const key of controlKeys) {
+            const input = inputs[key];
+            if (!input) continue;
+            const value = rules?.[key];
+            const fallback = controlFallback[key] || 'inherit';
+            input.value = typeof value === 'string' && [...input.options].some(option => option.value === value) ? value : fallback;
+        }
+        controlReady = true;
+    }
 
     let saveTimeout = null;
     const pacingPreset = document.getElementById('gr-pacing-preset');
@@ -4974,6 +5236,9 @@ window.addEventListener('message', (event) => {
             travelEncounterDensity: inputs.travelEncounterDensity ? inputs.travelEncounterDensity.value : 'medium',
             simIntervalTurns: inputs.simIntervalTurns ? (parseInt(inputs.simIntervalTurns.value, 10) || 5) : 5
         };
+        if (controlReady) {
+            for (const key of controlKeys) if (inputs[key] && inputs[key].value) rules[key] = inputs[key].value;
+        }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();
     }
@@ -5031,6 +5296,7 @@ window.addEventListener('message', (event) => {
             if (rules.enableTravelEncounters !== undefined && inputs.enableTravelEncounters) inputs.enableTravelEncounters.checked = rules.enableTravelEncounters;
             if (rules.travelEncounterDensity !== undefined && inputs.travelEncounterDensity) inputs.travelEncounterDensity.value = rules.travelEncounterDensity;
             if (rules.simIntervalTurns !== undefined && inputs.simIntervalTurns) inputs.simIntervalTurns.value = rules.simIntervalTurns;
+            showControl(rules);
 
             if (message.eventCatalog) {
                 renderEventCatalog(message.eventCatalog, rules.excludedEventIds || []);
@@ -6992,6 +7258,133 @@ function escapeHtml(str) {
     });
 }
 
+/* --- 82a-narrative-memory.js --- */
+/* global T, vscode */
+(() => {
+    let view, refreshTimer, lastCount;
+    const L = key => T(['webview', 'narrative', key].join('.'));
+    const send = (action, extra = {}) => vscode.postMessage({ type: 'narrativeMemory', action, token: view?.token, ...extra });
+    const node = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
+    const button = (text, fn) => { const e = node('button', text); e.type = 'button'; e.className = 'glass-btn'; e.onclick = fn; return e; };
+    function shell() {
+        let root = document.getElementById('narrative-memory-panel');
+        if (!root) {
+            root = node('details'); root.id = 'narrative-memory-panel'; root.className = 'narrative-memory-panel';
+            root.append(node('summary', L('title')));
+            const body = node('div'); body.id = 'narrative-memory-body'; root.append(body);
+            document.getElementById('chat-log')?.before(root);
+        }
+        return root;
+    }
+    function focusSource(id) { document.getElementById('msg-' + id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    function draw() {
+        if (!view) return;
+        const root = shell(), body = root.querySelector('#narrative-memory-body');
+        root.querySelector('summary').textContent = L('title'); body.replaceChildren();
+        const mode = node('select'); mode.setAttribute('aria-label', L('mode'));
+        for (const key of ['auto', 'review']) { const opt = node('option', L(key)); opt.value = key; mode.append(opt); }
+        mode.value = view.mode; mode.onchange = () => send('mode', { mode: mode.value });
+        const modeLabel = node('label', L('mode') + ' '); modeLabel.append(mode); body.append(modeLabel);
+        const authorToggle = button(
+            L(view.authorView ? 'protagonistView' : 'authorView'),
+            () => send('authorView', { enabled: !view.authorView })
+        );
+        authorToggle.dataset.authorViewToggle = '1';
+        if (view.canAuthorView) body.append(authorToggle);
+        const records = view.records || [], superseded = new Set(records.filter(r => r.approval === 'accepted' || r.demoted).map(r => r.targetId));
+        const people = new Map();
+        const ensurePerson = (id, name, npcId) => {
+            if (!people.has(id)) people.set(id, { person: { id, name, ...(npcId ? { npcId } : {}) }, records: [], knowledge: [], authorKnowledge: [] });
+            return people.get(id);
+        };
+        for (const record of records.filter(r => r.approval !== 'rejected' && !superseded.has(r.id))) {
+            ensurePerson(record.person.id, record.person.name, record.person.npcId).records.push(record);
+        }
+        for (const npc of view.npcs || []) {
+            const id = 'npc:' + npc.id;
+            ensurePerson(id, npc.name, npc.id).legacy = npc.memories;
+        }
+        for (const item of view.knowledge || []) {
+            const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+            ensurePerson(item.personId, item.personName || item.personId, npcId).knowledge.push(item);
+        }
+        if (view.authorView && Array.isArray(view.authorKnowledge)) {
+            for (const item of view.authorKnowledge) {
+                const npcId = typeof item.personId === 'string' && item.personId.startsWith('npc:') ? item.personId.slice(4) : undefined;
+                ensurePerson(item.personId, item.personName || item.personId, npcId).authorKnowledge.push(item);
+            }
+        }
+        if (!people.size) body.append(node('p', L('empty')));
+        for (const { person, records: rows, legacy, knowledge, authorKnowledge } of people.values()) {
+            const section = node('section'); section.append(node('h4', person.name + ' · ' + L(person.npcId ? 'registered' : 'storyPerson')));
+            for (const text of legacy || []) section.append(node('p', L('memory') + ': ' + text));
+            const shownKnowledge = view.authorView && authorKnowledge.length ? authorKnowledge : knowledge;
+            for (const item of shownKnowledge) {
+                const badge = view.authorView && item.confidence ? ' · ' + L(item.confidence) : '';
+                section.append(node('p', L('knowledge') + badge + ': ' + item.belief));
+            }
+            for (const r of rows) {
+                const item = node('article'); item.className = 'narrative-record';
+                const overdue = r.due && r.status === 'open' && Number.isFinite(view.worldTurn) && view.worldTurn > r.due.value;
+                item.append(node('strong', L(r.kind) + ' · ' + L(r.approval === 'pending' ? 'pending' : r.status)));
+                item.append(node('p', r.content));
+                if (r.due) item.append(node('p', L('deadline') + ': ' + r.due.value + (overdue ? ' · ' + L('overdue') : '')));
+                item.append(button(L('source'), () => focusSource(r.sourceId)));
+                if (r.approval === 'pending') item.append(button(L('accept'), () => send('accept', { id: r.id })));
+                item.append(button(L('link'), () => send('link', { id: r.id })), button(L('edit'), () => send('edit', { id: r.id })),
+                    button(L('reject'), () => send('reject', { id: r.id })));
+                section.append(item);
+            }
+            body.append(section);
+        }
+        let resume = document.getElementById('narrative-resume');
+        if (!resume) { resume = node('details'); resume.id = 'narrative-resume'; resume.className = 'narrative-memory-panel'; resume.open = true; root.before(resume); }
+        const isOpen = resume.open; resume.replaceChildren(node('summary', L('resume'))); resume.open = isOpen;
+        resume.append(node('p', L('location') + ': ' + (view.resume?.location || L('unknown'))));
+        for (const text of view.resume?.recent || []) resume.append(node('p', text));
+        for (const r of view.resume?.promises || []) resume.append(node('p', r.person.name + ': ' + r.content));
+        resume.append(button(L('conversation'), () => document.getElementById('free-input')?.focus()));
+        resume.append(button(L('map'), () => document.getElementById('tab-btn-world')?.click()));
+        const actionHub = document.getElementById('player-action-hub-open');
+        if (actionHub) resume.append(button(L('actions'), () => actionHub.click()));
+        const count = records.filter(r => r.approval === 'accepted').length;
+        if (lastCount !== undefined && count > lastCount) status(L('recorded'));
+        lastCount = count;
+    }
+    function status(text) {
+        let e = document.getElementById('narrative-status');
+        if (!e) { e = node('p'); e.id = 'narrative-status'; e.setAttribute('role', 'status'); shell().after(e); }
+        e.textContent = text;
+    }
+    function receipt(msg) {
+        if (!['shopkeeperDirectTradeResult', 'marketTravelResult', 'endDayResult'].includes(msg.type)) return;
+        if (msg.commitStatus !== 'committed') {
+            status(L(msg.commitStatus === 'partial' ? 'partial' : msg.commitStatus === 'unknown' ? 'unknownResult' : 'notCommitted')); return;
+        }
+        const r = msg.receipt || {}, parts = [L('committed')];
+        if (r.credits) parts.push(L('credits') + ': ' + r.credits.before + ' → ' + r.credits.after);
+        if (r.commodityId && Number.isFinite(r.qty)) parts.push(r.commodityId + ': ' + (r.op === 'buy' ? '+' : '−') + r.qty);
+        if (r.destination) parts.push(L('location') + ': ' + (r.destination.name || r.destination.id || r.destination));
+        if (r.worldTurn) parts.push(L('day') + ': ' + r.worldTurn.before + ' → ' + r.worldTurn.after);
+        else if (r.elapsedWorldTurns === 0) parts.push(L('noTime'));
+        else if (Number.isFinite(r.elapsedWorldTurns)) parts.push(L('day') + ': +' + r.elapsedWorldTurns);
+        for (const change of r.resourceChanges || []) parts.push(change.resource + ': ' + change.before + ' → ' + change.after);
+        if (msg.refreshFailed) parts.push(L('refreshWarning'));
+        status(parts.join(' / '));
+    }
+    window.narrativeMemoryEntry = id => send('entry', { entryId: id });
+    window.addEventListener('message', e => {
+        const msg = e.data || {};
+        if (msg.type === 'narrativeMemoryView') { view = msg; draw(); }
+        if (msg.type === 'narrativeMemoryError') status(msg.error);
+        if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; input.focus(); } }
+        if (msg.type === 'gameStateUpdate') { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => send('view'), 120); }
+        if (msg.type === 'localeBundle') draw();
+        receipt(msg);
+    });
+    window.addEventListener('DOMContentLoaded', () => send('view'));
+})();
+
 /* --- 83-director.js --- */
 /* global window, document, T */
 
@@ -8065,6 +8458,9 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 function renderWorldView(msg) {
+    _worldViewMsg = msg;
+    renderStatusLocation(msg);
+    renderStatusFunds(msg.playerCommerce, msg.enabled === true && msg.enableCommerce === true);
     if (typeof updateNpcTtsFromWorldView === 'function') {
         updateNpcTtsFromWorldView(msg);
     }
@@ -8098,7 +8494,6 @@ function renderWorldView(msg) {
     }
 
     currentWorldLocationId = msg.currentLocationId;
-    _worldViewMsg = msg;
     rebuildWorldPinCatalog(msg);
     renderWorldLocationNavigator();
     rebuildRegionFeedbackMap(msg);
@@ -10096,6 +10491,7 @@ function playerRoleLabel(role) {
 }
 
 function renderPlayerCommerce(commerce, commerceEnabled, commerceUiEnabled, playerRoles, currentLocationId) {
+    renderStatusFunds(commerce, commerceEnabled);
     const section = document.getElementById('world-commerce-details');
     const panel = document.getElementById('world-commerce-panel');
     const hint = document.getElementById('world-commerce-hint');
@@ -12822,6 +13218,8 @@ function renderQuestHooks(quests) {
             actionsHtml = '<button type="button" class="small-btn primary quest-accept-btn">' + escapeHtml(T('webview.world.questAccept')) + '</button>';
         } else if (q.status === 'active') {
             actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-orange); font-weight:600;">${escapeHtml(T('webview.world.questActive'))}</span>`;
+        } else if (q.status === 'completed') {
+            actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-green); font-weight:600;">${escapeHtml(T('webview.world.questCompleted'))}</span>`;
         }
 
         const rewardHtml = q.reward
@@ -24071,6 +24469,52 @@ window.worldGenesisExperience = (() => {
 
 /* --- 90-bootstrap.js --- */
 // ===== Initialization =====
+function showConsistencyWarning(warnings) {
+  const existing = document.getElementById('consistency-warning');
+  if (existing) existing.remove();
+  const rows = Array.isArray(warnings) ? warnings.filter(warning => warning && typeof warning.evidence === 'string' && warning.evidence.trim()) : [];
+  if (!rows.length || !chatLog) return;
+  const box = document.createElement('div');
+  box.id = 'consistency-warning';
+  box.className = 'msg system';
+  const sender = document.createElement('div');
+  sender.className = 'msg-sender';
+  sender.style.color = '#ffd700';
+  sender.textContent = T('webview.consistency.title');
+  const body = document.createElement('div');
+  body.className = 'msg-body';
+  for (const warning of rows.slice(0, 4)) {
+    const line = document.createElement('p');
+    line.textContent = warning.evidence;
+    body.appendChild(line);
+  }
+  const note = document.createElement('p');
+  const actions = document.createElement('div');
+  const finish = (text) => {
+    actions.remove();
+    if (!text) { box.remove(); return; }
+    note.textContent = text;
+    body.appendChild(note);
+  };
+  for (const [key, follow] of [
+    ['webview.consistency.correct', 'webview.consistency.correctNote'],
+    ['webview.consistency.register', 'webview.consistency.registerNote'],
+    ['webview.consistency.ignore', ''],
+  ]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'glass-btn';
+    button.textContent = T(key);
+    button.addEventListener('click', () => finish(follow ? T(follow) : ''));
+    actions.appendChild(button);
+  }
+  body.appendChild(actions);
+  box.appendChild(sender);
+  box.appendChild(body);
+  chatLog.appendChild(box);
+  if (typeof scrollToBottom === 'function') scrollToBottom();
+}
+
 function updateRelayToggleButton(enabled) {
   const relayToggleBtn = document.getElementById('relay-toggle-btn');
   if (!relayToggleBtn) return;
@@ -24284,6 +24728,9 @@ window.addEventListener('DOMContentLoaded', () => {
     if (savedState.authorsNoteText && noteEl) {
       noteEl.value = savedState.authorsNoteText;
     }
+    if (savedState.utteranceScope && typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: savedState.utteranceScope, utteranceTarget: savedState.utteranceTarget || '' });
+    }
     const summaryEl = document.getElementById('story-summary');
     if (typeof savedState.storySummary === 'string' && summaryEl) {
       summaryEl.value = savedState.storySummary;
@@ -24483,6 +24930,7 @@ function setWorldGenesisStatus(key, vars) {
 function invalidateWorldGenesisPreview() {
   worldGenesisPreviewAccepted = false;
   worldGenesisPreviewSummary = null;
+  document.getElementById('world-genesis-next-actions')?.classList.add('hidden');
   const preview = document.getElementById('world-genesis-preview');
   const apply = document.getElementById('world-genesis-apply-btn');
   if (preview) preview.classList.add('hidden');
@@ -24755,6 +25203,15 @@ function initStartHub() {
   if (worldGenesisBackBtn) {
     worldGenesisBackBtn.addEventListener('click', closeWorldGenesisSetup);
   }
+  document.getElementById('world-genesis-create-player-btn')?.addEventListener('click', () => {
+    closeWorldGenesisSetup();
+    resumeCurrentSession();
+    window.openCharacterCreator?.({ controlledBy: 'player' });
+  });
+  document.getElementById('world-genesis-continue-btn')?.addEventListener('click', () => {
+    closeWorldGenesisSetup();
+    resumeCurrentSession();
+  });
   if (worldGenesisPreset) {
     worldGenesisPreset.addEventListener('change', () => {
       updateWorldGenesisPresetDescription();
@@ -24903,15 +25360,8 @@ function initStartHub() {
       const presentationText = presetLabel
         ? T('webview.startHub.interviewRequestWithPreset', { preset: presetLabel })
         : T('webview.startHub.interviewRequest');
-      const entryId = `user-${Date.now()}`;
+      const entryId = pushOptimisticPlayerEntry(presentationText);
       vscode.postMessage({ type: 'freeInput', text: template, presentationText, entryId });
-      messageHistory.push({
-        id: entryId,
-        role: 'user',
-        content: presentationText,
-        sender: T('webview.sender.player')
-      });
-      renderMessage(messageHistory[messageHistory.length - 1]);
       scrollToBottom();
       saveState();
       showGmLoading();
@@ -24920,7 +25370,7 @@ function initStartHub() {
 
   if (charNewBtn) {
     charNewBtn.addEventListener('click', () => {
-      window.openCharacterCreator?.(null);
+      window.openCharacterCreator?.({ controlledBy: 'player' });
     });
   }
 
@@ -24961,6 +25411,19 @@ window.addEventListener('message', (event) => {
     setBgmManifest(msg.tracks, msg.defaultVolume, msg.enabled);
   } else if (msg.type === 'sfxManifest') {
     setSfxManifest(msg.sounds, msg.defaultVolume, msg.enabled);
+  } else if (msg.type === 'consistencyWarning') {
+    showConsistencyWarning(msg.warnings);
+  } else if (msg.type === 'utteranceRejected') {
+    if (typeof hideGmLoading === 'function') hideGmLoading(true);
+    if (freeInput && !freeInput.value) freeInput.value = msg.text || '';
+    const note = document.getElementById('authors-note-input');
+    if (note && !note.value) note.value = msg.authorsNote || '';
+    if (typeof restoreUtteranceForm === 'function') {
+      restoreUtteranceForm({ utteranceScope: msg.utteranceScope || 'whisper', utteranceTarget: msg.utteranceTarget || '' });
+    }
+    if (typeof autoGrowFreeInput === 'function') autoGrowFreeInput();
+    addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
+    if (typeof saveState === 'function') saveState();
   } else if (msg.type === 'gmStart' || msg.type === 'grokStart') {
     showGmLoading();
   } else if (msg.type === 'gmEnd' || msg.type === 'grokEnd') {
@@ -24972,6 +25435,7 @@ window.addEventListener('message', (event) => {
         freeInput.value = window.gmPendingInput.text;
         const note = document.getElementById('authors-note-input');
         if (note && !note.value) note.value = window.gmPendingInput.authorsNote;
+        if (typeof restoreUtteranceForm === 'function') restoreUtteranceForm(window.gmPendingInput);
         autoGrowFreeInput();
         saveState();
       }
@@ -25168,7 +25632,7 @@ window.addEventListener('message', (event) => {
       if (bodyEl) { bodyEl.textContent = msg.content; }
     }
     const entry = messageHistory.find((m) => m.id === msg.id);
-    if (entry) { entry.content = msg.content; }
+    if (entry) { applyEntryEdit(entry, msg.content); }
     saveState();
   } else if (msg.type === 'entryExcludeToggled') {
     const msgDiv = document.getElementById(`msg-${msg.id}`);
@@ -25202,18 +25666,24 @@ window.addEventListener('message', (event) => {
     renderImageGenSuggestions(msg);
   } else if (msg.type === 'remotePlayStatus') {
     updateRemotePlayButton(msg.status);
+  } else if (msg.type === 'playerInputReused') {
+    if (dropReusedPlayerInput(msg.entryId, msg.reuseId)) saveState();
   } else if (msg.type === 'remoteInput') {
     if (typeof msg.text === 'string' && msg.text.trim()) {
-      const entry = {
-        id: `user-remote-${Date.now()}`,
-        role: 'user',
-        content: msg.text.trim(),
-        sender: T('webview.sender.player')
-      };
-      messageHistory.push(entry);
-      renderMessage(entry);
-      scrollToBottom();
-      saveState();
+      const content = msg.text.trim();
+      const decision = decideUnansweredPlayerInput(messageHistory, { content });
+      if (decision.append) {
+        const entry = {
+          id: `user-remote-${Date.now()}`,
+          role: 'user',
+          content,
+          sender: T('webview.sender.player')
+        };
+        messageHistory.push(entry);
+        renderMessage(entry);
+        scrollToBottom();
+        saveState();
+      }
     }
   } else if (msg.type === 'experienceProfile') {
     parlorHasCharacter = !!msg.hasCharacter;
@@ -25259,6 +25729,7 @@ window.addEventListener('message', (event) => {
       const apply = document.getElementById('world-genesis-apply-btn');
       if (apply) apply.disabled = true;
       setWorldGenesisStatus('webview.worldGenesis.applied', { worldName: msg.worldName || '' });
+      document.getElementById('world-genesis-next-actions')?.classList.remove('hidden');
     } else if (msg.status === 'canceled') {
       setWorldGenesisStatus('webview.worldGenesis.canceled');
     } else {

@@ -26,6 +26,8 @@ import { getGameStatePath, getWorkspacePath, writeJsonAtomic } from './workspace
 import { validateGameState } from './validateGameState';
 import { t } from './i18n';
 import { commitGameState } from './stateManager';
+import { appendNarrativeProposals } from './narrativeMemoryCore';
+import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { loadGameRules } from './gameRules';
@@ -73,7 +75,7 @@ import {
 import { buildGuildDriftConfig, guildModeEnabled, readGuildFromGameState } from './guildTurnOps';
 import { tryApplyDiscoveryTurnOps } from './discoveryTurnOps';
 import { tryApplyEncounterTurnOps } from './combatEncounterTurnOps';
-import { getActiveCharacterId, getPartyMemberIds } from './characterManager';
+import { getActiveCharacterId, getPartyMemberIds, loadCharacterById } from './characterManager';
 
 /** A missing or unreadable party file must not block a declared encounter. */
 function safePartyMemberIds(): string[] {
@@ -717,6 +719,9 @@ export function processTurnResult(
             throw new Error('Accepted Turn side-effect deferral is already active');
         }
         let state = readGameStateRecord(statePath);
+        const hostKnowledge = Object.prototype.hasOwnProperty.call(state, 'narrativeKnowledge')
+            ? state.narrativeKnowledge
+            : undefined;
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
 
@@ -824,6 +829,31 @@ export function processTurnResult(
             }
         }
 
+        const proposesNarrative = Boolean(turnResult.narrativeMemoryProposals?.length || turnResult.narrativeKnowledgeProposals?.length);
+        const names = proposesNarrative
+            ? Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, npc]) => [id, npc.name])) : {};
+        const companions: Record<string, string> = {};
+        for (const id of proposesNarrative ? getPartyMemberIds() : []) {
+            const member = loadCharacterById(id);
+            if (member?.name && member.controlledBy !== 'player' && id !== getActiveCharacterId()) companions[id] = member.name;
+        }
+        if (turnResult.narrativeMemoryProposals?.length) {
+            commitState.narrativeMemory = appendNarrativeProposals(commitState, turnResult.narrativeMemoryProposals,
+                loadGameRules().narrativeMemoryMode ?? 'auto', names, turnResult.turnId, turnResult.playerAction ?? '', companions);
+        }
+        if (hostKnowledge === undefined) delete commitState.narrativeKnowledge;
+        else commitState.narrativeKnowledge = hostKnowledge;
+        const knowledge = applyNarrativeKnowledgeProposals(
+            commitState,
+            turnResult.narrativeKnowledgeProposals,
+            loadGameRules().narrativeMemoryMode ?? 'auto',
+            turnResult.turnId,
+            turnResult.playerAction ?? '',
+            names,
+            companions,
+        );
+        if (knowledge) commitState.narrativeKnowledge = knowledge;
+        else delete commitState.narrativeKnowledge;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

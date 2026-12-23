@@ -6,7 +6,9 @@ import * as crypto from 'crypto';
 import type { GameEntry, GameState, HiddenDiceEntry, ProfileUpdate, SceneSprite } from './types/GameState';
 import { applyNpcMemoryUpdates, parseNpcMemoryUpdatesFromGameState } from './npcRegistry';
 import { loadGameRules } from './gameRules';
+import { findConsistencyWarnings } from './protagonistControlCore';
 import { isValidEntryId } from './entryId';
+import { filterValidCharacterIds, resolveCharacterJsonPath } from './characterId';
 import { validateGameState } from './validateGameState';
 import { salvageGameStateFromUnknown } from './gameStateSanitize';
 import { migrateGameState, CURRENT_SCHEMA_VERSION } from './migrateGameState';
@@ -18,13 +20,47 @@ export interface GameStateSyncDeps {
     getWorkspacePath(): string | undefined;
     getSkillDir(): string | undefined;
     getHistoryPath(): string | undefined;
-    processProfileUpdates(updates: ProfileUpdate[]): void;
+    processProfileUpdates(updates: ProfileUpdate[], entryId?: string): void;
     maybeSuggestArchive(): void;
     appendGmBridgeLog(line: string): void;
     onRelayRequestSettled?(requestId: string, outcome: 'accepted' | 'failed'): void;
 }
 
 let deps: GameStateSyncDeps | undefined;
+
+/** Names of party characters with controlledBy === 'player'. Does not create directories. */
+function playerControlledPartyNames(): string[] {
+    const folder = getActiveWorkspaceFolder();
+    if (!folder) return [];
+    const charDir = path.join(folder.uri.fsPath, 'characters');
+    const partyPath = path.join(charDir, 'party.json');
+    if (!fs.existsSync(partyPath)) return [];
+    let raw: unknown;
+    try {
+        raw = JSON.parse(fs.readFileSync(partyPath, 'utf8'));
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(raw)) return [];
+    const names: string[] = [];
+    const seen = new Set<string>();
+    const ids = filterValidCharacterIds(raw.filter((item): item is string => typeof item === 'string'));
+    for (const id of ids) {
+        const filePath = resolveCharacterJsonPath(charDir, id);
+        if (!filePath || !fs.existsSync(filePath)) continue;
+        try {
+            const profile = JSON.parse(fs.readFileSync(filePath, 'utf8')) as { controlledBy?: unknown; name?: unknown };
+            if (profile?.controlledBy !== 'player' || typeof profile.name !== 'string') continue;
+            const name = profile.name.trim();
+            if (!name || seen.has(name)) continue;
+            seen.add(name);
+            names.push(name);
+        } catch {
+            continue;
+        }
+    }
+    return names;
+}
 
 function buildNpcTrustLookup(): NpcTrustLookup {
     if (!loadGameRules().enableNpcRegistry) {
@@ -61,7 +97,6 @@ import { pushGameStateToRemoteClients } from './remotePlayServer';
 import { pushScenarioDirectorToWebview } from './scenarioDirector';
 import { pushPartyDirectorToWebview } from './partyDirector';
 import { pushWorldViewToWebview } from './worldView';
-import { maybeTickSimulation } from './emergentSimulator';
 import { isAllowedImagePath, toWebviewSafeMediaRef } from './mediaPaths';
 import type { TurnResult } from './types/TurnResult';
 import { loadWorldForge } from './worldForge';
@@ -393,9 +428,11 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
             }
 
             if (!hadSchemaErrors && Array.isArray(state.profileUpdates) && state.profileUpdates.length > 0) {
-                d.processProfileUpdates(state.profileUpdates as ProfileUpdate[]);
+                const source = Array.isArray(state.entries)
+                    ? (state.entries as Array<{ id?: unknown; role?: unknown }>).filter(entry => entry?.role === 'gm').pop()?.id : undefined;
+                d.processProfileUpdates(state.profileUpdates as ProfileUpdate[], typeof source === 'string' ? source : undefined);
                 delete state.profileUpdates;
-                commitGameState(state);
+                commitGameState(state, { consumedKeys: ['profileUpdates'] });
             }
 
             if (!hadSchemaErrors && Array.isArray(state.npcMemoryUpdates) && state.npcMemoryUpdates.length > 0) {
@@ -405,7 +442,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
                     applyNpcMemoryUpdates(updates, currentTurn);
                 }
                 delete state.npcMemoryUpdates;
-                commitGameState(state);
+                commitGameState(state, { consumedKeys: ['npcMemoryUpdates'] });
             }
 
             let historyUpdated = false;
@@ -495,9 +532,9 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
             if (historyUpdated) {
                 saveHistoryToDisk();
                 d.maybeSuggestArchive();
-                // GM ターン数が simIntervalTurns の倍数に達したらシミュレーションを進める
-                const gmTurnCount = gameEntryHistory.filter((e) => e.role === 'gm').length;
-                maybeTickSimulation(gmTurnCount);
+                // Rendering/persisting history is not elapsed world time. World
+                // days are committed by Accepted Turn elapsedWorldTurns or the
+                // explicit end-day action, never by a failed input or UI refresh.
             }
 
             const currentEntries: GameEntry[] = Array.isArray(activeState.entries)
@@ -847,6 +884,35 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
         }
     } catch (e) {
         console.error('[gameStateSync] Accepted turn webview update failed', e);
+    }
+
+    try {
+        const panel = deps?.getPanel();
+        if (panel) {
+            const cached = getCachedGameState();
+            const entries = Array.isArray(cached?.entries)
+                ? (cached.entries as { content?: string }[]).map(entry => ({ content: entry?.content }))
+                : [];
+            const memory = cached?.narrativeMemory;
+            const records = memory && typeof memory === 'object' && Array.isArray((memory as { records?: unknown[] }).records)
+                ? (memory as { records: { kind?: string; id?: string; quote?: string; content?: string; approval?: string }[] }).records
+                : [];
+            const warnings = findConsistencyWarnings({
+                narration: typeof enriched.narration === 'string' ? enriched.narration : '',
+                playerAction: typeof enriched.playerAction === 'string' ? enriched.playerAction : '',
+                rules: loadGameRules(),
+                corrections: records.filter(record => record?.kind === 'correction').map(record => ({
+                    id: record.id, quote: record.quote, content: record.content, approval: record.approval,
+                })),
+                entries,
+                protagonistNames: playerControlledPartyNames(),
+            });
+            if (warnings.length > 0) {
+                panel.webview.postMessage({ type: 'consistencyWarning', warnings });
+            }
+        }
+    } catch (e) {
+        console.error('[gameStateSync] Consistency warning failed', e);
     }
 
     try {

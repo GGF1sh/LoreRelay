@@ -386,6 +386,14 @@ function pickTradeOps(raw: unknown): TurnResult['tradeOps'] {
         .filter((row) => typeof row.op === 'string') as TurnResult['tradeOps'];
 }
 
+/** The player's own panel must show their private line again after a reload. Remote play and exports never call this. */
+function pickPrivateUtterance(raw: unknown): Record<string, string> | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const { scope, text, targetId } = raw as Record<string, unknown>;
+    if (typeof scope !== 'string' || !['thought', 'whisper', 'covert', 'direction'].includes(scope) || typeof text !== 'string') return undefined;
+    return { scope, text, ...(typeof targetId === 'string' ? { targetId } : {}) };
+}
+
 export function pickGameStateForWebview(state: Record<string, unknown>): Record<string, unknown> {
     const out = pickShallow(state, WEBVIEW_GAME_STATE_ROOT_KEYS);
     const commerce = pickCommercePublic(state.commerce);
@@ -418,6 +426,8 @@ export function pickGameStateForWebview(state: Record<string, unknown>): Record<
             } else {
                 delete picked.rawImagePath;
             }
+            const utterance = pickPrivateUtterance((entry as Record<string, unknown>).utterance);
+            if (utterance) picked.utterance = utterance;
             return picked;
         });
     }

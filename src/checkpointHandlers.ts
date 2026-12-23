@@ -1,8 +1,14 @@
 import * as vscode from 'vscode';
+import { reconcileNarrativeMemory } from './narrativeMemoryCore';
+import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
+import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
+import * as path from 'path';
 import type { GameEntry } from './types/GameState';
 import {
     buildStateFromGmEntry,
+    toStateEntry,
     deleteCheckpointFile,
     findLastGmEntry,
     listCheckpointMetas,
@@ -45,7 +51,7 @@ import {
     type ModCanonicalAuthorization,
 } from './mods/modActivationGateHost';
 import type { ModOpenDecision } from './mods/modSafeModeCore';
-import { restoreCheckpointStateSnapshot } from './checkpointSnapshot';
+import { CHECKPOINT_MUTABLE_LEDGER_FILES, restoreCheckpointStateSnapshot } from './checkpointSnapshot';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 
 const UNMODDED_OPEN_DECISION: ModOpenDecision = {
@@ -103,7 +109,7 @@ function writeGameStateToDisk(
 async function runTimelineRestore(
     ws: string,
     reason: string,
-    restoreMutation: () => Promise<boolean> | boolean,
+    restoreMutation: () => Promise<boolean | 'notes-restored'> | boolean,
     existingAuthorization?: ModCanonicalAuthorization,
 ): Promise<boolean> {
     const authorization = existingAuthorization ?? await acquireModCanonicalAuthorization(ws);
@@ -118,9 +124,18 @@ async function runTimelineRestore(
             if (!isModCanonicalAuthorizationCurrent(authorization)) {
                 throw new Error('MOD activation authorization changed before timeline restore');
             }
+            const before = [...getGameEntryHistory()];
             const ok = await restoreMutation();
             if (!ok) {
                 throw new Error('restore mutation did not complete');
+            }
+            try {
+                // A checkpoint that holds the notes has already put them back exactly.
+                if (ok !== 'notes-restored') rollbackProfileMemos(ws, before, getGameEntryHistory());
+            } catch (error) {
+                // The timeline itself is already restored. Say so instead of failing it halfway.
+                console.error('Character notes were not rolled back:', error);
+                vscode.window.showWarningMessage(t('extension.warning.profileMemoRollbackFailed'));
             }
             return true;
         });
@@ -160,16 +175,25 @@ export async function handleEditEntry(id: string, content: string): Promise<void
         const state = readGameStateFromDisk(statePath);
         if (!state) { return; }
         let changed = false;
+        // A whisper, thought, covert act or direction keeps its words on the envelope. content stays the public label.
+        const applyEdit = (target: GameEntry) => {
+            const utterance = target.utterance;
+            if (utterance && utterance.scope !== 'public') utterance.text = safeCon;
+            else {
+                target.content = safeCon;
+                if (utterance) utterance.text = safeCon;
+            }
+        };
         const entry = (state.entries as GameEntry[] | undefined)?.find((e) => e.id === id);
         if (entry) {
-            entry.content = safeCon;
+            applyEdit(entry);
             (entry as GameEntry & { editedAt?: string }).editedAt = editedAt;
             writeGameStateToDisk(statePath, state);
             changed = true;
         }
         const hist = getGameEntryHistory().find((e) => e.id === id);
         if (hist) {
-            hist.content = safeCon;
+            applyEdit(hist);
             (hist as GameEntry & { editedAt?: string }).editedAt = editedAt;
             saveHistoryToDisk();
             changed = true;
@@ -241,6 +265,12 @@ export async function archiveSaga(): Promise<void> {
     const code = await runSkillScript('archive_saga.py', ['--provider', provider]);
     if (code === 0) {
         replaceHistoryFromDisk();
+        const ws = getWorkspacePath();
+        try {
+            if (ws) forgetArchivedProfileMemos(ws, getGameEntryHistory());
+        } catch (error) {
+            console.error('Archived character note history was not trimmed:', error);
+        }
         const config = vscode.workspace.getConfiguration('textAdventure');
         const orModel = config.get<string>('gmBridge.openRouter.model', '');
         const threshold = getArchiveThreshold(provider, orModel);
@@ -291,13 +321,35 @@ async function writeRestoredGameState(
         options: [],
         theme: 'fantasy'
     };
-    const newState = attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory);
+    // A history entry is a narrative snapshot, not a complete simulation save.
+    // Keep current canonical roots rather than deleting commerce/world/director
+    // (or inventing their past values from narration). Complete rollback uses a
+    // 1.3 checkpoint's enumerated stateSnapshot in handleRestoreCheckpoint.
+    const current = readGameStateFromDisk(statePath);
+    if (!current) return false;
+    const newState: Record<string, unknown> = { ...current };
+    // Clear absent narrative fields too: a removed turn's summary/image must not
+    // survive merely because the target entry predates that field.
+    for (const key of ['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
+        'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver']) {
+        delete newState[key];
+    }
+    Object.assign(newState, attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory));
+    // Memories, promises and knowledge point at their source messages. Keep every surviving message, not only the last reply.
+    if (getGameEntryHistory().length > 0) {
+        newState.entries = getGameEntryHistory().filter(e => e.role === 'gm' || e.role === 'user').map(toStateEntry);
+    }
+    if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, getGameEntryHistory());
+    if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, getGameEntryHistory());
+    if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
+        delete newState.combatBattleHistory;
+    }
     try {
         if (!writeGameStateToDisk(statePath, newState as unknown as Record<string, unknown>, true)) return false;
         replaceHistoryFromDisk();
         sendCurrentState(0, true);
         sendCheckpointList();
-        vscode.window.showInformationMessage(successMessage);
+        vscode.window.showInformationMessage(`${successMessage} ${t('extension.info.narrativeRestoreScope')}`);
         return true;
     } catch (e) {
         vscode.window.showErrorMessage(t('extension.error.undoFailed', { error: String(e) }));
@@ -330,7 +382,11 @@ export async function handleUndoLastTurn(): Promise<void> {
         return;
     }
     await runTimelineRestore(ws, 'undo-last-turn', async () => {
-        setGameEntryHistoryWithSeenIds(truncateHistoryOneTurn(history));
+        // An unanswered line is undone by itself. An answered turn includes the player's lines, or a cancelled whisper would stay.
+        const kept = [...history];
+        if (kept[kept.length - 1]?.role === 'gm') kept.pop();
+        while (kept[kept.length - 1]?.role === 'user') kept.pop();
+        setGameEntryHistoryWithSeenIds(kept);
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();
         return writeRestoredGameState(findLastGmEntry(getGameEntryHistory()), t('extension.info.undoSuccess'));
@@ -437,7 +493,7 @@ export async function handleRestoreCheckpoint(checkpointId: string): Promise<boo
             sendCurrentState(0, true);
             sendCheckpointList();
             vscode.window.showInformationMessage(t('extension.info.checkpointRestored', { label: cp.meta.label }));
-            return true;
+            return cp.stateSnapshot.characterNotes ? 'notes-restored' : true;
         }
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();
@@ -472,11 +528,33 @@ export async function handleRegenerateLastTurn(): Promise<void> {
         vscode.window.showWarningMessage(t('extension.warning.gameOverLocked'));
         return;
     }
+    // History cannot roll simulation back. Replaying the old player action on
+    // current assets could buy/pay/complete twice under a new acceptance epoch.
+    // Until regeneration has a host-enforced narrative-only candidate contract,
+    // keep it available only for saves that contain narrative state alone.
+    const statePath = getGameStatePath();
+    const current = statePath ? readGameStateFromDisk(statePath) : null;
+    const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
+        'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge']);
+    if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
+        || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
+        || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {
+        vscode.window.showWarningMessage(t('extension.warning.regenerateRequiresCheckpoint'));
+        return;
+    }
     let lastUserAction: string | undefined;
+    let lastUtterance: UtteranceEnvelope | undefined;
     const trimmed = truncateHistoryOneTurn([...getGameEntryHistory()]);
     for (let i = trimmed.length - 1; i >= 0; i--) {
         if (trimmed[i].role === 'user') {
-            lastUserAction = trimmed[i].content;
+            const utterance = trimmed[i].utterance;
+            if (utterance?.text && utterance.scope) {
+                lastUtterance = utterance;
+                lastUserAction = utterance.text;
+            } else {
+                lastUserAction = trimmed[i].content;
+            }
             break;
         }
     }
@@ -494,7 +572,14 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     if (!restored) {
         return;
     }
-    const regenPrompt = t('gm.prompt.regenerate', { action: lastUserAction });
+    const regenAction = lastUtterance
+        ? gmActionFromUtterance({
+            playerAction: lastUtterance.text,
+            envelope: resendUtterance(lastUtterance, { scope: 'public' }),
+        })
+        : lastUserAction;
+    // A private tag is only read at the start of a line.
+    const regenPrompt = t('gm.prompt.regenerate', { action: lastUtterance ? '\n' + regenAction : regenAction });
     const provider = getGmProvider();
     if (provider === 'clipboard') {
         await fallbackToClipboard(regenPrompt, provider);

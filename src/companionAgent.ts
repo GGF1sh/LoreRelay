@@ -3,11 +3,12 @@ import { generateText } from './llmClient';
 import * as vscode from 'vscode';
 import { t } from './i18n';
 
-export async function interceptPlayerAction(playerAction: string): Promise<string> {
+export async function interceptPlayerAction(playerAction: string, options?: { audienceIds?: readonly string[] }): Promise<string> {
     const ids = getPartyMemberIds();
     const aiCompanions = [];
 
     for (const id of ids) {
+        if (options?.audienceIds && !options.audienceIds.includes(id)) continue;
         const char = loadCharacterById(id);
         if (char && char.controlledBy === 'ai') {
             aiCompanions.push(char);

@@ -7,13 +7,18 @@ import { prepareGrokGmProfile } from './grokGmProfile';
 import { GrokAcpProtocol } from './grokAcpProtocol';
 import { GrokGmStream } from './grokGmProtocolCore';
 
-interface Options { executable: string; profileDirectory: string; workingDirectory: string; model: string; timeoutMs?: number }
+export const GROK_GM_EFFORTS = ['low', 'medium', 'high'] as const;
+export type GrokGmEffort = typeof GROK_GM_EFFORTS[number];
+interface Options { executable: string; profileDirectory: string; workingDirectory: string; model: string; effort?: GrokGmEffort; timeoutMs?: number }
 type JsonObject = Record<string, any>;
+
+const MODEL_RECHECK_DELAY_MS = 1500;
 
 /** Official ACP process. It receives text context, never a canonical workspace. */
 export class GrokGmClient implements GmConnectionAdapter {
     private child?: ChildProcessWithoutNullStreams;
     private rpc?: GrokAcpProtocol;
+    private endRecheckWait?: () => void;
     private sessionId?: string;
     private stream?: GrokGmStream;
     private disposed = false;
@@ -85,12 +90,42 @@ export class GrokGmClient implements GmConnectionAdapter {
 
     async initialize(): Promise<'ready' | 'login_required'> {
         if (this.disposed || this.child) throw new Error('grok_busy_or_closed');
+        try {
+            return await this.connect();
+        } catch (error) {
+            if (this.disposed || !(error instanceof Error) || error.message !== 'grok_model_unverified') {
+                this.dispose();
+                throw error;
+            }
+        }
+        // After a long pause the CLI renews its login and can open a session before its model list is
+        // back. Nothing has been sent yet, so one fresh connection is safe. A second mismatch is final.
+        this.rpc?.close('grok_model_unverified');
+        this.child = undefined;
+        this.rpc = undefined;
+        this.sessionId = undefined;
+        await new Promise<void>(resolve => {
+            const timer = setTimeout(resolve, MODEL_RECHECK_DELAY_MS);
+            this.endRecheckWait = () => { clearTimeout(timer); resolve(); };
+        });
+        if (this.disposed) throw new Error('grok_cancelled');
+        try {
+            return await this.connect();
+        } catch (error) {
+            this.dispose();
+            throw error;
+        }
+    }
+
+    private async connect(): Promise<'ready' | 'login_required'> {
         const env = prepareGrokGmProfile(this.options.profileDirectory, this.options.workingDirectory);
         const executable = this.executable();
         this.clientVersion = `sha256:${createHash('sha256').update(fs.readFileSync(executable)).digest('hex')}`;
         const child = spawn(executable, ['--agent', path.join(this.options.profileDirectory, 'lorerelay-gm.md'),
             '--no-subagents', '--no-plan', '--disable-web-search',
-            '--model', this.options.model, '--max-turns', '1', 'agent', 'stdio'], {
+            '--model', this.options.model, '--max-turns', '1',
+            // Only the agent subcommand honours the effort. Before it, the flag is accepted and ignored.
+            'agent', ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []), 'stdio'], {
             cwd: this.options.workingDirectory, env, windowsHide: true, shell: false, stdio: 'pipe',
         });
         this.child = child;
@@ -128,7 +163,6 @@ export class GrokGmClient implements GmConnectionAdapter {
             return 'ready';
         } catch (error) {
             if (error instanceof Error && error.message === 'grok_login_required') return 'login_required';
-            this.dispose();
             throw error;
         }
     }
@@ -149,6 +183,7 @@ export class GrokGmClient implements GmConnectionAdapter {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        this.endRecheckWait?.();
         this.stream?.cancel();
         if (this.sessionId && this.used) {
             try { this.rpc?.notify('session/cancel', { sessionId: this.sessionId }); } catch { /* already closed */ }

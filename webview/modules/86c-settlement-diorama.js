@@ -57,6 +57,12 @@ function resolveDioramaViewKey(snapshot) {
     return key === _townFailedKey ? 'box' : key;
 }
 
+function setTownTime(t) {
+    t.town.setTime(_townPrefs.time);
+    t.townTime = _townPrefs.time;
+    t.renderer.shadowMap.needsUpdate = true;
+}
+
 function townCanvasOnScreen(canvas) {
     if (!canvas || !canvas.clientWidth) { return false; }
     // A folded <details> keeps its layout size in Chromium, so the width alone does not tell.
@@ -96,6 +102,7 @@ function showTownScene(snapshot) {
         const town = buildTownScene(snapshot.town, kit, { time: _townPrefs.time });
         town.camera = new THREE.PerspectiveCamera(TOWN_VIEW_FOV, t.camera.aspect, 1, 400);
         t.town = town;
+        t.townTime = _townPrefs.time;
         t.hitMeshes = town.hitMeshes;
         // The town stands still apart from sea and smoke, so its shadows are drawn once.
         t.renderer.shadowMap.autoUpdate = false;
@@ -825,6 +832,7 @@ function markDioramaSceneState(snapshot) {
 
 function ensureSettlementDioramaScene(snapshot) {
     if (_dioramaThree && !dioramaSceneChanged(snapshot)) {
+        if (_dioramaThree.town && _dioramaThree.townTime !== _townPrefs.time) { setTownTime(_dioramaThree); } // changed on the world map
         return _dioramaThree;
     }
 
@@ -1150,8 +1158,7 @@ function initSettlementDioramaControls() {
         saveTownViewPrefs({ time: _townPrefs.time === 'night' ? 'day' : 'night' });
         const t = _dioramaThree;
         if (t?.town) {
-            t.town.setTime(_townPrefs.time);
-            t.renderer.shadowMap.needsUpdate = true;
+            setTownTime(t);
         }
         syncTownViewControls(getDioramaSnapshot());
         renderDioramaOnce();

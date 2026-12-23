@@ -91,6 +91,7 @@ const CSS_MODULE_ORDER = [
     '97-visual-refresh.css',
     '98-settlement-isometric.css',
     '99-settlement-diorama.css',
+    '99a-world-terrain.css',
     '89-vehicles.css',
     '9a-ink-lantern.css',
     '9c-ux-playable-pass.css',
@@ -103,7 +104,7 @@ const CSS_MODULE_ORDER = [
 const TOWN_KIT_FILES = fs.readdirSync(path.join(__dirname, '..', 'webview', 'modules'))
     .filter((name) => /^86g-town-kit-[a-z0-9-]+\.js$/.test(name))
     .sort((a, b) => Number(b.includes('fantasy')) - Number(a.includes('fantasy')) || a.localeCompare(b));
-JS_MODULE_ORDER.splice(JS_MODULE_ORDER.indexOf('86f-town-engine.js') + 1, 0, ...TOWN_KIT_FILES);
+JS_MODULE_ORDER.splice(JS_MODULE_ORDER.indexOf('86f-town-engine.js') + 1, 0, ...TOWN_KIT_FILES, '86h-world-terrain.js', '86i-world-relief.js');
 
 const webviewDir = path.join(__dirname, '..', 'webview');
 const abilityFixtureSource = path.join(__dirname, '..', 'test', 'fixtures', 'combat-abilities', 'v1-reference-abilities.json');

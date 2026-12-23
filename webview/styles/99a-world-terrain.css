@@ -1,0 +1,157 @@
+/* Painted 2D and 3D world map (86h-world-terrain.js, 86i-world-relief.js) */
+#world-overmap-kit.hidden,
+#world-relief.hidden {
+    display: none !important;
+}
+
+#world-overmap-kit option {
+    color: var(--vscode-dropdown-foreground, #ddd);
+    background: var(--vscode-dropdown-background, #222);
+}
+
+#world-overmap {
+    position: relative;
+}
+
+#world-relief {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+#world-relief-stage {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    max-height: 620px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #79bfe0;
+}
+
+#world-overmap.is-expanded {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0.6rem 0.8rem;
+    border: 0;
+    overflow: auto;
+    color: var(--vscode-foreground, #ccc);
+    background: var(--vscode-editor-background, #1e1e1e);
+}
+
+#world-overmap.is-expanded #world-overmap-canvas {
+    margin: 0 auto;
+}
+
+#world-overmap.is-expanded #world-relief-stage {
+    aspect-ratio: auto;
+    max-height: none;
+    height: calc(100vh - 8.5rem);
+}
+
+/* Below the picture, so the vehicle list does not cover it. */
+#world-overmap.is-scenic #world-overmap-legend {
+    position: static;
+    margin-top: 0.4rem;
+}
+
+#world-relief-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+}
+
+#world-relief-canvas:active {
+    cursor: grabbing;
+}
+
+#world-relief-labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+#world-relief-labels .world-relief-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0.08rem 0.4rem;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+
+#world-relief-labels .is-place {
+    border: 1px solid rgba(70, 44, 26, 0.55);
+    border-radius: 3px;
+    color: #33261c;
+    background: rgba(250, 241, 216, 0.93);
+    font-weight: 600;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+#world-relief-labels .is-place:hover,
+#world-relief-labels .is-place:focus-visible {
+    border-color: #a8431f;
+    background: #fff8e4;
+}
+
+#world-relief-labels .is-current {
+    border-color: #7a2414;
+    color: #7a2414;
+    background: #ffe9a8;
+}
+
+#world-relief-labels .is-region,
+#world-relief-labels .is-rumored {
+    color: #fff8e6;
+    font-size: 13px;
+    font-style: italic;
+    text-shadow: 0 0 3px #2a2018, 0 1px 3px #2a2018;
+}
+
+#world-relief-labels .is-rumored {
+    opacity: 0.85;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+#world-relief-labels .is-marker {
+    border-radius: 8px;
+    background: rgba(8, 12, 20, 0.78);
+    font-weight: 700;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.world-terrain-tip {
+    position: absolute;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    max-width: 240px;
+    padding: 0.35rem 0.55rem;
+    border: 1px solid rgba(70, 44, 26, 0.6);
+    border-radius: 4px;
+    color: #33261c;
+    background: rgba(250, 241, 216, 0.96);
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.world-terrain-tip.hidden {
+    display: none;
+}

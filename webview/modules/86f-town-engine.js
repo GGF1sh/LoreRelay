@@ -26,7 +26,7 @@
 //   Scenery the kit leaves out uses the fantasy kit's.
 // Land around the town (plan.land, from the world map): the same tree(pine), plus rock() crag()
 //   cactus() deadTree() reeds() field() ruin() vent(). One cell wide, no taller than TOWN_PLANT_HEIGHT.
-// Tools (t): see `tools` in buildTownScene. A shape that throws is replaced, not fatal.
+// Tools (t): see `tools` in createTownBrush. A shape that throws is replaced, not fatal.
 // ---------------------------------------------------------------------------
 
 const TOWN_KITS = [];
@@ -127,25 +127,11 @@ function fitTownCamera(box, yawDeg, pitchDeg, fovDeg, aspect) {
     return { target, distance };
 }
 
-function buildTownScene(plan, kit, options = {}) {
-    const W = plan.width;
-    const D = plan.depth;
-    const land = plan.land;
-    const P = land ? land.pad : 0;
-    const size = Math.max(W, D) + P * 2;
-    const biome = (code) => TOWN_LAND[code] || TOWN_LAND.o;
-    const home = biome(land ? land.home : 'o');
-    const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
-    const inTown = (x, y) => x >= 0 && y >= 0 && x < W && y < D;
-    const landAt = (x, y) => (land && !inTown(x, y) && land.rows[y + P] ? land.rows[y + P][x + P] : undefined);
-    /** Town cell, 'w' or ',' (land) in the band around it, undefined beyond the model. */
-    const at = (x, y) => {
-        if (inTown(x, y)) { return plan.cells[y][x]; }
-        const code = landAt(x, y);
-        return code && (code === 's' ? 'w' : ',');
-    };
-    const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/**
+ * Everything a style kit needs to draw, without a town around it. The town view and the 3D world map share it.
+ * What is drawn collects in batches; take() turns them into meshes under `parent` and starts empty ones.
+ */
+function createTownBrush(kit) {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const pick = (list) => list[Math.floor(rnd() * list.length)];
@@ -290,6 +276,104 @@ function buildTownScene(plan, kit, options = {}) {
         return false;
     };
     const scenery = (name, ...args) => draw(name, [shapes[name], base[name]].filter(Boolean), ...args);
+    /** Draws fn into a group of its own, from the origin. Its lamps are dropped: a moving light is not placed. */
+    const aside = (fn) => {
+        const keep = [out, M, lamps.length];
+        out = fresh();
+        M = new THREE.Matrix4();
+        try { fn(); return flush(out, new THREE.Group()); } finally { [out, M, lamps.length] = keep; }
+    };
+    const take = (parent) => { const full = out; out = fresh(); return flush(full, parent); };
+    return { ...tools, tf, lin, soil, look, mats, lamps, smokes, beams, shapes, base, warnings, draw, scenery, aside, take };
+}
+
+/** Sun, sky, lamp glow and backdrop of a kit, for a model of `size` cells around `mid`. */
+function createTownSky(scene, kit, brush, mid, size) {
+    const { lin, mats, lamps } = brush;
+    const reach = size * 0.75 + 1;
+    const sun = new THREE.DirectionalLight(0xffffff, 1);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 3.5 });
+    sun.target.position.set(mid.x, 0, mid.z);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 4, size * 4), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.set(mid.x, -1.61, mid.z);
+    shade.receiveShadow = true;
+    scene.add(sun, sun.target, sky, shade);
+    // Spread the few real lights over the town instead of lighting one street.
+    const lit = [];
+    for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
+    const glow = lit.map((p) => {
+        const l = new THREE.PointLight(lin(p.color || '#ffab52'), 0, 5.2, 1.6);
+        l.position.copy(p);
+        l.position.y += 0.15;
+        l.visible = false;
+        scene.add(l);
+        return l;
+    });
+
+    const backdrops = {};
+    function backdrop(time, light) {
+        if (!backdrops[time]) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2;
+            canvas.height = 256;
+            const g = canvas.getContext('2d');
+            const fade = g.createLinearGradient(0, 0, 0, 256);
+            fade.addColorStop(0, light.top);
+            fade.addColorStop(1, light.bottom);
+            g.fillStyle = fade;
+            g.fillRect(0, 0, 2, 256);
+            backdrops[time] = new THREE.CanvasTexture(canvas);
+            backdrops[time].encoding = THREE.sRGBEncoding;
+        }
+        return backdrops[time];
+    }
+    return {
+        /** Returns the light in use, so the caller can follow its exposure and glow. */
+        setTime(time) {
+            const light = { ...(TOWN_LIGHT[time] || TOWN_LIGHT.day), ...((kit.light || {})[time] || {}) };
+            sun.position.set(...light.dir).normalize().multiplyScalar(size * 1.65).add(sun.target.position);
+            sun.color.copy(lin(light.sun));
+            sun.intensity = light.sunPower;
+            sky.color.copy(lin(light.up));
+            sky.groundColor.copy(lin(light.down));
+            sky.intensity = light.skyPower;
+            mats.lit.emissiveIntensity = light.glow * 1.5;
+            mats.lamp.emissiveIntensity = 0.15 + light.glow * 2.2;
+            for (const l of glow) { l.intensity = light.glow * 1.5; l.visible = light.glow > 0; }
+            scene.background = backdrop(time, light);
+            return light;
+        },
+        dispose() { for (const texture of Object.values(backdrops)) { texture.dispose(); } },
+    };
+}
+
+function buildTownScene(plan, kit, options = {}) {
+    const brush = createTownBrush(kit);
+    const { place, box, cyl, ball, poly, rnd, pick, lin, soil, look, mats, lamps, smokes, beams, shapes, base, warnings, draw, scenery } = brush;
+    const W = plan.width;
+    const D = plan.depth;
+    const land = plan.land;
+    const P = land ? land.pad : 0;
+    const size = Math.max(W, D) + P * 2;
+    const biome = (code) => TOWN_LAND[code] || TOWN_LAND.o;
+    const home = biome(land ? land.home : 'o');
+    const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
+    const inTown = (x, y) => x >= 0 && y >= 0 && x < W && y < D;
+    const landAt = (x, y) => (land && !inTown(x, y) && land.rows[y + P] ? land.rows[y + P][x + P] : undefined);
+    /** Town cell, 'w' or ',' (land) in the band around it, undefined beyond the model. */
+    const at = (x, y) => {
+        if (inTown(x, y)) { return plan.cells[y][x]; }
+        const code = landAt(x, y);
+        return code && (code === 's' ? 'w' : ',');
+    };
+    const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
     // ---- ground -------------------------------------------------------------
     const built = new Set();
@@ -523,7 +607,7 @@ function buildTownScene(plan, kit, options = {}) {
     const town = new THREE.Group();
     scene.add(town);
     ground(); walls(); crossings(); buildings(); streetLamps(); markers(); greenery(); outland();
-    flush(out, town);
+    brush.take(town);
     for (const m of pickMeshes) { town.add(m); }
 
     // ---- sea: small facets that rise and fall together ----------------------
@@ -606,16 +690,7 @@ function buildTownScene(plan, kit, options = {}) {
             if (taken.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 3.2)) { continue; }
             const big = !ship && s.pier && at(s.x - 1, s.y) === 'w' && at(s.x + 1, s.y) === 'w'
                 && [1, -1].some((k) => [-1, 0, 1].every((a) => at(s.x + a, s.y + k) === 'w'));
-            const keepOut = out;
-            const keepM = M;
-            out = fresh();
-            M = new THREE.Matrix4();
-            const count = lamps.length;
-            if (big) { ship = true; scenery('ship'); } else { scenery('boat', paint[boats.length % 4]); }
-            lamps.length = count;
-            const g = flush(out, new THREE.Group());
-            out = keepOut;
-            M = keepM;
+            const g = brush.aside(() => { if (big) { ship = true; scenery('ship'); } else { scenery('boat', paint[boats.length % 4]); } });
             const awayY = at(s.x, s.y - 1) === 'd' ? 0.25 : at(s.x, s.y + 1) === 'd' ? -0.25 : 0;
             g.position.set(s.x, big ? -0.5 : -0.42, s.y + awayY);
             g.rotation.y = s.pier ? 0 : ((s.x * 5 + s.y) % 7) * 0.35;
@@ -647,63 +722,11 @@ function buildTownScene(plan, kit, options = {}) {
     });
 
     // ---- light --------------------------------------------------------------
-    const reach = size * 0.75 + 1;
-    const sun = new THREE.DirectionalLight(0xffffff, 1);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.03;
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 3.5 });
-    sun.target.position.set(mid.x, 0, mid.z);
-    const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 4, size * 4), new THREE.ShadowMaterial({ opacity: 0.22 }));
-    shade.rotation.x = -Math.PI / 2;
-    shade.position.set(mid.x, -1.61, mid.z);
-    shade.receiveShadow = true;
-    scene.add(sun, sun.target, sky, shade);
-    // Spread the few real lights over the town instead of lighting one street.
-    const lit = [];
-    for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
-    const glow = lit.map((p) => {
-        const l = new THREE.PointLight(lin(p.color || '#ffab52'), 0, 5.2, 1.6);
-        l.position.copy(p);
-        l.position.y += 0.15;
-        l.visible = false;
-        scene.add(l);
-        return l;
-    });
-
-    const backdrops = {};
-    function backdrop(time, light) {
-        if (!backdrops[time]) {
-            const canvas = document.createElement('canvas');
-            canvas.width = 2;
-            canvas.height = 256;
-            const g = canvas.getContext('2d');
-            const fade = g.createLinearGradient(0, 0, 0, 256);
-            fade.addColorStop(0, light.top);
-            fade.addColorStop(1, light.bottom);
-            g.fillStyle = fade;
-            g.fillRect(0, 0, 2, 256);
-            backdrops[time] = new THREE.CanvasTexture(canvas);
-            backdrops[time].encoding = THREE.sRGBEncoding;
-        }
-        return backdrops[time];
-    }
+    const sky = createTownSky(scene, kit, brush, mid, size);
     const api = { scene, hitMeshes: pickMeshes, warnings, exposure: 1, hasMotion: Boolean(sea || puffs.length || boats.length) };
     api.setTime = (time) => {
-        const light = { ...(TOWN_LIGHT[time] || TOWN_LIGHT.day), ...((kit.light || {})[time] || {}) };
-        sun.position.set(...light.dir).normalize().multiplyScalar(size * 1.65).add(sun.target.position);
-        sun.color.copy(lin(light.sun));
-        sun.intensity = light.sunPower;
-        sky.color.copy(lin(light.up));
-        sky.groundColor.copy(lin(light.down));
-        sky.intensity = light.skyPower;
-        mats.lit.emissiveIntensity = light.glow * 1.5;
-        mats.lamp.emissiveIntensity = 0.15 + light.glow * 2.2;
-        for (const l of glow) { l.intensity = light.glow * 1.5; l.visible = light.glow > 0; }
+        const light = sky.setTime(time);
         for (const m of beamMeshes) { m.material.uniforms.k.value = light.glow; m.visible = light.glow > 0; }
-        scene.background = backdrop(time, light);
         api.exposure = light.exposure;
     };
     api.animate = (t) => {
@@ -734,7 +757,7 @@ function buildTownScene(plan, kit, options = {}) {
             if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); }
         });
         for (const m of Object.values(mats)) { m.dispose(); }
-        for (const texture of Object.values(backdrops)) { texture.dispose(); }
+        sky.dispose();
         pickMaterial.dispose();
     };
     /** Close framing: the built-up area, not the whole slab. */

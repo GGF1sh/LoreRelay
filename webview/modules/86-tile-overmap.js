@@ -24,6 +24,7 @@ function registerTileOvermapAnimation() {
     _tileAnimRegistered = true;
     window.LR_anim.register('tile-overmap', (phase) => {
         _tileAnimPhase = phase;
+        if (typeof isReliefCurrent === 'function' && isReliefCurrent()) { return; } // the 3D map moves by itself
         drawTileOvermap();
     }, { fps: 10 });
 }
@@ -150,8 +151,8 @@ function showMapOverlayTooltip(marker, clientX, clientY, cluster) {
     const rect = panel.getBoundingClientRect();
     const left = Math.min(Math.max(clientX - rect.left + 8, 4), rect.width - 4);
     const top = Math.min(Math.max(clientY - rect.top - 28, 4), rect.height - 4);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
+    el.style.left = `${left + (panel.scrollLeft || 0)}px`;
+    el.style.top = `${top + (panel.scrollTop || 0)}px`;
 }
 
 /** Returns the full hit record ({ marker, cluster, px, py }) for the nearest marker/cluster under the cursor, or null. */
@@ -501,12 +502,13 @@ function syncVehicleTileHint(msg) {
 }
 
 function flashMapOverlayMarkerTooltip(marker) {
+    if (typeof focusReliefMarker === 'function' && focusReliefMarker(marker)) { return; }
     const hit = _overlayMarkerHits.find((h) => h.marker && h.marker.id === marker.id);
     if (!hit) { return; }
     const panel = document.getElementById('world-overmap');
     const canvas = document.getElementById('world-overmap-canvas');
     if (!panel || !canvas) { return; }
-    const rect = panel.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     showMapOverlayTooltip(marker, rect.left + hit.px, rect.top + hit.py, hit.cluster);
     window.setTimeout(() => hideMapOverlayTooltip(), 3200);
 }
@@ -661,6 +663,13 @@ function drawTileOvermap() {
     canvas.style.display = hasData ? 'block' : 'none';
     if (!hasData) {
         renderMapOverlayLegend(null);
+        if (typeof leaveWorldMap === 'function') { leaveWorldMap(); }
+        return;
+    }
+
+    if (drawWorldMapStyle(msg, canvas)) { // the painted 2D map or the 3D map (86h, 86i)
+        renderMapOverlayLegend(msg);
+        syncVehicleTileHint(msg);
         return;
     }
 

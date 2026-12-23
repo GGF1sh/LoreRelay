@@ -140,9 +140,14 @@ export function resolveRegionTileCoords(
 ): { x: number; y: number } | undefined {
     const region = forge.geography.regions.find((r) => r.id === regionId);
     if (!region) { return undefined; }
+    // A region without coordinates of its own stands where the map layout puts it, not in the corner.
+    const at = typeof region.x === 'number' && typeof region.y === 'number'
+        ? region
+        : buildCartographyLayoutSpec(forge).regions.find((r) => r.id === regionId);
+    if (!at) { return undefined; } // beyond the layout's region limit: no place on the map
     return {
-        x: regionCoordToTileIndex(region.x ?? 0, gridSize),
-        y: regionCoordToTileIndex(region.y ?? 0, gridSize),
+        x: regionCoordToTileIndex(at.x ?? 0, gridSize),
+        y: regionCoordToTileIndex(at.y ?? 0, gridSize),
     };
 }
 

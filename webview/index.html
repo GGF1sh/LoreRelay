@@ -920,6 +920,32 @@
                 <p id="world-cartography-empty" class="empty-text hidden" data-i18n="webview.world.cartographyEmpty">No parchment map yet. Click “Map Image”to generate via ComfyUI.</p>
               </div>
               <div id="world-overmap" class="world-map-panel hidden">
+                <div class="world-diorama-toolbar" role="group" data-i18n-aria-label="webview.world.mapStyleLabel" aria-label="Map look">
+                  <button type="button" id="world-overmap-style-glyph" class="world-diorama-zoom-btn is-active" data-i18n="webview.world.mapStyleGlyph">Characters</button>
+                  <button type="button" id="world-overmap-style-painted" class="world-diorama-zoom-btn" data-i18n="webview.world.mapStylePainted">2D picture</button>
+                  <button type="button" id="world-overmap-style-relief" class="world-diorama-zoom-btn" data-i18n="webview.world.mapStyleRelief">3D</button>
+                  <select id="world-overmap-kit" class="world-diorama-zoom-btn hidden" data-i18n-aria-label="webview.world.dioramaKitLabel" aria-label="Town style"></select>
+                  <button type="button" id="world-overmap-expand" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaExpand">Enlarge</button>
+                </div>
+                <section id="world-relief" class="hidden">
+                  <div class="world-diorama-toolbar">
+                    <button type="button" id="world-relief-zoom-out" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaZoomOut">-</button>
+                    <button type="button" id="world-relief-reset" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaReset">Reset view</button>
+                    <button type="button" id="world-relief-zoom-in" class="world-diorama-zoom-btn" data-i18n="webview.world.dioramaZoomIn">+</button>
+                    <span class="world-diorama-pan">
+                      <button type="button" id="world-relief-pan-left" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanLeft" data-i18n-title="webview.world.dioramaPanLeft" aria-label="Move left" title="Move left">◀</button>
+                      <button type="button" id="world-relief-pan-up" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanUp" data-i18n-title="webview.world.dioramaPanUp" aria-label="Move up" title="Move up">▲</button>
+                      <button type="button" id="world-relief-pan-down" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanDown" data-i18n-title="webview.world.dioramaPanDown" aria-label="Move down" title="Move down">▼</button>
+                      <button type="button" id="world-relief-pan-right" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaPanRight" data-i18n-title="webview.world.dioramaPanRight" aria-label="Move right" title="Move right">▶</button>
+                    </span>
+                    <button type="button" id="world-relief-time" class="world-diorama-zoom-btn" data-i18n-title="webview.world.dioramaTimeHint" title="Switch between day and night">Day</button>
+                  </div>
+                  <div id="world-relief-stage">
+                    <canvas id="world-relief-canvas" tabindex="0" data-i18n-aria-label="webview.world.dioramaControlsHint" aria-label="3D view"></canvas>
+                    <div id="world-relief-labels"></div>
+                  </div>
+                  <p class="world-diorama-controls-hint" data-i18n="webview.world.dioramaControlsHint">Drag: turn / right-drag or Shift+drag: move / wheel: zoom</p>
+                </section>
                 <canvas id="world-overmap-canvas"></canvas>
                 <p id="world-overmap-empty" class="empty-text hidden" data-i18n="webview.world.overmapEmpty">No regions yet. Generate a world to see the tile overmap.</p>
                 <div id="world-overmap-legend" class="world-map-overlay-legend hidden" role="note" data-i18n-aria-label="webview.world.overlayLegendAriaLabel" aria-label="Map marker legend"></div>

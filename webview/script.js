@@ -18683,6 +18683,12 @@ function drawTileOvermap() {
         return;
     }
 
+    if (drawWorldMapStyle(msg, canvas)) { // the painted 2D map or the 3D map (86h, 86i)
+        renderMapOverlayLegend(msg);
+        syncVehicleTileHint(msg);
+        return;
+    }
+
     const panel = canvas.parentElement;
     const panelWidth = panel ? panel.clientWidth : 0;
     if (!panelWidth) { return; }
@@ -22473,7 +22479,7 @@ window.addEventListener('message',event=>{
 //   Scenery the kit leaves out uses the fantasy kit's.
 // Land around the town (plan.land, from the world map): the same tree(pine), plus rock() crag()
 //   cactus() deadTree() reeds() field() ruin() vent(). One cell wide, no taller than TOWN_PLANT_HEIGHT.
-// Tools (t): see `tools` in buildTownScene. A shape that throws is replaced, not fatal.
+// Tools (t): see `tools` in createTownBrush. A shape that throws is replaced, not fatal.
 // ---------------------------------------------------------------------------
 
 const TOWN_KITS = [];
@@ -22574,25 +22580,11 @@ function fitTownCamera(box, yawDeg, pitchDeg, fovDeg, aspect) {
     return { target, distance };
 }
 
-function buildTownScene(plan, kit, options = {}) {
-    const W = plan.width;
-    const D = plan.depth;
-    const land = plan.land;
-    const P = land ? land.pad : 0;
-    const size = Math.max(W, D) + P * 2;
-    const biome = (code) => TOWN_LAND[code] || TOWN_LAND.o;
-    const home = biome(land ? land.home : 'o');
-    const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
-    const inTown = (x, y) => x >= 0 && y >= 0 && x < W && y < D;
-    const landAt = (x, y) => (land && !inTown(x, y) && land.rows[y + P] ? land.rows[y + P][x + P] : undefined);
-    /** Town cell, 'w' or ',' (land) in the band around it, undefined beyond the model. */
-    const at = (x, y) => {
-        if (inTown(x, y)) { return plan.cells[y][x]; }
-        const code = landAt(x, y);
-        return code && (code === 's' ? 'w' : ',');
-    };
-    const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+/**
+ * Everything a style kit needs to draw, without a town around it. The town view and the 3D world map share it.
+ * What is drawn collects in batches; take() turns them into meshes under `parent` and starts empty ones.
+ */
+function createTownBrush(kit) {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const pick = (list) => list[Math.floor(rnd() * list.length)];
@@ -22737,6 +22729,104 @@ function buildTownScene(plan, kit, options = {}) {
         return false;
     };
     const scenery = (name, ...args) => draw(name, [shapes[name], base[name]].filter(Boolean), ...args);
+    /** Draws fn into a group of its own, from the origin. Its lamps are dropped: a moving light is not placed. */
+    const aside = (fn) => {
+        const keep = [out, M, lamps.length];
+        out = fresh();
+        M = new THREE.Matrix4();
+        try { fn(); return flush(out, new THREE.Group()); } finally { [out, M, lamps.length] = keep; }
+    };
+    const take = (parent) => { const full = out; out = fresh(); return flush(full, parent); };
+    return { ...tools, tf, lin, soil, look, mats, lamps, smokes, beams, shapes, base, warnings, draw, scenery, aside, take };
+}
+
+/** Sun, sky, lamp glow and backdrop of a kit, for a model of `size` cells around `mid`. */
+function createTownSky(scene, kit, brush, mid, size) {
+    const { lin, mats, lamps } = brush;
+    const reach = size * 0.75 + 1;
+    const sun = new THREE.DirectionalLight(0xffffff, 1);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.03;
+    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 3.5 });
+    sun.target.position.set(mid.x, 0, mid.z);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 4, size * 4), new THREE.ShadowMaterial({ opacity: 0.22 }));
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.set(mid.x, -1.61, mid.z);
+    shade.receiveShadow = true;
+    scene.add(sun, sun.target, sky, shade);
+    // Spread the few real lights over the town instead of lighting one street.
+    const lit = [];
+    for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
+    const glow = lit.map((p) => {
+        const l = new THREE.PointLight(lin(p.color || '#ffab52'), 0, 5.2, 1.6);
+        l.position.copy(p);
+        l.position.y += 0.15;
+        l.visible = false;
+        scene.add(l);
+        return l;
+    });
+
+    const backdrops = {};
+    function backdrop(time, light) {
+        if (!backdrops[time]) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 2;
+            canvas.height = 256;
+            const g = canvas.getContext('2d');
+            const fade = g.createLinearGradient(0, 0, 0, 256);
+            fade.addColorStop(0, light.top);
+            fade.addColorStop(1, light.bottom);
+            g.fillStyle = fade;
+            g.fillRect(0, 0, 2, 256);
+            backdrops[time] = new THREE.CanvasTexture(canvas);
+            backdrops[time].encoding = THREE.sRGBEncoding;
+        }
+        return backdrops[time];
+    }
+    return {
+        /** Returns the light in use, so the caller can follow its exposure and glow. */
+        setTime(time) {
+            const light = { ...(TOWN_LIGHT[time] || TOWN_LIGHT.day), ...((kit.light || {})[time] || {}) };
+            sun.position.set(...light.dir).normalize().multiplyScalar(size * 1.65).add(sun.target.position);
+            sun.color.copy(lin(light.sun));
+            sun.intensity = light.sunPower;
+            sky.color.copy(lin(light.up));
+            sky.groundColor.copy(lin(light.down));
+            sky.intensity = light.skyPower;
+            mats.lit.emissiveIntensity = light.glow * 1.5;
+            mats.lamp.emissiveIntensity = 0.15 + light.glow * 2.2;
+            for (const l of glow) { l.intensity = light.glow * 1.5; l.visible = light.glow > 0; }
+            scene.background = backdrop(time, light);
+            return light;
+        },
+        dispose() { for (const texture of Object.values(backdrops)) { texture.dispose(); } },
+    };
+}
+
+function buildTownScene(plan, kit, options = {}) {
+    const brush = createTownBrush(kit);
+    const { place, box, cyl, ball, poly, rnd, pick, lin, soil, look, mats, lamps, smokes, beams, shapes, base, warnings, draw, scenery } = brush;
+    const W = plan.width;
+    const D = plan.depth;
+    const land = plan.land;
+    const P = land ? land.pad : 0;
+    const size = Math.max(W, D) + P * 2;
+    const biome = (code) => TOWN_LAND[code] || TOWN_LAND.o;
+    const home = biome(land ? land.home : 'o');
+    const mid = { x: (W - 1) / 2, z: (D - 1) / 2 };
+    const inTown = (x, y) => x >= 0 && y >= 0 && x < W && y < D;
+    const landAt = (x, y) => (land && !inTown(x, y) && land.rows[y + P] ? land.rows[y + P][x + P] : undefined);
+    /** Town cell, 'w' or ',' (land) in the band around it, undefined beyond the model. */
+    const at = (x, y) => {
+        if (inTown(x, y)) { return plan.cells[y][x]; }
+        const code = landAt(x, y);
+        return code && (code === 's' ? 'w' : ',');
+    };
+    const wet = (x, y) => 'wdb'.includes(at(x, y) || '-');
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
     // ---- ground -------------------------------------------------------------
     const built = new Set();
@@ -22970,7 +23060,7 @@ function buildTownScene(plan, kit, options = {}) {
     const town = new THREE.Group();
     scene.add(town);
     ground(); walls(); crossings(); buildings(); streetLamps(); markers(); greenery(); outland();
-    flush(out, town);
+    brush.take(town);
     for (const m of pickMeshes) { town.add(m); }
 
     // ---- sea: small facets that rise and fall together ----------------------
@@ -23053,16 +23143,7 @@ function buildTownScene(plan, kit, options = {}) {
             if (taken.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 3.2)) { continue; }
             const big = !ship && s.pier && at(s.x - 1, s.y) === 'w' && at(s.x + 1, s.y) === 'w'
                 && [1, -1].some((k) => [-1, 0, 1].every((a) => at(s.x + a, s.y + k) === 'w'));
-            const keepOut = out;
-            const keepM = M;
-            out = fresh();
-            M = new THREE.Matrix4();
-            const count = lamps.length;
-            if (big) { ship = true; scenery('ship'); } else { scenery('boat', paint[boats.length % 4]); }
-            lamps.length = count;
-            const g = flush(out, new THREE.Group());
-            out = keepOut;
-            M = keepM;
+            const g = brush.aside(() => { if (big) { ship = true; scenery('ship'); } else { scenery('boat', paint[boats.length % 4]); } });
             const awayY = at(s.x, s.y - 1) === 'd' ? 0.25 : at(s.x, s.y + 1) === 'd' ? -0.25 : 0;
             g.position.set(s.x, big ? -0.5 : -0.42, s.y + awayY);
             g.rotation.y = s.pier ? 0 : ((s.x * 5 + s.y) % 7) * 0.35;
@@ -23094,63 +23175,11 @@ function buildTownScene(plan, kit, options = {}) {
     });
 
     // ---- light --------------------------------------------------------------
-    const reach = size * 0.75 + 1;
-    const sun = new THREE.DirectionalLight(0xffffff, 1);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.03;
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: size * 3.5 });
-    sun.target.position.set(mid.x, 0, mid.z);
-    const sky = new THREE.HemisphereLight(0xffffff, 0x888888, 0.6);
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 4, size * 4), new THREE.ShadowMaterial({ opacity: 0.22 }));
-    shade.rotation.x = -Math.PI / 2;
-    shade.position.set(mid.x, -1.61, mid.z);
-    shade.receiveShadow = true;
-    scene.add(sun, sun.target, sky, shade);
-    // Spread the few real lights over the town instead of lighting one street.
-    const lit = [];
-    for (const p of lamps) { if (lit.length < TOWN_MAX_LAMPS && lit.every((o) => o.distanceTo(p) > 2.6)) { lit.push(p); } }
-    const glow = lit.map((p) => {
-        const l = new THREE.PointLight(lin(p.color || '#ffab52'), 0, 5.2, 1.6);
-        l.position.copy(p);
-        l.position.y += 0.15;
-        l.visible = false;
-        scene.add(l);
-        return l;
-    });
-
-    const backdrops = {};
-    function backdrop(time, light) {
-        if (!backdrops[time]) {
-            const canvas = document.createElement('canvas');
-            canvas.width = 2;
-            canvas.height = 256;
-            const g = canvas.getContext('2d');
-            const fade = g.createLinearGradient(0, 0, 0, 256);
-            fade.addColorStop(0, light.top);
-            fade.addColorStop(1, light.bottom);
-            g.fillStyle = fade;
-            g.fillRect(0, 0, 2, 256);
-            backdrops[time] = new THREE.CanvasTexture(canvas);
-            backdrops[time].encoding = THREE.sRGBEncoding;
-        }
-        return backdrops[time];
-    }
+    const sky = createTownSky(scene, kit, brush, mid, size);
     const api = { scene, hitMeshes: pickMeshes, warnings, exposure: 1, hasMotion: Boolean(sea || puffs.length || boats.length) };
     api.setTime = (time) => {
-        const light = { ...(TOWN_LIGHT[time] || TOWN_LIGHT.day), ...((kit.light || {})[time] || {}) };
-        sun.position.set(...light.dir).normalize().multiplyScalar(size * 1.65).add(sun.target.position);
-        sun.color.copy(lin(light.sun));
-        sun.intensity = light.sunPower;
-        sky.color.copy(lin(light.up));
-        sky.groundColor.copy(lin(light.down));
-        sky.intensity = light.skyPower;
-        mats.lit.emissiveIntensity = light.glow * 1.5;
-        mats.lamp.emissiveIntensity = 0.15 + light.glow * 2.2;
-        for (const l of glow) { l.intensity = light.glow * 1.5; l.visible = light.glow > 0; }
+        const light = sky.setTime(time);
         for (const m of beamMeshes) { m.material.uniforms.k.value = light.glow; m.visible = light.glow > 0; }
-        scene.background = backdrop(time, light);
         api.exposure = light.exposure;
     };
     api.animate = (t) => {
@@ -23181,7 +23210,7 @@ function buildTownScene(plan, kit, options = {}) {
             if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); }
         });
         for (const m of Object.values(mats)) { m.dispose(); }
-        for (const texture of Object.values(backdrops)) { texture.dispose(); }
+        sky.dispose();
         pickMaterial.dispose();
     };
     /** Close framing: the built-up area, not the whole slab. */
@@ -26800,6 +26829,1216 @@ registerTownKit({
             },
         };
     },
+});
+
+/* --- 86h-world-terrain.js --- */
+/* global document, window, localStorage */
+
+// ---------------------------------------------------------------------------
+// World map scenery: the painted 2D map, and the terrain both it and the 3D map (86i) are drawn from.
+//
+// Input is msg.worldTerrain (src/worldTerrainViewCore.ts). Unknown land arrives as '?', so nothing
+// drawn here can give it away; never read msg.tileOvermap for scenery. Colours follow the same style
+// kit as the 3D town, so one world looks alike in both.
+// ---------------------------------------------------------------------------
+
+const WORLD_MAP_STYLES = ['glyph', 'painted', 'relief'];
+const WORLD_MAP_STYLE_KEY = 'lorerelay.worldMapStyle';
+const WORLD_UNKNOWN = '?';
+/** Height of each terrain above the sea in tiles, and how rough it is. */
+const WORLD_HEIGHT = {
+    s: [-0.7, 0.1], c: [0.16, 0.1], p: [0.28, 0.12], f: [0.4, 0.3], m: [1.7, 2.6], d: [0.34, 0.45], w: [0.1, 0.06],
+    x: [0.4, 0.4], y: [0.32, 0.06], r: [0.4, 0.3], g: [0.9, 1.1], u: [0.7, 0.8], n: [0.75, 1], v: [1.5, 2.3], o: [0.3, 0.2],
+    [WORLD_UNKNOWN]: [0.24, 0],
+};
+const WORLD_KIT_ROOF = {
+    fantasy: '#b5523c', japan: '#4d5a68', china: '#a63d2f', cyberpunk: '#38c6d9', wasteland: '#8c5a3a',
+    gothic: '#3d3a4c', colony: '#e4e9ec', steampunk: '#7b4a34',
+};
+
+let _worldMapStyle = loadWorldMapStyle();
+let _paintedBase = null; // { key, canvas }
+let _terrainTip = null;
+
+function loadWorldMapStyle() {
+    try {
+        const saved = localStorage.getItem(WORLD_MAP_STYLE_KEY);
+        return WORLD_MAP_STYLES.includes(saved) ? saved : 'glyph';
+    } catch { return 'glyph'; }
+}
+
+function setWorldMapStyle(style) {
+    if (!WORLD_MAP_STYLES.includes(style)) { return; }
+    _worldMapStyle = style;
+    try { localStorage.setItem(WORLD_MAP_STYLE_KEY, style); } catch { /* this session only */ }
+    hideWorldTerrainTip();
+    hideMapOverlayTooltip();
+    drawTileOvermap();
+}
+
+function worldTerrainOf(msg) {
+    const t = msg && msg.worldTerrain;
+    return t && Array.isArray(t.codes) && t.codes.length === t.rows ? t : null;
+}
+
+function worldMapKit(msg) {
+    return resolveTownKit(typeof _townPrefs === 'object' ? _townPrefs.kit : 'auto', msg && msg.worldStyleTheme);
+}
+
+/** Changes whenever either map has to be redrawn. Worked out once per message. */
+const _worldTerrainKeys = new WeakMap();
+function worldTerrainKey(msg) {
+    if (!_worldTerrainKeys.has(msg)) {
+        _worldTerrainKeys.set(msg, JSON.stringify([msg.worldName, msg.worldTerrain, msg.cartographyPins, msg.cartographyRegionLabels, msg.currentLocationId, msg.navigation && msg.navigation.rivers, ((msg.mapOverlay && msg.mapOverlay.markers) || []).map((m) => [m.x, m.y])]));
+    }
+    const kit = worldMapKit(msg);
+    return `${kit ? kit.id : ''}|${_worldTerrainKeys.get(msg)}`;
+}
+
+function worldNoise(x, y, s) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const a = overmapHash(ix, iy, s);
+    const b = overmapHash(ix + 1, iy, s);
+    const c = overmapHash(ix, iy + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + overmapHash(ix + 1, iy + 1, s)) * u * v;
+}
+
+/**
+ * The land as smooth functions of tile coordinates (tile centres at .5).
+ * places = [{ x, y }]: the ground is level around them.
+ */
+function createWorldField(t, places) {
+    const seed = t.seed % 100000;
+    const clamp = (n, max) => Math.max(0, Math.min(max - 1, n));
+    const tile = (x, y) => t.codes[clamp(y, t.rows)][clamp(x, t.cols)];
+    /** Moves a point a little, so borders between tiles come out wavy instead of square. */
+    const bend = (x, y) => [
+        x + (worldNoise(x * 0.35, y * 0.35, seed + 15) - 0.5) * 2.6 + (worldNoise(x * 1.1, y * 1.1, seed + 11) - 0.5) * 1.2,
+        y + (worldNoise(x * 0.35, y * 0.35, seed + 16) - 0.5) * 2.6 + (worldNoise(x * 1.1, y * 1.1, seed + 12) - 0.5) * 1.2,
+    ];
+    /** What lies at a point: { code, region }, both from the same tile. */
+    const at = (x, y) => {
+        const [bx, by] = bend(x, y).map(Math.floor);
+        return { code: tile(bx, by), region: regionAt(clamp(bx, t.cols), clamp(by, t.rows)) };
+    };
+    const code = (x, y) => at(x, y).code;
+    const raw = (px, py) => {
+        const [x, y] = bend(px, py);
+        const x0 = Math.floor(x - 0.5);
+        const y0 = Math.floor(y - 0.5);
+        const fx = x - 0.5 - x0;
+        const fy = y - 0.5 - y0;
+        let base = 0;
+        let rough = 0;
+        for (const [a, b, k] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+            const h = WORLD_HEIGHT[tile(x0 + a, y0 + b)] || WORLD_HEIGHT.o;
+            base += h[0] * k;
+            rough += h[1] * k;
+        }
+        const ridge = 1 - Math.abs(worldNoise(x * 0.55, y * 0.55, seed + 21) * 2 - 1);
+        const fine = worldNoise(x * 1.4, y * 1.4, seed + 22) - 0.5;
+        return base + rough * (ridge * ridge * 0.8 - 0.2 + fine * 0.45);
+    };
+    const level = places.map((p) => ({ ...p, h: Math.max(0.14, Math.min(1.5, raw(p.x, p.y))) }));
+    const height = (x, y) => {
+        let h = raw(x, y);
+        for (const p of level) {
+            const d = Math.hypot(p.x - x, p.y - y);
+            if (d < 2.4) { const k = Math.min(1, (2.4 - d) / 1.1); h += (p.h - h) * k * k * (3 - 2 * k); }
+        }
+        return h;
+    };
+    const regionAt = (x, y) => {
+        const row = t.owners[Math.floor(y)];
+        const index = row ? row.charCodeAt(Math.floor(x)) - 48 : -1;
+        return index >= 0 ? t.regions[index] : undefined;
+    };
+    return { tile, at, code, height, regionAt, seed, size: [t.cols, t.rows] };
+}
+
+const WORLD_PLACE_WORDS = [
+    ['port', /port|harbou?r|haven|dock|wharf|港|船着|埠/i],
+    ['castle', /castle|fort|keep|citadel|bastion|watch|garrison|城|砦|要塞|関所|寨/i],
+    ['shrine', /temple|shrine|church|abbey|cathedral|monastery|sanctuary|神社|寺|神殿|教会|聖堂|廟|庙/i],
+    ['tower', /tower|lighthouse|beacon|spire|observatory|塔|灯台|展望/i],
+    ['market', /market|bazaar|trade|exchange|市場|商店|市集/i],
+    ['works', /mine|forge|foundry|works|factory|mill|鉱山|工房|工場|製鉄|矿/i],
+];
+
+/** Places the player knows, in tile coordinates. Rumoured ones carry no name and no kind. */
+function worldMapPlaces(msg, t) {
+    const meta = buildPinMetaMap(msg);
+    const places = [];
+    for (const pin of Array.isArray(msg.cartographyPins) ? msg.cartographyPins : []) {
+        if (typeof pin.leftPct !== 'number' || typeof pin.topPct !== 'number') { continue; }
+        const info = meta.get(pin.locationId);
+        const fog = getRegionFogVisibility(pin.regionId, msg.fog);
+        const current = Boolean(pin.locationId) && pin.locationId === msg.currentLocationId;
+        if (fog === 'unknown' && !current) { continue; }
+        const rumored = fog !== 'discovered' && !current;
+        const name = rumored ? '' : (info && info.locationName) || pin.locationName || '';
+        const type = rumored ? 'rumor' : (info && info.locationType) || 'other';
+        const word = WORLD_PLACE_WORDS.find(([, re]) => re.test(name));
+        const kind = type === 'dungeon' || type === 'ruins' || type === 'rumor' ? type
+            : word ? word[0] : type === 'landmark' ? 'tower' : type === 'wilderness' ? 'camp' : 'village';
+        places.push({ id: pin.locationId, name, kind, type, rumored, current, info, x: (pin.leftPct / 100) * t.cols, y: (pin.topPct / 100) * t.rows });
+    }
+    return places;
+}
+
+/** Road tiles joined to their neighbours: [[x, y], [x, y]] in tile coordinates. */
+function worldRoadLinks(t) {
+    const set = new Set(t.roads.map(([x, y]) => `${x},${y}`));
+    const links = [];
+    for (const [x, y] of t.roads) {
+        for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+            if (!set.has(`${x + a},${y + b}`)) { continue; }
+            // A diagonal beside a corner tile would draw a small triangle.
+            if (a && b && (set.has(`${x + a},${y}`) || set.has(`${x},${y + b}`))) { continue; }
+            links.push([[x + 0.5, y + 0.5], [x + a + 0.5, y + b + 0.5]]);
+        }
+    }
+    return links;
+}
+
+// ---- colours --------------------------------------------------------------
+function worldRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+}
+const worldMix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const worldCss = (c) => `rgb(${c.map((n) => Math.round(Math.max(0, Math.min(255, n)))).join(',')})`;
+
+/** Ground colours of a kit: the town engine's land colours, pulled towards the kit's own tint. */
+function worldPalette(kit) {
+    const look = (kit && kit.ground) || {};
+    const tint = (hex) => (look.tint ? worldMix(worldRgb(hex), worldRgb(look.tint), (look.mix ?? 0.5) * 0.7) : worldRgb(hex));
+    const ground = {};
+    for (const code of Object.keys(TOWN_LAND)) { ground[code] = { base: tint(TOWN_LAND[code].ground), alt: tint(TOWN_LAND[code].tufts[0]) }; }
+    ground.y = { base: tint('#b9ad93'), alt: tint('#a3b06c') };
+    return { ground, tint, roof: worldRgb((kit && WORLD_KIT_ROOF[kit.id]) || WORLD_KIT_ROOF.fantasy), sand: tint(TOWN_SAND) };
+}
+
+const WORLD_PAPER = [203, 190, 160];
+
+/** Colour, light and shade of the land as a picture, `scale` pixels per tile. */
+function paintWorldGround(t, field, palette, scale) {
+    const w = t.cols * scale;
+    const h = t.rows * scale;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(w, h);
+    const spots = new Array(w * h);
+    const heights = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+            const x = (i + 0.5) / scale;
+            const y = (j + 0.5) / scale;
+            spots[j * w + i] = field.at(x, y);
+            heights[j * w + i] = field.height(x, y);
+        }
+    }
+    const shoreAt = (i, j, reach) => {
+        for (let r = 1; r <= reach; r++) {
+            for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+                const c = spots[Math.max(0, Math.min(h - 1, j + b)) * w + Math.max(0, Math.min(w - 1, i + a))].code;
+                if (c !== 's' && c !== WORLD_UNKNOWN) { return r; }
+            }
+        }
+        return 0;
+    };
+    const deep = [47, 104, 138];
+    const shallow = [108, 171, 183];
+    for (let j = 0; j < h; j++) {
+        for (let i = 0; i < w; i++) {
+            const at = j * w + i;
+            const { code, region } = spots[at];
+            const x = i / scale;
+            const y = j / scale;
+            const grain = worldNoise(x * 3.1, y * 3.1, field.seed + 31);
+            let color;
+            if (code === WORLD_UNKNOWN) {
+                const cloud = worldNoise(x * 0.45, y * 0.45, 41) * 0.6 + worldNoise(x * 1.3, y * 1.3, 42) * 0.4;
+                color = worldMix(WORLD_PAPER, [172, 158, 128], cloud);
+            } else if (code === 's') {
+                const shore = shoreAt(i, j, Math.round(scale * 1.6));
+                color = shore ? worldMix(shallow, deep, shore / (scale * 1.6)) : deep;
+                if (shore === 1) { color = [70, 84, 88]; } else if (shore === Math.round(scale * 0.45) || shore === Math.round(scale * 0.9)) { color = worldMix(color, [224, 240, 236], 0.45); }
+                color = worldMix(color, [255, 255, 255], (grain - 0.5) * 0.08);
+            } else {
+                const look = palette.ground[code] || palette.ground.o;
+                color = worldMix(look.base, look.alt, grain * 0.75);
+                const dx = heights[j * w + Math.min(w - 1, i + 1)] - heights[j * w + Math.max(0, i - 1)];
+                const dy = heights[Math.min(h - 1, j + 1) * w + i] - heights[Math.max(0, j - 1) * w + i];
+                const light = Math.max(-0.4, Math.min(0.35, -(dx + dy) * scale * 0.16)); // lit from the upper left
+                color = light < 0 ? worldMix(color, [38, 36, 52], -light) : worldMix(color, [255, 250, 226], light);
+                const peak = TOWN_LAND[code] && TOWN_LAND[code].peak;
+                if (peak && heights[at] > 2.5) { color = worldMix(color, worldRgb(peak), Math.min(0.85, (heights[at] - 2.5) * 1.6)); }
+                if (region && region.rumored) { color = worldMix(color, WORLD_PAPER, 0.62); }
+            }
+            image.data.set([color[0], color[1], color[2], 255], at * 4);
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+}
+
+// ---- small drawings, origin at the foot, s = pixels per tile ----------------
+function paintBlob(ctx, points, fill, line) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (line) { ctx.strokeStyle = line; ctx.stroke(); }
+}
+
+function paintHouse(ctx, x, y, w, roof, ink) {
+    paintBlob(ctx, [[x - w / 2, y], [x - w / 2, y - w * 0.5], [x + w / 2, y - w * 0.5], [x + w / 2, y]], '#efe3c8', ink);
+    paintBlob(ctx, [[x - w * 0.66, y - w * 0.46], [x, y - w * 1.1], [x + w * 0.66, y - w * 0.46]], roof, ink);
+}
+
+function paintTower(ctx, x, y, w, high, roof, ink) {
+    paintBlob(ctx, [[x - w / 2, y], [x - w * 0.42, y - high], [x + w * 0.42, y - high], [x + w / 2, y]], '#e6dcc6', ink);
+    paintBlob(ctx, [[x - w * 0.7, y - high], [x, y - high - w * 1.1], [x + w * 0.7, y - high]], roof, ink);
+}
+
+function paintPlace(ctx, place, s, palette) {
+    const ink = 'rgba(52,38,28,0.9)';
+    const roof = worldCss(palette.roof);
+    const x = place.x * s;
+    const y = place.y * s + s * 0.35;
+    const u = Math.max(5, s * 0.85);
+    ctx.lineWidth = Math.max(0.8, s * 0.07);
+    if (place.kind === 'rumor') {
+        ctx.font = `700 ${Math.max(12, s * 1.5)}px Georgia, serif`;
+        drawOvermapOutlinedText(ctx, '?', x, y - u * 0.7, '#e9dfc4');
+        return;
+    }
+    ctx.fillStyle = 'rgba(40,32,24,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, u * 1.7, u * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (place.kind === 'dungeon') {
+        paintBlob(ctx, [[x - u * 1.3, y], [x - u * 0.7, y - u * 1.3], [x + u * 0.2, y - u * 1.7], [x + u * 1.3, y]], '#8b857c', ink);
+        paintBlob(ctx, [[x - u * 0.4, y], [x - u * 0.4, y - u * 0.6], [x, y - u], [x + u * 0.4, y - u * 0.6], [x + u * 0.4, y]], '#231d26', ink);
+    } else if (place.kind === 'ruins') {
+        for (const [a, high] of [[-1, 1.2], [-0.2, 0.7], [0.6, 1.4]]) { paintBlob(ctx, [[x + a * u, y], [x + a * u, y - high * u], [x + (a + 0.4) * u, y - (high - 0.2) * u], [x + (a + 0.4) * u, y]], '#cfc7b4', ink); }
+    } else if (place.kind === 'tower') {
+        paintTower(ctx, x, y, u * 0.9, u * 1.7, roof, ink);
+    } else if (place.kind === 'castle') {
+        paintTower(ctx, x - u, y, u * 0.7, u * 1.4, roof, ink);
+        paintTower(ctx, x + u, y, u * 0.7, u * 1.4, roof, ink);
+        paintBlob(ctx, [[x - u, y], [x - u, y - u * 0.9], [x + u, y - u * 0.9], [x + u, y]], '#d6ccb6', ink);
+        paintBlob(ctx, [[x - u * 0.28, y], [x - u * 0.28, y - u * 0.45], [x, y - u * 0.65], [x + u * 0.28, y - u * 0.45], [x + u * 0.28, y]], '#4a3a2e');
+    } else if (place.kind === 'camp') {
+        paintBlob(ctx, [[x - u * 0.9, y], [x, y - u * 1.2], [x + u * 0.9, y]], '#d8c39a', ink);
+        paintBlob(ctx, [[x - u * 0.22, y], [x, y - u * 0.7], [x + u * 0.22, y]], '#4a3a2e');
+    } else {
+        paintHouse(ctx, x - u * 0.9, y - u * 0.35, u * 0.85, roof, ink);
+        paintHouse(ctx, x + u * 0.85, y - u * 0.3, u * 0.9, roof, ink);
+        if (place.kind === 'shrine') { paintTower(ctx, x, y, u, u * 1.2, roof, ink); } else { paintHouse(ctx, x, y, u * 1.15, roof, ink); }
+        if (place.kind === 'port') {
+            paintBlob(ctx, [[x + u * 1.5, y + u * 0.35], [x + u * 1.75, y + u * 0.75], [x + u * 2.7, y + u * 0.75], [x + u * 2.95, y + u * 0.35]], '#7d5535', ink);
+            paintBlob(ctx, [[x + u * 2.2, y + u * 0.3], [x + u * 2.2, y - u], [x + u * 2.85, y + u * 0.15]], '#fbf4e2', ink);
+        }
+    }
+}
+
+/** What grows or stands on one tile. */
+function paintScenery(ctx, code, x, y, s, r, palette) {
+    const shade = (hex, k) => worldCss(worldMix(palette.tint(hex), [30, 34, 40], k));
+    const tree = (px, py, size, pine) => {
+        ctx.fillStyle = 'rgba(30,40,24,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(px + size * 0.2, py, size * 0.55, size * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const dark = shade(pine ? '#3f6b45' : '#57813d', 0.12);
+        if (pine) {
+            paintBlob(ctx, [[px - size * 0.45, py], [px, py - size * 1.35], [px + size * 0.45, py]], dark);
+            paintBlob(ctx, [[px - size * 0.45, py], [px, py - size * 1.35], [px - size * 0.02, py]], shade('#6b9a5c', 0));
+        } else {
+            ctx.fillStyle = dark;
+            ctx.beginPath(); ctx.arc(px, py - size * 0.5, size * 0.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = shade('#86ad55', 0);
+            ctx.beginPath(); ctx.arc(px - size * 0.12, py - size * 0.62, size * 0.32, 0, Math.PI * 2); ctx.fill();
+        }
+    };
+    const peak = (size, light, dark, cap) => {
+        const top = [x + size * (r - 0.5) * 0.3, y - size * 1.25];
+        const foot = [x + size * 0.12, y + size * 0.05];
+        paintBlob(ctx, [[x - size * 0.85, y], top, foot], light);
+        paintBlob(ctx, [foot, top, [x + size * 0.85, y]], dark);
+        if (cap) { paintBlob(ctx, [[top[0] - size * 0.24, top[1] + size * 0.36], top, [top[0] + size * 0.24, top[1] + size * 0.36], [top[0], top[1] + size * 0.28]], cap); }
+    };
+    if (code === 'f') {
+        tree(x - s * 0.25, y - s * 0.12, s * (0.7 + r * 0.3), r > 0.45);
+        tree(x + s * 0.28, y + s * 0.22, s * (0.65 + r * 0.3), r < 0.6);
+    } else if ((code === 'm' && r < 0.5) || (code === 'v' && r < 0.32)) {
+        peak(s * (1.1 + r * 1.6), shade(code === 'm' ? '#b3aca0' : '#7a625b', 0), shade(code === 'm' ? '#77716a' : '#43393a', 0.1), code === 'm' ? '#f4f6f7' : '#e2663a');
+    } else if (code === 'n') {
+        if (r < 0.14) { peak(s * 1.5, '#eef3f6', '#a9b8c6', '#ffffff'); } else if (r < 0.32) { tree(x, y, s * 0.75, true); }
+    } else if (code === 'd' && r < 0.3) {
+        ctx.strokeStyle = shade('#b8935a', 0);
+        ctx.lineWidth = Math.max(0.8, s * 0.09);
+        ctx.beginPath(); ctx.arc(x, y + s * 0.5, s * 0.75, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();
+    } else if (code === 'w' && r < 0.5) {
+        ctx.strokeStyle = shade('#4c6138', 0);
+        ctx.lineWidth = Math.max(0.7, s * 0.07);
+        for (const a of [-0.25, 0, 0.25]) { ctx.beginPath(); ctx.moveTo(x + a * s, y); ctx.lineTo(x + a * s * 1.7, y - s * (0.45 + r * 0.3)); ctx.stroke(); }
+    } else if (code === 'y' && r < 0.55) {
+        paintHouse(ctx, x, y + s * 0.2, s * (0.6 + r * 0.4), worldCss(palette.roof), 'rgba(52,38,28,0.55)');
+    } else if ((code === 'r' || code === 'g' || code === 'u') && r < 0.26) {
+        for (const [a, high] of [[-0.35, 0.8], [0.15, 0.45]]) { paintBlob(ctx, [[x + a * s, y], [x + a * s, y - high * s], [x + (a + 0.22) * s, y - (high - 0.1) * s], [x + (a + 0.22) * s, y]], shade(code === 'r' ? '#cfc7b4' : '#8b8699', 0), 'rgba(52,38,28,0.5)'); }
+    } else if ('pco'.includes(code) && r < 0.1) {
+        tree(x, y, s * 0.65, false);
+    } else if (code === 'x' && r < 0.14) {
+        paintBlob(ctx, [[x - s * 0.35, y], [x - s * 0.1, y - s * 0.4], [x + s * 0.2, y - s * 0.3], [x + s * 0.4, y]], shade('#8a7456', 0.05));
+    }
+}
+
+function paintWorldBase(t, msg, s, dpr) {
+    const kit = worldMapKit(msg);
+    const palette = worldPalette(kit);
+    const places = worldMapPlaces(msg, t);
+    const field = createWorldField(t, places);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(t.cols * s * dpr);
+    canvas.height = Math.round(t.rows * s * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(paintWorldGround(t, field, palette, 10), 0, 0, t.cols * s, t.rows * s);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    const links = worldRoadLinks(t);
+    for (const [width, color] of [[0.42, 'rgba(70,50,32,0.55)'], [0.22, '#e8d3a2']]) {
+        ctx.beginPath();
+        for (const [a, b] of links) { ctx.moveTo(a[0] * s, a[1] * s); ctx.lineTo(b[0] * s, b[1] * s); }
+        ctx.lineWidth = Math.max(1, s * width);
+        ctx.strokeStyle = color;
+        ctx.stroke();
+    }
+    if (typeof drawWaterNavigationCanvas === 'function') { drawWaterNavigationCanvas(ctx, msg, t.cols * s, t.rows * s); }
+    const road = new Set(t.roads.map(([x, y]) => `${x},${y}`));
+    for (let y = 0; y < t.rows; y++) {
+        for (let x = 0; x < t.cols; x++) {
+            const { code, region } = field.at(x + 0.5, y + 0.5);
+            if (code === WORLD_UNKNOWN || code === 's' || !region || region.rumored || road.has(`${x},${y}`)) { continue; }
+            if (places.some((p) => Math.abs(p.x - x - 0.5) < 2 && p.y - y - 0.5 < 1.6 && y + 0.5 - p.y < 2)) { continue; }
+            const px = (x + 0.3 + overmapHash(x, y, field.seed + 51) * 0.4) * s;
+            const py = (y + 0.5 + overmapHash(x, y, field.seed + 52) * 0.4) * s;
+            paintScenery(ctx, code, px, py, s, overmapHash(x, y, field.seed + 53), palette);
+        }
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const { hazard, tiles } of t.hazards) {
+        const style = TILE_OVERMAP_HAZARD_STYLE[hazard];
+        if (!style) { continue; }
+        ctx.font = `600 ${Math.max(8, s * 0.95)}px sans-serif`;
+        for (const [x, y] of tiles) {
+            if (overmapHash(x, y, field.seed + 61) < 0.5) { drawOvermapOutlinedText(ctx, style.glyph, (x + 0.5) * s, (y + 0.5) * s, style.fg); }
+        }
+    }
+    for (const place of [...places].sort((a, b) => a.y - b.y)) { paintPlace(ctx, place, s, palette); }
+    paintWorldLabels(ctx, msg, places, t, s);
+    return canvas;
+}
+
+function paintWorldLabels(ctx, msg, places, t, s) {
+    // Pictures and markers keep their room; names go around them.
+    const markers = (msg.mapOverlay && msg.mapOverlay.markers) || [];
+    const taken = [
+        ...places.map((p) => [(p.x - 1.4) * s, (p.y - 1.2) * s, (p.x + 1.4) * s, (p.y + 0.7) * s]),
+        ...markers.map((m) => [m.x * s, m.y * s, (m.x + 1) * s, (m.y + 1) * s]),
+    ];
+    const width = t.cols * s;
+    const write = (text, x, y, size, fill, halo, font, force) => {
+        ctx.font = `${font} ${size}px Georgia, "Yu Mincho", "Hiragino Mincho ProN", serif`;
+        const half = ctx.measureText(text).width / 2 + 3;
+        const cx = Math.min(Math.max(x, half), width - half);
+        const box = [cx - half, y - size * 0.6, cx + half, y + size * 0.6];
+        if (!force && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) { return false; }
+        taken.push(box);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = halo;
+        ctx.strokeText(text, cx, y);
+        ctx.fillStyle = fill;
+        ctx.fillText(text, cx, y);
+        return true;
+    };
+    const size = Math.max(10, Math.min(15, s * 1.05));
+    for (const place of [...places].sort((a, b) => Number(b.current) - Number(a.current))) {
+        if (!place.name) { continue; }
+        // Below the picture, else above, else further down; on a crowded map a known place keeps its name anyway.
+        const at = (dy, force) => write(place.name, place.x * s, (place.y + dy) * s + size * 0.4, size, place.current ? '#7a2414' : '#33261c', 'rgba(250,241,216,0.92)', '700', force);
+        if (!at(1.3, place.current) && !at(-1.9, false) && !at(2.4, false)) { at(1.3, true); }
+    }
+    for (const label of Array.isArray(msg.cartographyRegionLabels) ? msg.cartographyRegionLabels : []) {
+        const fog = getRegionFogVisibility(label.regionId, msg.fog);
+        const text = label.regionName || '';
+        if (fog === 'unknown' || !text || typeof label.leftPct !== 'number') { continue; }
+        for (const dy of [-2.2, 3.4, -3.6, 4.8, -5]) {
+            if (write(text, (label.leftPct / 100) * width, ((label.topPct / 100) * t.rows + dy) * s, size + 1, fog === 'rumored' ? 'rgba(84,70,54,0.75)' : '#4a2f1e', 'rgba(250,241,216,0.6)', 'italic 600', false)) { break; }
+        }
+    }
+}
+
+/** Draws the painted map into the tile map's canvas. Clicks and overlay markers keep working as on the character map. */
+function drawPaintedWorldMap(msg, canvas) {
+    const t = worldTerrainOf(msg);
+    const panelWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 0;
+    if (!t || !panelWidth) { return; }
+    const panel = canvas.parentElement;
+    const room = panel.classList.contains('is-expanded') ? Math.min(panelWidth, panel.clientHeight - canvas.offsetTop - 12) : panelWidth;
+    const s = Math.max(5, Math.floor(room / t.cols)) * (typeof waterTileZoom === 'number' ? waterTileZoom : 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const route = typeof waterRoute !== 'undefined' && waterRoute ? JSON.stringify(waterRoute.edgeIds || []) : '';
+    const key = `${s}|${dpr}|${route}|${worldTerrainKey(msg)}`;
+    if (!_paintedBase || _paintedBase.key !== key) { _paintedBase = { key, canvas: paintWorldBase(t, msg, s, dpr) }; }
+    const base = _paintedBase.canvas;
+    if (canvas.width !== base.width || canvas.height !== base.height) { canvas.width = base.width; canvas.height = base.height; }
+    canvas.style.width = `${t.cols * s}px`;
+    canvas.style.height = `${t.rows * s}px`;
+    canvas.style.borderRadius = '4px';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const here = worldMapPlaces(msg, t).find((p) => p.current);
+    if (here) {
+        const motion = Boolean(window.LR_anim && window.LR_anim.isMotionEnabled());
+        const bob = motion ? Math.sin(_tileAnimPhase / 420) * s * 0.18 : 0;
+        const x = here.x * s;
+        const y = (here.y - 1.35) * s + bob;
+        ctx.lineWidth = 1.5;
+        paintBlob(ctx, [[x - s * 0.5, y - s * 0.8], [x + s * 0.5, y - s * 0.8], [x, y]], '#ffd75f', '#5a2d12');
+    }
+    drawMapOverlayMarkers(ctx, msg, s, t.cols * s, t.rows * s);
+}
+
+// ---- what is under the pointer --------------------------------------------
+/** Text for a point of the map in tile coordinates: { title, lines }. */
+function describeWorldPoint(msg, x, y) {
+    const t = worldTerrainOf(msg);
+    if (!t || x < 0 || y < 0 || x >= t.cols || y >= t.rows) { return null; }
+    const say = (key) => T(`webview.world.${key}`);
+    const place = worldMapPlaces(msg, t).map((p) => ({ p, d: Math.hypot(p.x - x, p.y - y) })).filter((o) => o.d < 1.7).sort((a, b) => a.d - b.d)[0];
+    const field = createWorldField(t, []);
+    const { code, region } = field.at(x, y);
+    if (code === WORLD_UNKNOWN && !place) { return { title: say('terrainUnknown'), lines: [] }; }
+    const label = region && (msg.cartographyRegionLabels || []).find((r) => r.regionId === region.id);
+    const regionName = (label && label.regionName) || '';
+    const terrain = code === WORLD_UNKNOWN ? '' : say(`terrain.${code}`);
+    const lines = [];
+    let title = regionName || terrain;
+    if (place) {
+        title = place.p.rumored ? say('terrainRumoredPlace') : place.p.name || place.p.id;
+        if (place.p.current) { lines.push(say('terrainHere')); }
+        if (regionName) { lines.push(regionName); }
+    }
+    if (terrain && title !== terrain) { lines.push(terrain); }
+    if (region && region.rumored) { lines.push(say('terrainRumored')); }
+    const feedback = region && !region.rumored && (msg.regionMapFeedback || []).find((r) => r.regionId === region.id);
+    if (feedback && typeof feedback.dangerLevel === 'number') { lines.push(`${say('terrainDanger')} ${Math.round(feedback.dangerLevel)}`); }
+    if (feedback && feedback.controllingFactionName) { lines.push(feedback.controllingFactionName); }
+    return { title, lines, placeId: place && !place.p.rumored ? place.p.id : undefined };
+}
+
+function hideWorldTerrainTip() {
+    if (_terrainTip) { _terrainTip.classList.add('hidden'); }
+}
+
+/** parent = positioned element the tip lives in. */
+function showWorldTerrainTip(info, clientX, clientY, parent) {
+    if (!info || !parent) { hideWorldTerrainTip(); return; }
+    if (!_terrainTip) {
+        _terrainTip = document.createElement('div');
+        _terrainTip.className = 'world-terrain-tip hidden';
+        _terrainTip.setAttribute('role', 'tooltip');
+    }
+    if (_terrainTip.parentElement !== parent) { parent.appendChild(_terrainTip); }
+    _terrainTip.replaceChildren(...[info.title, ...info.lines].map((text, i) => {
+        const el = document.createElement(i ? 'span' : 'strong');
+        el.textContent = text;
+        return el;
+    }));
+    _terrainTip.classList.remove('hidden');
+    const rect = parent.getBoundingClientRect();
+    const right = clientX - rect.left > rect.width * 0.6;
+    const low = clientY - rect.top > rect.height * 0.7;
+    _terrainTip.style.left = `${clientX - rect.left + parent.scrollLeft + (right ? -14 : 14)}px`;
+    _terrainTip.style.top = `${clientY - rect.top + parent.scrollTop + (low ? -12 : 14)}px`;
+    _terrainTip.style.transform = `translate(${right ? '-100%' : '0'}, ${low ? '-100%' : '0'})`;
+}
+
+/** Shows the whole map panel over the page, or puts it back. */
+function setWorldMapExpanded(on) {
+    const panel = document.getElementById('world-overmap');
+    if (!panel || typeof panel.showPopover !== 'function' || panel.classList.contains('is-expanded') === on) { return; }
+    panel.classList.toggle('is-expanded', on);
+    if (on) { panel.setAttribute('popover', 'manual'); panel.showPopover(); } else { panel.hidePopover(); panel.removeAttribute('popover'); }
+    const btn = document.getElementById('world-overmap-expand');
+    if (btn) {
+        btn.setAttribute('aria-pressed', String(on));
+        btn.textContent = T(on ? 'webview.world.dioramaCollapse' : 'webview.world.dioramaExpand');
+    }
+    drawTileOvermap();
+    resetReliefView();
+}
+
+// ---- switch between the three looks -----------------------------------------
+/** Called by drawTileOvermap. True = drawn here, the character map is not needed. */
+function drawWorldMapStyle(msg, canvas) {
+    const style = worldTerrainOf(msg) ? _worldMapStyle : 'glyph';
+    for (const id of WORLD_MAP_STYLES) {
+        const btn = document.getElementById(`world-overmap-style-${id}`);
+        if (!btn) { continue; }
+        btn.classList.toggle('is-active', id === style);
+        btn.setAttribute('aria-pressed', String(id === style));
+    }
+    const select = document.getElementById('world-overmap-kit');
+    if (select) {
+        const choice = getTownKit(_townPrefs.kit) ? _townPrefs.kit : 'auto';
+        select.classList.toggle('hidden', style === 'glyph');
+        if (!select.options.length) {
+            for (const [id, name] of [['auto', T('webview.world.dioramaKitAuto')], ...TOWN_KITS.map((kit) => [kit.id, kit.names[currentLocale] || kit.names.en])]) {
+                const option = document.createElement('option');
+                option.value = id;
+                option.textContent = name;
+                select.appendChild(option);
+            }
+        }
+        if (select.value !== choice) { select.value = choice; }
+    }
+    canvas.parentElement.classList.toggle('is-scenic', style !== 'glyph');
+    const relief = style === 'relief' && drawWorldRelief(msg);
+    if (!relief) { closeWorldRelief(); }
+    if (relief) { canvas.style.display = 'none'; return true; }
+    if (style === 'glyph') { return false; }
+    drawPaintedWorldMap(msg, canvas);
+    return true;
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    for (const id of WORLD_MAP_STYLES) { document.getElementById(`world-overmap-style-${id}`)?.addEventListener('click', () => setWorldMapStyle(id)); }
+    document.getElementById('world-overmap-expand')?.addEventListener('click', () => setWorldMapExpanded(!document.getElementById('world-overmap').classList.contains('is-expanded')));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('world-overmap')?.classList.contains('is-expanded')) { e.preventDefault(); setWorldMapExpanded(false); }
+    });
+    document.getElementById('world-overmap-kit')?.addEventListener('change', (e) => { saveTownViewPrefs({ kit: e.target.value }); drawTileOvermap(); });
+    const canvas = document.getElementById('world-overmap-canvas');
+    if (!canvas) { return; }
+    canvas.addEventListener('mousemove', (e) => {
+        const t = worldTerrainOf(_tileOvermapMsg);
+        if (_worldMapStyle !== 'painted' || worldMapMode !== 'tile' || !t || hitTestMapOverlayMarkerHit(e.clientX, e.clientY, canvas)) { hideWorldTerrainTip(); return; }
+        const rect = canvas.getBoundingClientRect();
+        showWorldTerrainTip(describeWorldPoint(_tileOvermapMsg, (e.clientX - rect.left) / rect.width * t.cols, (e.clientY - rect.top) / rect.height * t.rows),
+            e.clientX, e.clientY, document.getElementById('world-overmap'));
+    });
+    canvas.addEventListener('mouseleave', hideWorldTerrainTip);
+});
+
+/* --- 86i-world-relief.js --- */
+/* global THREE, document, window */
+
+// ---------------------------------------------------------------------------
+// 3D world map: the land of 86h-world-terrain.js as a table-top model, one unit per map tile.
+// Drawn with the 3D town's brush and style kits (86f, 86g), so kits need nothing extra for it.
+// Unknown land is a flat plain under cloud: nothing about it is in the data.
+// ---------------------------------------------------------------------------
+
+const RELIEF_FOV = 34;
+const RELIEF_CELLS = 2; // terrain facets per tile and direction
+const RELIEF_PITCH = [18, 84];
+
+let _relief = null; // { renderer, model, key, world, labels, labelsFor }
+let _reliefFailed = false;
+let _reliefView = null; // camera: { yaw, pitch, distance, x, y, z }
+let _reliefDrag = null;
+let _reliefFrame = null;
+let _reliefLast = 0;
+
+/** Pure scene building: no page, no renderer. */
+function buildReliefScene(msg, kit) {
+    const t = worldTerrainOf(msg);
+    const places = worldMapPlaces(msg, t);
+    const field = createWorldField(t, places.filter((p) => !p.rumored));
+    const palette = worldPalette(kit);
+    const brush = createTownBrush(kit);
+    const { place, box, cyl, ball, poly, lin, mats, shapes, base, draw, scenery } = brush;
+    const hash = (x, y, s) => overmapHash(x, y, field.seed + s);
+    const css = (c) => `#${c.map((n) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0')).join('')}`;
+    const size = Math.max(t.cols, t.rows);
+    const mid = { x: t.cols / 2, z: t.rows / 2 };
+    const scene = new THREE.Scene();
+    const model = new THREE.Group();
+    scene.add(model);
+
+    // ---- land ---------------------------------------------------------------
+    const nx = t.cols * RELIEF_CELLS;
+    const ny = t.rows * RELIEF_CELLS;
+    const grid = new Float32Array((nx + 1) * (ny + 1));
+    for (let j = 0; j <= ny; j++) { for (let i = 0; i <= nx; i++) { grid[j * (nx + 1) + i] = field.height(i / RELIEF_CELLS, j / RELIEF_CELLS); } }
+    const gridAt = (i, j) => grid[j * (nx + 1) + i];
+    /** Height of the drawn surface, facets included. */
+    const ground = (x, y) => {
+        const gx = Math.max(0, Math.min(nx - 0.001, x * RELIEF_CELLS));
+        const gy = Math.max(0, Math.min(ny - 0.001, y * RELIEF_CELLS));
+        const i = Math.floor(gx);
+        const j = Math.floor(gy);
+        const u = gx - i;
+        const v = gy - j;
+        const b = gridAt(i + 1, j);
+        const c = gridAt(i, j + 1);
+        return u + v < 1 ? gridAt(i, j) * (1 - u - v) + b * u + c * v : gridAt(i + 1, j + 1) * (u + v - 1) + b * (1 - v) + c * (1 - u);
+    };
+    const paper = [196, 199, 208];
+    const colorAt = (x, y, h) => {
+        const { code, region } = field.at(x, y);
+        if (code === WORLD_UNKNOWN) { return css(worldMix(paper, [170, 175, 190], worldNoise(x * 0.5, y * 0.5, 41))); }
+        let color;
+        if (code === 's' || h < (code === 'w' ? 0.02 : 0.09)) { color = palette.sand; } else {
+            const look = palette.ground[code] || palette.ground.o;
+            color = worldMix(look.base, look.alt, worldNoise(x * 1.7, y * 1.7, field.seed + 31) * 0.6);
+            const top = TOWN_LAND[code] && TOWN_LAND[code].peak;
+            if (code === 'm' && h > 1.1) { color = worldMix(color, [122, 117, 112], Math.min(0.8, h - 1.1)); }
+            if (top && h > (code === 'n' ? 0.6 : 2.5)) { color = worldRgb(top); }
+        }
+        return css(region && region.rumored ? worldMix(color, paper, 0.62) : color);
+    };
+    const step = 1 / RELIEF_CELLS;
+    for (let j = 0; j < ny; j++) {
+        for (let i = 0; i < nx; i++) {
+            const x = i * step;
+            const y = j * step;
+            const a = [x, gridAt(i, j), y];
+            const b = [x + step, gridAt(i + 1, j), y];
+            const c = [x, gridAt(i, j + 1), y + step];
+            const d = [x + step, gridAt(i + 1, j + 1), y + step];
+            poly([a, c, b], colorAt(x + step / 3, y + step / 3, (a[1] + b[1] + c[1]) / 3), { v: 0.07 });
+            poly([b, c, d], colorAt(x + step * 0.67, y + step * 0.67, (d[1] + b[1] + c[1]) / 3), { v: 0.07 });
+            // Cut faces at the rim of the model.
+            for (const [on, p, q] of [[j === ny - 1, c, d], [j === 0, b, a], [i === nx - 1, d, b], [i === 0, a, c]]) {
+                if (!on) { continue; }
+                const low = (v) => [v[0], -1.2, v[2]];
+                poly([p, low(p), q, q, low(p), low(q)], '#8a6b4f', { v: 0.1 });
+            }
+        }
+    }
+    box(t.cols + 0.8, 0.32, t.rows + 0.8, '#5b3a26', mid.x, -1.52, mid.z);
+    box(t.cols + 1.4, 0.1, t.rows + 1.4, '#46301f', mid.x, -1.6, mid.z);
+
+    // ---- roads and rivers ---------------------------------------------------
+    const strip = (from, to, width, hex, lift, overWater) => {
+        const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+        const n = Math.max(1, Math.ceil(length * 4));
+        const side = [-(to[1] - from[1]) / (length || 1) * width / 2, (to[0] - from[0]) / (length || 1) * width / 2];
+        const at = (k) => [from[0] + (to[0] - from[0]) * k / n, from[1] + (to[1] - from[1]) * k / n];
+        const edge = ([x, y], s) => [x + side[0] * s, Math.max(ground(x + side[0] * s, y + side[1] * s), 0.02) + lift, y + side[1] * s];
+        for (let k = 0; k < n; k++) {
+            const p = at(k);
+            const q = at(k + 1);
+            const wet = ground((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) < 0.03;
+            const [a, b, c, d] = [edge(p, 1), edge(p, -1), edge(q, 1), edge(q, -1)];
+            poly([a, c, b, b, c, d], wet && overWater ? overWater : hex, { v: 0.1 });
+        }
+    };
+    for (const [a, b] of worldRoadLinks(t)) { strip(a, b, 0.26, '#d9c08c', 0.05, '#8d6a47'); }
+    for (const river of (msg.navigation && msg.navigation.rivers) || []) {
+        const points = (river.points || []).map((p) => [p.x / 1000 * t.cols, p.y / 1000 * t.rows]);
+        for (let i = 1; i < points.length; i++) {
+            if ([points[i - 1], points[i]].some(([x, y]) => field.tile(Math.floor(x), Math.floor(y)) === WORLD_UNKNOWN)) { continue; }
+            strip(points[i - 1], points[i], Math.max(0.16, (river.width || 2) * 0.09), '#3f9cb8', 0.035);
+        }
+    }
+
+    // ---- places ---------------------------------------------------------------
+    const HALF = 0.5; // kit buildings are made for the town; here they stand at half size
+    const building = (type, x, z, scale = HALF, front = 1, variant = 0) => place(x, 0, z, -front * Math.PI / 2,
+        () => draw(type, pickTownShape(shapes, base, type), { type, variant, beacon: type === 'tower', label: '', stalls: [[0, -1], [1, 0], [2, 1]] }), scale);
+    const small = (name, x, z, scale, turn = 0) => place(x, 0, z, turn, () => scenery(name), scale);
+    const SETS = {
+        village(v) { building('inn', 0, -0.5, 0.42, 1, v); building('house', -1.15, 0.2, 0.46, 1, v + 1); building('house', 1.15, 0.25, 0.46, 1, v + 2); small('well', 0, 0.75, 0.5); small('lamp', 0.6, 0.7, 0.6); },
+        port(v) { building('warehouse', -0.95, -0.45, 0.4, 1, v); building('house', 0.55, -0.55, 0.44, 1, v); building('house', 1.3, 0.35, 0.44, 1, v + 1); building('tower', -1.5, 0.75, 0.42, 1, v); small('lamp', 0.1, 0.6, 0.6); },
+        castle(v) { building('barracks', 0, 0, 0.62, 1, v); for (const [x, z] of [[-1.15, -0.85], [1.15, -0.85], [-1.15, 0.85], [1.15, 0.85]]) { building('tower', x, z, 0.42, 1, v); } },
+        shrine(v) { building('shrine', 0, -0.2, 0.52, 1, v); building('house', 1.4, 0.5, 0.4, 1, v); small('tree', -1.3, 0.3, 0.6); },
+        tower(v) { building('tower', 0, 0, 0.72, 1, v); building('house', 1.1, 0.5, 0.38, 1, v); },
+        market(v) { building('market', 0, 0.55, 0.5, 1, v); building('shop', -0.95, -0.5, 0.44, 1, v); building('house', 0.9, -0.55, 0.44, 1, v); small('lamp', 1.3, 0.6, 0.6); },
+        works(v) { building('workshop', -0.6, 0, 0.5, 1, v); building('warehouse', 1, -0.4, 0.36, 1, v); },
+        dungeon() {
+            small('crag', -0.5, -0.4, 0.9); small('crag', 0.55, -0.5, 0.75, 2); small('rock', 1, 0.4, 0.8);
+            box(0.7, 0.85, 0.3, '#5d5863', 0, 0, 0.15); box(0.42, 0.6, 0.06, '#120d16', 0, 0, 0.31, { v: 0 });
+            for (const x of [-0.5, 0.5]) { small('lamp', x, 0.55, 0.5); }
+        },
+        ruins(v) { building('ruins', 0, 0, 0.62, 1, v); small('ruin', 1.1, 0.4, 0.7); small('deadTree', -1.1, 0.3, 0.6); },
+        camp() { cyl(0, 0.6, 0.85, '#d8c39a', -0.4, 0, 0, { seg: 6 }); cyl(0, 0.42, 0.6, '#c2a878', 0.65, 0, 0.3, { seg: 6 }); ball(0.09, '#ff9a4a', 0.1, 0.05, 0.75, { b: 'lamp', det: 0 }); },
+    };
+    const known = places.filter((p) => !p.rumored);
+    known.forEach((p, i) => place(p.x, ground(p.x, p.y) - 0.02, p.y, 0, () => (SETS[p.kind] || SETS.village)(i % 3)));
+    if (brush.lamps.length) { for (const l of brush.lamps) { l.y = Math.max(l.y, 0.2); } }
+
+    // ---- what grows: each shape is drawn once and repeated ---------------------
+    const stamps = new Map(); // key -> { make, spots: Matrix4[] }
+    const spot = (key, make, x, y, h, turn, scale) => {
+        if (!stamps.has(key)) { stamps.set(key, { make, spots: [] }); }
+        stamps.get(key).spots.push(brush.tf(x, h, y, turn, 0, 0, scale));
+    };
+    const road = new Set(t.roads.map(([x, y]) => `${x},${y}`));
+    const clear = (x, y, reach) => known.every((p) => Math.hypot(p.x - x, (p.y - y) * 0.9) > reach);
+    for (let y = 0; y < t.rows; y++) {
+        for (let x = 0; x < t.cols; x++) {
+            const { code, region } = field.at(x + 0.5, y + 0.5);
+            if (code === 's' || code === WORLD_UNKNOWN || !region || region.rumored || road.has(`${x},${y}`)) { continue; }
+            if (code === 'y') {
+                const h = ground(x + 0.5, y + 0.5);
+                if (h > 0.1 && hash(x, y, 71) < 0.6 && clear(x + 0.5, y + 0.5, 2.3)) {
+                    const v = Math.floor(hash(x, y, 72) * 3);
+                    spot(`house${v}`, () => building('house', 0, 0, 1, 1, v), x + 0.5, y + 0.5, h - 0.02, Math.floor(hash(x, y, 73) * 4) * Math.PI / 2, 0.34);
+                }
+                continue;
+            }
+            const look = TOWN_LAND[code] || TOWN_LAND.o;
+            for (let k = 0; k < 3; k++) {
+                const px = x + hash(x * 3 + k, y, 74);
+                const py = y + hash(x, y * 3 + k, 75);
+                const h = ground(px, py);
+                if (h < (code === 'w' ? 0.03 : 0.13) || h > 2.4 || !clear(px, py, 2) || field.code(px, py) !== code) { continue; }
+                let r = hash(x * 5 + k, y * 7, 76);
+                const plant = look.grow.find(([, chance]) => (r -= chance) < 0);
+                if (!plant || road.has(`${Math.floor(px)},${Math.floor(py)}`)) { continue; }
+                const pine = hash(x + k, y * 3, 77) < (plant[2] || 0);
+                const v = Math.floor(hash(x, y + k * 9, 78) * 2);
+                spot(`${plant[0]}${pine ? 'P' : ''}${v}`, () => scenery(plant[0], pine), px, py, h - 0.03, hash(x + k * 3, y, 79) * 6.28, 0.42 + hash(x, y + k, 80) * 0.24);
+            }
+        }
+    }
+    const clouds = [];
+    let cloudMaterial = null; // its own, to keep clouds from outshining the known land at night
+    for (let y = 0; y < t.rows; y++) {
+        for (let x = 0; x < t.cols; x++) {
+            const hidden = [-1, 0, 1].every((a) => [-1, 0, 1].every((b) => field.tile(x + a, y + b) === WORLD_UNKNOWN));
+            if (hidden && hash(x, y, 81) < 0.3) { clouds.push(brush.tf(x + 0.5, 0.35 + hash(x, y, 82) * 0.35, y + 0.5, hash(x, y, 83) * 6.28, 0, 0, 0.8 + hash(x, y, 84) * 0.9)); }
+        }
+    }
+    const repeat = (group, spots, shadow) => {
+        for (const mesh of group.children) {
+            const many = new THREE.InstancedMesh(mesh.geometry, mesh.material, spots.length);
+            spots.forEach((m, i) => many.setMatrixAt(i, m));
+            many.castShadow = many.receiveShadow = shadow;
+            if (!shadow) { many.material = cloudMaterial = mesh.material.clone(); }
+            many.frustumCulled = false; // its bounds are those of a single copy
+            model.add(many);
+        }
+    };
+    for (const { make, spots } of stamps.values()) { repeat(brush.aside(make), spots, true); }
+    if (clouds.length) {
+        repeat(brush.aside(() => {
+            ball(0.75, '#f4f5f8', 0, 0, 0, { sy: 0.5, v: 0 });
+            ball(0.55, '#eceef3', 0.7, -0.05, 0.15, { sy: 0.5, v: 0 });
+            ball(0.5, '#ffffff', -0.6, -0.02, -0.2, { sy: 0.55, v: 0 });
+        }), clouds, false);
+    }
+    brush.take(model);
+
+    // ---- sea ------------------------------------------------------------------
+    const wave = (x, z, s) => 0.03 * Math.sin(x * 1.3 + s * 0.9) + 0.025 * Math.sin(z * 1.7 - s * 0.8);
+    const water = [];
+    const waterColor = [];
+    const deep = lin('#1f6f93');
+    const shallow = lin('#49b0b8');
+    for (let y = 0; y < t.rows; y++) {
+        for (let x = 0; x < t.cols; x++) {
+            if (![-1, 0, 1].some((a) => [-1, 0, 1].some((b) => field.tile(x + a, y + b) === 's'))) { continue; }
+            for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]) {
+                water.push(x + a, 0, y + b);
+                const c = shallow.clone().lerp(deep, Math.max(0, Math.min(1, -ground(x + a, y + b) / 0.65)));
+                waterColor.push(c.r, c.g, c.b);
+            }
+        }
+    }
+    let sea = null;
+    if (water.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(water, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(waterColor, 3));
+        g.computeVertexNormals();
+        sea = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.05, flatShading: true, side: THREE.DoubleSide }));
+        sea.receiveShadow = true;
+        model.add(sea);
+    }
+    // One boat off each port, on the nearest open water.
+    const boats = [];
+    for (const p of known.filter((o) => o.kind === 'port')) {
+        let best = null;
+        for (let y = Math.max(0, Math.floor(p.y) - 7); y <= Math.min(t.rows - 1, p.y + 7); y++) {
+            for (let x = Math.max(0, Math.floor(p.x) - 7); x <= Math.min(t.cols - 1, p.x + 7); x++) {
+                if (ground(x + 0.5, y + 0.5) > -0.3 || ![-1, 0, 1].every((a) => field.tile(x + a, y) === 's')) { continue; }
+                const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
+                if (!best || d < best.d) { best = { x: x + 0.5, y: y + 0.5, d }; }
+            }
+        }
+        if (!best) { continue; }
+        const boat = brush.aside(() => place(0, 0, 0, 0, () => scenery('ship'), 0.5));
+        boat.position.set(best.x, -0.08, best.y);
+        model.add(boat);
+        boats.push(boat);
+    }
+
+    // ---- "you are here" ---------------------------------------------------------
+    const here = known.find((p) => p.current);
+    let arrow = null;
+    if (here) {
+        arrow = brush.aside(() => cyl(0.42, 0, 0.8, '#ffd75f', 0, 0, 0, { seg: 4, b: 'lamp', v: 0 }));
+        arrow.userData.y = ground(here.x, here.y) + 2.1;
+        arrow.position.set(here.x, arrow.userData.y, here.y);
+        for (const m of arrow.children) { m.castShadow = false; }
+        model.add(arrow);
+    }
+
+    const sky = createTownSky(scene, kit, brush, mid, size);
+    const api = { scene, field, ground, places, warnings: brush.warnings, exposure: 1, hasMotion: Boolean(sea || arrow) };
+    api.setTime = (time) => { if (cloudMaterial) { cloudMaterial.color.set(time === 'night' ? '#6a6a78' : '#ffffff'); } api.exposure = sky.setTime(time).exposure * 0.9; };
+    api.animate = (s) => {
+        if (sea) {
+            const p = sea.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) { p.setY(i, wave(p.getX(i), p.getZ(i), s) - 0.02); }
+            p.needsUpdate = true;
+        }
+        for (const b of boats) { b.position.y = -0.08 + wave(b.position.x, b.position.z, s); b.rotation.z = Math.sin(s * 0.9 + b.position.x) * 0.04; }
+        if (arrow) { arrow.position.y = arrow.userData.y + Math.sin(s * 2.2) * 0.14; arrow.rotation.y = s * 0.8; }
+    };
+    api.dispose = () => {
+        scene.traverse((o) => {
+            if (o.geometry) { o.geometry.dispose(); }
+            if (o.isInstancedMesh) { o.dispose(); }
+            if (o.material) { o.material.dispose(); }
+            if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); }
+        });
+        for (const m of Object.values(mats)) { m.dispose(); }
+        sky.dispose();
+    };
+    /** Opening camera: the part of the world the player knows, seen from the south so north stays up. */
+    api.frame = (aspect) => {
+        const b = { x0: t.cols, x1: 0, z0: t.rows, z1: 0, top: 2 };
+        t.codes.forEach((row, y) => [...row].forEach((code, x) => {
+            if (code === WORLD_UNKNOWN) { return; }
+            b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x + 1); b.z0 = Math.min(b.z0, y); b.z1 = Math.max(b.z1, y + 1);
+        }));
+        if (b.x1 <= b.x0) { Object.assign(b, { x0: 0, x1: t.cols, z0: 0, z1: t.rows }); }
+        const { target, distance } = fitTownCamera(b, 0, 50, RELIEF_FOV, aspect);
+        return { yaw: 0, pitch: 50, distance: Math.max(14, distance), x: target.x, y: target.y, z: target.z };
+    };
+    api.setTime('day');
+    api.animate(0);
+    return api;
+}
+
+// ---- page side ----------------------------------------------------------------
+const reliefEl = (id) => document.getElementById(`world-relief${id ? `-${id}` : ''}`);
+
+function closeWorldRelief() {
+    const panel = reliefEl('');
+    if (!panel || panel.classList.contains('hidden')) { return; }
+    panel.classList.add('hidden');
+    stopReliefMotion();
+    hideWorldTerrainTip();
+    if (_relief && _relief.model) { _relief.model.dispose(); _relief.model = null; _relief.key = null; }
+}
+
+/** Shows the 3D map in the tile map's panel. False = not possible here, use the painted map. */
+function drawWorldRelief(msg) {
+    const panel = reliefEl('');
+    const canvas = reliefEl('canvas');
+    if (_reliefFailed || !panel || !canvas) { return false; }
+    if (!isThreeAvailable()) {
+        loadThreeJsLazy().then((ok) => { if (!ok) { _reliefFailed = true; } drawTileOvermap(); });
+        return !_reliefFailed;
+    }
+    panel.classList.remove('hidden');
+    const stage = reliefEl('stage');
+    if (!stage.clientWidth) { return true; }
+    const kit = worldMapKit(msg);
+    const key = worldTerrainKey(msg);
+    try {
+        if (!_relief) { _relief = { renderer: createReliefRenderer(canvas), model: null }; }
+        if (_relief.key !== key) {
+            const model = buildReliefScene(msg, kit);
+            if (_relief.model) { _relief.model.dispose(); }
+            Object.assign(_relief, { model, key, labelsFor: null });
+            if (model.warnings.length) { console.warn('[LoreRelay World] shapes replaced:', model.warnings.slice(0, 5)); }
+            sizeRelief();
+            if (_relief.world !== msg.worldName || !_reliefView) { _relief.world = msg.worldName; _reliefView = model.frame(reliefAspect()); }
+            setReliefTime();
+        }
+        if (_relief.labelsFor !== msg) { buildReliefLabels(msg); renderRelief(); }
+        startReliefMotion();
+        return true;
+    } catch (error) {
+        reportDioramaLoaderError('3D world map failed; showing the painted map.', error);
+        _reliefFailed = true;
+        return false;
+    }
+}
+
+function createReliefRenderer(canvas) {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // the land stands still
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    return renderer;
+}
+
+function reliefAspect() {
+    const stage = reliefEl('stage');
+    return Math.max(1, stage.clientWidth) / Math.max(1, stage.clientHeight);
+}
+
+function sizeRelief() {
+    const stage = reliefEl('stage');
+    _relief.camera = _relief.camera || new THREE.PerspectiveCamera(RELIEF_FOV, 1, 1, 400);
+    _relief.camera.aspect = reliefAspect();
+    _relief.camera.updateProjectionMatrix();
+    _relief.renderer.setSize(Math.max(1, stage.clientWidth), Math.max(1, stage.clientHeight), false);
+}
+
+function setReliefTime() {
+    if (!_relief || !_relief.model) { return; }
+    _relief.model.setTime(_townPrefs.time);
+    _relief.renderer.shadowMap.needsUpdate = true;
+    const btn = reliefEl('time');
+    if (btn) {
+        btn.textContent = T(_townPrefs.time === 'night' ? 'webview.world.dioramaTimeNight' : 'webview.world.dioramaTimeDay');
+        btn.setAttribute('aria-pressed', String(_townPrefs.time === 'night'));
+    }
+}
+
+function renderRelief() {
+    if (!_relief || !_relief.model || !_reliefView) { return; }
+    const v = _reliefView;
+    const yaw = v.yaw * Math.PI / 180;
+    const pitch = v.pitch * Math.PI / 180;
+    const camera = _relief.camera;
+    camera.position.set(v.x + v.distance * Math.cos(pitch) * Math.sin(yaw), v.y + v.distance * Math.sin(pitch), v.z + v.distance * Math.cos(pitch) * Math.cos(yaw));
+    camera.lookAt(v.x, v.y, v.z);
+    _relief.renderer.toneMappingExposure = _relief.model.exposure;
+    _relief.renderer.render(_relief.model.scene, camera);
+    placeReliefLabels();
+}
+
+// ---- names over the model --------------------------------------------------------
+function buildReliefLabels(msg) {
+    const box = reliefEl('labels');
+    const { model } = _relief;
+    const labels = [];
+    const add = (tag, name, text, x, y, up, rank) => {
+        const el = document.createElement(tag);
+        el.className = `world-relief-label ${name}`;
+        el.textContent = text;
+        labels.push({ el, x, y: model.ground(x, y) + up, z: y, rank });
+        return el;
+    };
+    for (const p of model.places) {
+        if (p.rumored) { add('span', 'is-rumored', '?', p.x, p.y, 0.7, 2).title = T('webview.world.terrainRumoredPlace'); continue; }
+        if (!p.name) { continue; }
+        const el = add('button', p.current ? 'is-place is-current' : 'is-place', p.name, p.x, p.y, p.current ? 3.4 : 1.9, p.current ? 0 : 1);
+        el.type = 'button';
+        el.addEventListener('click', (e) => { e.stopPropagation(); selectWorldLocationPin(p.id); });
+    }
+    const t = worldTerrainOf(msg);
+    const markers = msg.mapOverlay && Array.isArray(msg.mapOverlay.markers) ? msg.mapOverlay.markers : [];
+    for (const group of groupOverlayMarkersByCell(markers.filter((m) => m && m.x >= 0 && m.y >= 0 && m.x < t.cols && m.y < t.rows)).values()) {
+        const marker = group[0];
+        const el = add('button', 'is-marker', resolveOverlayMarkerGlyph(marker) + (group.length > 1 ? `+${group.length - 1}` : ''), marker.x + 0.5, marker.y + 0.5, 0.9, 3);
+        el.type = 'button';
+        el.style.color = marker.fogVisibility === 'rumored' ? MAP_OVERLAY_TONE_COLORS.unknown : resolveOverlayMarkerColor(marker);
+        el.title = group.slice(0, 4).map((m) => m.label || '').filter(Boolean).join(' · ');
+        const labelsApi = window.LR_vehicleLabels;
+        const vehicleId = labelsApi && labelsApi.vehicleIdFromOverlayMarker ? labelsApi.vehicleIdFromOverlayMarker(marker) : null;
+        el.addEventListener('click', (e) => { e.stopPropagation(); if (vehicleId && window.openVehicleFromMapMarker) { window.openVehicleFromMapMarker(vehicleId); } });
+    }
+    for (const label of msg.cartographyRegionLabels || []) {
+        const fog = getRegionFogVisibility(label.regionId, msg.fog);
+        if (fog === 'unknown' || !label.regionName || typeof label.leftPct !== 'number') { continue; }
+        add('span', fog === 'rumored' ? 'is-region is-rumored' : 'is-region', label.regionName, label.leftPct / 100 * t.cols, label.topPct / 100 * t.rows - 4, 1.2, 4);
+    }
+    labels.sort((a, b) => a.rank - b.rank);
+    box.replaceChildren(...labels.map((l) => l.el));
+    for (const l of labels) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+    Object.assign(_relief, { labels, labelsFor: msg });
+}
+
+function placeReliefLabels() {
+    const stage = reliefEl('stage');
+    const point = new THREE.Vector3();
+    const taken = [];
+    for (const l of _relief.labels || []) {
+        point.set(l.x, l.y, l.z).project(_relief.camera);
+        const x = (point.x + 1) / 2 * stage.clientWidth;
+        const y = (1 - point.y) / 2 * stage.clientHeight;
+        const box = [x - l.w / 2, y - l.h, x + l.w / 2, y];
+        const hidden = point.z > 1 || x < 0 || y < 0 || x > stage.clientWidth || y > stage.clientHeight
+            || taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+        l.el.style.visibility = hidden ? 'hidden' : 'visible';
+        if (hidden) { continue; }
+        taken.push(box);
+        l.el.style.transform = `translate(${Math.round(box[0])}px, ${Math.round(box[1])}px)`;
+    }
+}
+
+// ---- movement --------------------------------------------------------------------
+function stopReliefMotion() {
+    if (_reliefFrame !== null) { cancelAnimationFrame(_reliefFrame); _reliefFrame = null; }
+}
+
+function startReliefMotion() {
+    const allowed = window.LR_anim ? window.LR_anim.isMotionEnabled() : !dioramaPrefersReducedMotion();
+    if (!allowed) { stopReliefMotion(); return; }
+    if (_reliefFrame === null && _relief.model.hasMotion) { _reliefFrame = requestAnimationFrame(reliefTick); }
+}
+
+function reliefTick(now) {
+    _reliefFrame = null;
+    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief') { return; }
+    if (now - _reliefLast >= TOWN_FRAME_MS && townCanvasOnScreen(reliefEl('canvas'))) {
+        _reliefLast = now;
+        _relief.model.animate(now / 1000);
+        renderRelief();
+    }
+    _reliefFrame = requestAnimationFrame(reliefTick);
+}
+
+function moveRelief(change) {
+    const v = _reliefView;
+    if (!v || !_relief || !_relief.model) { return; }
+    const t = _relief.model.field;
+    if (change.zoom) { v.distance = Math.max(7, Math.min(150, v.distance * change.zoom)); }
+    if (change.yaw !== undefined) { v.yaw = change.yaw; }
+    if (change.pitch !== undefined) { v.pitch = Math.max(RELIEF_PITCH[0], Math.min(RELIEF_PITCH[1], change.pitch)); }
+    if (change.right || change.ahead) {
+        const yaw = v.yaw * Math.PI / 180;
+        const right = change.right || 0;
+        const ahead = change.ahead || 0;
+        const [cols, rows] = t.size;
+        v.x = Math.max(0, Math.min(cols, v.x + Math.cos(yaw) * right - Math.sin(yaw) * ahead));
+        v.z = Math.max(0, Math.min(rows, v.z - Math.sin(yaw) * right - Math.cos(yaw) * ahead));
+    }
+    renderRelief();
+}
+
+/** Map point under the pointer, in tile coordinates. */
+function pickRelief(clientX, clientY) {
+    if (!_relief || !_relief.model) { return null; }
+    const rect = reliefEl('canvas').getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: (clientX - rect.left) / rect.width * 2 - 1, y: 1 - (clientY - rect.top) / rect.height * 2 }, _relief.camera);
+    const { origin, direction } = ray.ray;
+    if (direction.y >= -0.01) { return null; }
+    const [cols, rows] = _relief.model.field.size;
+    const end = (origin.y + 0.1) / -direction.y;
+    for (let d = Math.max(0, (origin.y - 5) / -direction.y); d <= end; d += 0.12) {
+        const x = origin.x + direction.x * d;
+        const y = origin.z + direction.z * d;
+        if (x < 0 || y < 0 || x >= cols || y >= rows) { continue; }
+        if (origin.y + direction.y * d <= Math.max(0, _relief.model.ground(x, y))) { return { x, y }; }
+    }
+    return null;
+}
+
+function resetReliefView() {
+    if (!_relief || !_relief.model) { return; }
+    sizeRelief();
+    _reliefView = _relief.model.frame(reliefAspect());
+    renderRelief();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    const canvas = reliefEl('canvas');
+    const stage = reliefEl('stage');
+    if (!canvas || !stage) { return; }
+    reliefEl('zoom-in')?.addEventListener('click', () => moveRelief({ zoom: 0.85 }));
+    reliefEl('zoom-out')?.addEventListener('click', () => moveRelief({ zoom: 1.18 }));
+    reliefEl('reset')?.addEventListener('click', resetReliefView);
+    reliefEl('time')?.addEventListener('click', () => {
+        saveTownViewPrefs({ time: _townPrefs.time === 'night' ? 'day' : 'night' });
+        setReliefTime();
+        renderRelief();
+    });
+    const pan = (direction, share) => {
+        const [right, ahead] = DIORAMA_PAN_STEPS[direction];
+        const far = (_reliefView ? _reliefView.distance : 0) * share;
+        moveRelief({ right: right * far, ahead: ahead * far });
+    };
+    let timer = null;
+    const stopPan = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
+    for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
+        const btn = reliefEl(`pan-${direction}`);
+        btn?.addEventListener('pointerdown', () => { stopPan(); pan(direction, 0.05); timer = setInterval(() => pan(direction, 0.015), TOWN_FRAME_MS); });
+        btn?.addEventListener('click', (e) => { if (e.detail === 0) { pan(direction, 0.05); } });
+    }
+    for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
+    canvas.addEventListener('keydown', (e) => {
+        const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+        if (direction) { e.preventDefault(); pan(direction, 0.05); }
+    });
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); moveRelief({ zoom: e.deltaY > 0 ? 1.08 : 0.92 }); }, { passive: false });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+        if (!_reliefView) { return; }
+        if (e.button) { e.preventDefault(); }
+        hideWorldTerrainTip();
+        _reliefDrag = { x: e.clientX, y: e.clientY, yaw: _reliefView.yaw, pitch: _reliefView.pitch, pan: Boolean(e.button) || e.shiftKey === true, moved: false };
+    });
+    let dragged = false;
+    window.addEventListener('mousemove', (e) => {
+        const d = _reliefDrag;
+        if (!d) { return; }
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (Math.hypot(dx, dy) > 4) { d.moved = true; }
+        if (!d.moved) { return; }
+        if (d.pan) {
+            const perPixel = 2 * _reliefView.distance * Math.tan(RELIEF_FOV * Math.PI / 360) / Math.max(1, canvas.clientHeight);
+            d.x = e.clientX;
+            d.y = e.clientY;
+            moveRelief({ right: -dx * perPixel, ahead: dy * perPixel / Math.max(0.35, Math.sin(_reliefView.pitch * Math.PI / 180)) });
+        } else {
+            moveRelief({ yaw: d.yaw - dx * 0.35, pitch: d.pitch + dy * 0.3 });
+        }
+    });
+    window.addEventListener('mouseup', () => { dragged = Boolean(_reliefDrag && _reliefDrag.moved); _reliefDrag = null; });
+    canvas.addEventListener('mousemove', (e) => {
+        if (_reliefDrag) { return; }
+        const p = pickRelief(e.clientX, e.clientY);
+        showWorldTerrainTip(p && describeWorldPoint(_tileOvermapMsg, p.x, p.y), e.clientX, e.clientY, stage);
+    });
+    canvas.addEventListener('mouseleave', hideWorldTerrainTip);
+    canvas.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (dragged) { return; }
+        const p = pickRelief(e.clientX, e.clientY);
+        const info = p && describeWorldPoint(_tileOvermapMsg, p.x, p.y);
+        if (info && info.placeId) { selectWorldLocationPin(info.placeId); } else { clearWorldLocationPinSelection(); }
+    });
+    canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { if (_relief && _relief.model) { _relief.renderer.shadowMap.needsUpdate = true; renderRelief(); } }, 0));
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => {
+            if (worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !stage.clientWidth) { return; }
+            if (_relief && _relief.model) { sizeRelief(); renderRelief(); } else { drawTileOvermap(); }
+        }).observe(stage);
+    }
 });
 
 /* --- 87-parlor-settings.js --- */

@@ -23,6 +23,7 @@ import { toWebviewSafeMediaRef } from './mediaPaths';
 import { buildCartographyPinPositions, buildCartographyRegionLabels, buildCartographyRouteEdges } from './cartographyLayoutCore';
 import { buildSettlementSurroundings } from './settlementLandCore';
 import { buildTileOvermap, resolveOvermapThemeKey } from './tileOvermapCore';
+import { buildWorldTerrainView } from './worldTerrainViewCore';
 import { buildMapOverlayFromContext } from './mapOverlayBridge';
 import { deriveKnownNpcIds } from './mapOverlayCore';
 import { loadDiscoveryLedger } from './discoveryLedger';
@@ -984,6 +985,8 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         regionMapFeedback,
         highlightRegionIds: [...highlightRegionIds],
         tileOvermap,
+        worldTerrain: buildWorldTerrainView(tileOvermap, fog),
+        worldStyleTheme: resolveDioramaThemeFromOvermap(overmapThemeKey, forge.meta.theme),
         mapOverlay,
         enableSettlementMode: gameRules.enableSettlementMode === true,
         settlementView: sanitizeSettlementViewForWebview(settlementView),

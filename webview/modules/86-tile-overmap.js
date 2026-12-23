@@ -664,6 +664,12 @@ function drawTileOvermap() {
         return;
     }
 
+    if (drawWorldMapStyle(msg, canvas)) { // the painted 2D map or the 3D map (86h, 86i)
+        renderMapOverlayLegend(msg);
+        syncVehicleTileHint(msg);
+        return;
+    }
+
     const panel = canvas.parentElement;
     const panelWidth = panel ? panel.clientWidth : 0;
     if (!panelWidth) { return; }

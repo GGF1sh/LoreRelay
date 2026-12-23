@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- World map (tile mode): two new looks beside the character map, a painted 2D map with pointer notes and a 3D model (prototype). Both follow the 3D town's eight styles and leave undiscovered land out of the data they are drawn from. Display only: saves and GM prompts are unchanged. Map markers of regions without coordinates now stand at their region instead of the top left corner.
 - Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.
 - Settlement view: buildings no longer vanish when a market or workshop is next to them or two places share a cell; plural names such as Quarters and Barracks are recognised. Inns, towers and same-named places are kept too, markers follow the place they name, and `hidden_` structures and markers are no longer sent to the view. Saved layouts are unchanged.
 - Five more 3D town style kits: cyberpunk, wasteland (also zombie worlds), dark fantasy (also horror), frontier colony (sci-fi) and steampunk. Each world theme now picks its own kit; a kit can tint the ground and use neon. The box view keeps its colours.

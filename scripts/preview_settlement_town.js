@@ -11,6 +11,8 @@
  * --view <file.json>   also show this SettlementViewSnapshot (a town that is not in the world)
  * --shots <folder>     where --measure saves its pictures (default: the temporary folder)
  * --kits a,b           which kits --measure draws (default: all)
+ * --map                the world map (painted 2D and 3D) instead of the settlement
+ * --discovered a,b     with --map: only these regions are discovered
  * VS Code is taken from LORERELAY_QA_VSCODE or the usual Windows install path.
  */
 
@@ -133,6 +135,43 @@ function measureView(prefs) {
     return result;
 }
 
+/** Runs inside the Webview: cost of one look of the world map. */
+async function measureWorldMap(style, prefs) {
+    Object.assign(_townPrefs, prefs);
+    const round = (n) => Math.round(n * 100) / 100;
+    setWorldMapStyle('glyph');
+    _paintedBase = null;
+    await loadThreeJsLazy();
+    let t = performance.now();
+    setWorldMapStyle(style);
+    const result = { style, kit: worldMapKit(_tileOvermapMsg).id, time: prefs.time, buildMs: round(performance.now() - t) };
+    if (style === 'relief') {
+        stopReliefMotion();
+        const gl = _relief.renderer.getContext();
+        const frames = [];
+        for (let i = 0; i < 40; i++) {
+            t = performance.now();
+            _relief.model.animate(i / 30);
+            renderRelief();
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            frames.push(performance.now() - t);
+        }
+        frames.sort((a, b) => a - b);
+        Object.assign(result, { frameMs: round(frames[20]), worstMs: round(frames[39]), calls: _relief.renderer.info.render.calls, triangles: _relief.renderer.info.render.triangles, warnings: _relief.model.warnings.length });
+        // Pointing at the foot of each known place must find that place.
+        const rect = document.getElementById('world-relief-canvas').getBoundingClientRect();
+        const known = _relief.model.places.filter((p) => !p.rumored);
+        const found = known.filter((p) => {
+            const v = new THREE.Vector3(p.x, _relief.model.ground(p.x, p.y), p.y).project(_relief.camera);
+            const hit = pickRelief(rect.left + (v.x + 1) / 2 * rect.width, rect.top + (1 - v.y) / 2 * rect.height);
+            return hit && describeWorldPoint(_tileOvermapMsg, hit.x, hit.y).placeId === p.id;
+        });
+        result.found = `${found.length}/${known.length}`;
+        startReliefMotion();
+    }
+    return result;
+}
+
 async function main() {
     if (!world || !fs.existsSync(path.join(world, 'game_rules.json'))) {
         throw new Error('Give a LoreRelay world folder (one with game_rules.json).');
@@ -147,6 +186,12 @@ async function main() {
     const rulesPath = path.join(workspace, 'game_rules.json');
     const rules = JSON.parse(fs.readFileSync(rulesPath, 'utf8'));
     fs.writeFileSync(rulesPath, JSON.stringify({ ...rules, enableSettlementMode: true, enableSettlementDiorama: true }, null, 2));
+    if (option('--discovered')) {
+        const statePath = path.join(workspace, 'game_state.json');
+        const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+        state.world.discoveredRegionIds = option('--discovered').split(',');
+        fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+    }
     fs.mkdirSync(path.join(own, 'user', 'User'), { recursive: true });
     fs.writeFileSync(path.join(own, 'user', 'User', 'settings.json'), JSON.stringify({
         'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'extensions.autoUpdate': false,
@@ -214,6 +259,50 @@ async function main() {
         })()`);
         return three;
     };
+    if (args.includes('--map')) {
+        await run("document.getElementById('start-hub')?.classList.add('hidden'); document.querySelector('.tab-btn[data-target=\"pane-world\"]')?.click(); setWorldMapMode('tile', { persist: false });");
+        await sleep(800);
+        await run("setWorldMapStyle('relief'); document.getElementById('world-overmap').scrollIntoView({ block: 'start' })");
+        if (!measure) {
+            console.log('Ready. Close the VS Code window when you are done.');
+            await new Promise((resolve) => { workbench.ws.onclose = resolve; });
+            return;
+        }
+        const shots = option('--shots') || own;
+        fs.mkdirSync(shots, { recursive: true });
+        const shot = async (name) => {
+            await sleep(900);
+            const { data } = await workbench.send('Page.captureScreenshot', { format: 'png' });
+            fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+        };
+        const rows = [];
+        const look = async (style, prefs, name) => {
+            await run('setWorldMapExpanded(false)');
+            rows.push(await run(`(${measureWorldMap})(${JSON.stringify(style)}, ${JSON.stringify(prefs)})`));
+            await run(`setWorldMapExpanded(${style !== 'glyph'})`);
+            await run("document.getElementById('world-overmap').scrollIntoView({ block: 'start' })");
+            await sleep(300);
+            await run(`(() => { const c = document.getElementById(${JSON.stringify(style === 'relief' ? 'world-relief-canvas' : 'world-overmap-canvas')}); const r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: r.left + r.width * 0.56, clientY: r.top + r.height * 0.27 })); })()`);
+            await shot(name);
+        };
+        await look('glyph', { kit: 'auto', time: 'day' }, 'map-glyph');
+        for (const kit of kits) {
+            await look('painted', { kit, time: 'day' }, `map-2d-${kit}`);
+            await look('relief', { kit, time: 'day' }, `map-3d-${kit}-day`);
+            await look('relief', { kit, time: 'night' }, `map-3d-${kit}-night`);
+        }
+        await run('setWorldMapExpanded(false)');
+        for (const style of ['painted', 'relief']) {
+            await run(`setWorldMapStyle('${style}'); document.getElementById('world-overmap').scrollIntoView({ block: 'start' })`);
+            await shot(`map-pane-${style}`);
+        }
+        console.table(rows);
+        const fallback = await run("(() => { closeWorldRelief(); _reliefFailed = true; drawTileOvermap(); return document.getElementById('world-relief').classList.contains('hidden') && document.getElementById('world-overmap-canvas').style.display !== 'none' && Boolean(_paintedBase); })()");
+        console.log(`Without WebGL the painted map is shown: ${fallback}`);
+        await workbench.send('Browser.close').catch(() => {});
+        if (host.exitCode === null) { await Promise.race([new Promise((resolve) => host.once('exit', resolve)), sleep(8000)]); }
+        return;
+    }
     const extra = option('--view') ? JSON.parse(fs.readFileSync(option('--view'), 'utf8')) : undefined;
     const threeMs = await show(extra);
 

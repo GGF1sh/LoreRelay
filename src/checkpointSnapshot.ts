@@ -10,6 +10,7 @@ import { clearWorldStateCache } from './worldState';
 import { writeJsonAtomic } from './workspacePaths';
 import { migrateGameState } from './migrateGameState';
 import { sanitizeGameStateForPersist } from './gameStateSanitize';
+import { captureProfileMemos, parseProfileMemoSnapshot, profileJournalPath, profileNotesPath, type ProfileMemoSnapshot } from './profileMemoJournal';
 
 export const CHECKPOINT_STATE_SNAPSHOT_FORMAT = 'lorerelay-checkpoint-state/1' as const;
 
@@ -33,6 +34,8 @@ export interface CheckpointStateSnapshot {
     format: typeof CHECKPOINT_STATE_SNAPSHOT_FORMAT;
     gameState: Record<string, unknown>;
     ledgers: Record<CheckpointMutableLedgerFile, CheckpointFileSnapshot>;
+    /** What the GM noted about each character. Absent in checkpoints saved before 1.92.0. */
+    characterNotes?: ProfileMemoSnapshot;
 }
 
 const MAX_SNAPSHOT_FILE_BYTES = 16 * 1024 * 1024;
@@ -110,6 +113,7 @@ export function captureCheckpointStateSnapshot(
         format: CHECKPOINT_STATE_SNAPSHOT_FORMAT,
         gameState: cloneJson(gameState),
         ledgers,
+        characterNotes: captureProfileMemos(workspaceRoot),
     };
 }
 
@@ -142,10 +146,12 @@ export function parseCheckpointStateSnapshot(value: unknown): CheckpointStateSna
         if (Object.keys(value.ledgers).some(key => !CHECKPOINT_MUTABLE_LEDGER_FILES.includes(key as CheckpointMutableLedgerFile))) {
             return undefined;
         }
+        const characterNotes = parseProfileMemoSnapshot(value.characterNotes);
         return {
             format: CHECKPOINT_STATE_SNAPSHOT_FORMAT,
             gameState: cloneJson(value.gameState),
             ledgers,
+            ...(characterNotes ? { characterNotes } : {}),
         };
     } catch {
         return undefined;
@@ -182,6 +188,8 @@ export function isCheckpointStateSnapshotCurrent(
             const current = readBoundedJsonRecord(filePath);
             if (!current || JSON.stringify(current.value) !== JSON.stringify(expected.value)) return false;
         }
+        if (parsed.characterNotes
+            && JSON.stringify(captureProfileMemos(workspaceRoot)) !== JSON.stringify(parsed.characterNotes)) return false;
         return true;
     } catch {
         return false;
@@ -245,9 +253,14 @@ export function restoreCheckpointStateSnapshot(
         ...CHECKPOINT_MUTABLE_LEDGER_FILES.map(fileName => path.join(workspaceRoot, fileName)),
         path.join(workspaceRoot, 'game_state.json'),
     ];
+    const notes = parsed.characterNotes;
+    const noteFiles: Array<[string, unknown]> = notes
+        ? [[profileNotesPath(workspaceRoot), notes.notes], [profileJournalPath(workspaceRoot), notes.journal]] : [];
     let before: BeforeImage[];
+    let notesBefore: BeforeImage[];
     try {
         before = targetPaths.map(captureBeforeImage);
+        notesBefore = noteFiles.map(([filePath]) => captureBeforeImage(filePath));
     } catch {
         return false;
     }
@@ -269,6 +282,12 @@ export function restoreCheckpointStateSnapshot(
                 fs.unlinkSync(filePath);
             }
             changed.push(before[index + 1]);
+        }
+        for (const [index, [filePath, value]] of noteFiles.entries()) {
+            // Nothing noted then and no file now: leave an adventure without characters as it is.
+            if (!notesBefore[index].existed && Object.keys(value as object).length === 0) continue;
+            writeJsonAtomic(filePath, value);
+            changed.push(notesBefore[index]);
         }
 
         if (!options.authorizationCurrent()) throw new Error('authorization changed');

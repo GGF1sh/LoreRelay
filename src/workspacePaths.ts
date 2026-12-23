@@ -2,36 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { GmProvider } from './archivePrompt';
-
-const RENAME_RETRY_ATTEMPTS = 5;
-const RENAME_RETRY_BASE_MS = 12;
-
-function renameWithRetrySync(tmp: string, filePath: string): void {
-    let lastError: unknown;
-    for (let attempt = 0; attempt < RENAME_RETRY_ATTEMPTS; attempt++) {
-        try {
-            fs.renameSync(tmp, filePath);
-            return;
-        } catch (e) {
-            lastError = e;
-            if (attempt + 1 >= RENAME_RETRY_ATTEMPTS) {
-                break;
-            }
-            const deadline = Date.now() + RENAME_RETRY_BASE_MS * (attempt + 1);
-            while (Date.now() < deadline) {
-                // brief spin for Windows EPERM / transient locks
-            }
-        }
-    }
-    try {
-        if (fs.existsSync(tmp)) {
-            fs.unlinkSync(tmp);
-        }
-    } catch {
-        // ignore cleanup failure
-    }
-    throw lastError;
-}
+import { RENAME_RETRY_ATTEMPTS, RENAME_RETRY_BASE_MS, renameWithRetrySync } from './campaignCombatAtomicWriteCore';
 
 export function writeJsonAtomic(filePath: string, data: unknown, createBackup = false): void {
     const dir = path.dirname(filePath);

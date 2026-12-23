@@ -20,6 +20,7 @@ async function run(options = {}) {
         }
         async initialize() {
             events.push('authenticate:' + this.config.model);
+            assert.equal(this.config.effort, 'low', 'the connection is checked with the chosen effort');
             if (options.authFailure) throw new Error('grok_model_mismatch');
             return 'ready';
         }

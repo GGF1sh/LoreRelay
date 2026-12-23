@@ -167,6 +167,33 @@ try {
     equal(loaded.format, 'text-adventure-checkpoint/1.3', 'production save/load uses checkpoint 1.3');
     equal(loaded.stateSnapshot.gameState.commerce, gameState.commerce, 'production save/load preserves commerce');
     equal(loaded.stateSnapshot.ledgers['world_state.json'].value, { marker: 'checkpoint-world' }, 'production save/load preserves world ledger');
+
+    // Character notes: undo, then return to the newer checkpoint.
+    const memo = require('../out/profileMemoJournal.js');
+    const notesRoot = path.join(root, 'notes');
+    fs.mkdirSync(path.join(notesRoot, 'characters'), { recursive: true });
+    const notesPath = memo.profileNotesPath(notesRoot);
+    const write = (turn, note) => { memo.recordProfileMemoChanges(notesRoot, turn, { npc_mina: note }); writeJson(notesPath, { npc_mina: note }); };
+    const turn = n => ({ id: `turn-${n}`, role: 'gm', sender: 'GM', content: `reply ${n}` });
+    const publish = state => { writeJson(path.join(notesRoot, 'game_state.json'), state); return true; };
+    const restoreNotes = (value, writeGameState = publish) => snapshotCore.restoreCheckpointStateSnapshot(notesRoot, value, [turn(1), turn(2)], { authorizationCurrent: () => true, writeGameState });
+    writeJson(path.join(notesRoot, 'game_state.json'), gameState);
+    write('turn-1', 'A'); write('turn-2', 'B');
+    const newer = checkpoint.loadCheckpointFile(notesRoot, checkpoint.saveCheckpointFile(notesRoot, gameState.entries, 'notes').id).stateSnapshot;
+    memo.rollbackProfileMemos(notesRoot, [turn(1), turn(2)], [turn(1)]);
+    equal(readJson(notesPath), { npc_mina: 'A' }, 'undo takes the note back');
+    equal(snapshotCore.isCheckpointStateSnapshotCurrent(notesRoot, newer), false, 'changed notes invalidate checkpoint publication');
+    equal(restoreNotes(newer, () => false), false, 'a failed restore is reported');
+    equal(readJson(notesPath), { npc_mina: 'A' }, 'a failed restore leaves the notes as they were');
+    equal(restoreNotes(newer), true, 'the newer checkpoint restores');
+    equal(readJson(notesPath), { npc_mina: 'B' }, 'the note of the restored turn is back');
+    memo.rollbackProfileMemos(notesRoot, [turn(1), turn(2)], [turn(1)]);
+    equal(readJson(notesPath), { npc_mina: 'A' }, 'and can be undone again');
+    const legacy = JSON.parse(JSON.stringify(newer));
+    delete legacy.characterNotes;
+    equal(restoreNotes(legacy), true, 'a checkpoint saved without notes still restores');
+    equal(readJson(notesPath), { npc_mina: 'A' }, 'and leaves the notes to the rollback');
+    equal('characterNotes' in snapshotCore.parseCheckpointStateSnapshot({ ...newer, characterNotes: { notes: [], journal: 1 } }), false, 'malformed notes are dropped');
 } finally {
     fs.rmSync(root, { recursive: true, force: true });
 }

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
-import { rollbackProfileMemos } from './profileMemoJournal';
+import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -109,7 +109,7 @@ function writeGameStateToDisk(
 async function runTimelineRestore(
     ws: string,
     reason: string,
-    restoreMutation: () => Promise<boolean> | boolean,
+    restoreMutation: () => Promise<boolean | 'notes-restored'> | boolean,
     existingAuthorization?: ModCanonicalAuthorization,
 ): Promise<boolean> {
     const authorization = existingAuthorization ?? await acquireModCanonicalAuthorization(ws);
@@ -130,7 +130,8 @@ async function runTimelineRestore(
                 throw new Error('restore mutation did not complete');
             }
             try {
-                rollbackProfileMemos(ws, before, getGameEntryHistory());
+                // A checkpoint that holds the notes has already put them back exactly.
+                if (ok !== 'notes-restored') rollbackProfileMemos(ws, before, getGameEntryHistory());
             } catch (error) {
                 // The timeline itself is already restored. Say so instead of failing it halfway.
                 console.error('Character notes were not rolled back:', error);
@@ -264,6 +265,12 @@ export async function archiveSaga(): Promise<void> {
     const code = await runSkillScript('archive_saga.py', ['--provider', provider]);
     if (code === 0) {
         replaceHistoryFromDisk();
+        const ws = getWorkspacePath();
+        try {
+            if (ws) forgetArchivedProfileMemos(ws, getGameEntryHistory());
+        } catch (error) {
+            console.error('Archived character note history was not trimmed:', error);
+        }
         const config = vscode.workspace.getConfiguration('textAdventure');
         const orModel = config.get<string>('gmBridge.openRouter.model', '');
         const threshold = getArchiveThreshold(provider, orModel);
@@ -486,7 +493,7 @@ export async function handleRestoreCheckpoint(checkpointId: string): Promise<boo
             sendCurrentState(0, true);
             sendCheckpointList();
             vscode.window.showInformationMessage(t('extension.info.checkpointRestored', { label: cp.meta.label }));
-            return true;
+            return cp.stateSnapshot.characterNotes ? 'notes-restored' : true;
         }
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();

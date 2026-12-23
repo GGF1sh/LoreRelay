@@ -268,7 +268,7 @@ export async function configureGrokGm(): Promise<void> {
         if (!effort || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         profile.model = model;
         client.dispose();
-        client = new GrokGmClient({ ...profile, ...connectionDirectories('grok-acp') });
+        client = new GrokGmClient({ ...profile, effort: effort.effort, ...connectionDirectories('grok-acp') });
         let status = await client.initialize();
         if (status === 'login_required') {
             const launch = client.loginLaunch();
@@ -280,7 +280,7 @@ export async function configureGrokGm(): Promise<void> {
                 const check = await vscode.window.showInformationMessage(
                     '専用ターミナルの公式案内からGrokにログインしてください。完了後に認証状態を確認します。', 'ログインを確認');
                 if (!check || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
-                client = new GrokGmClient({ ...profile, ...connectionDirectories('grok-acp') });
+                client = new GrokGmClient({ ...profile, effort: effort.effort, ...connectionDirectories('grok-acp') });
                 status = await client.initialize();
                 if (status !== 'ready') client.dispose();
             }

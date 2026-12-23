@@ -1100,6 +1100,8 @@ function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
     if (!entry || entry.role !== 'user') break;
     if (entry.id === hostEntry.id) return false;
     if (samePlayerCopy(entry, hostEntry)) matches.push(i);
+    // Another saved line in between: the player really said the first one again later.
+    else if (hostIds && hostIds.has(entry.id)) break;
   }
   if (matches.length === 0) return false;
   const keepIndex = matches[matches.length - 1];

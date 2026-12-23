@@ -18,6 +18,7 @@ const MODEL_RECHECK_DELAY_MS = 1500;
 export class GrokGmClient implements GmConnectionAdapter {
     private child?: ChildProcessWithoutNullStreams;
     private rpc?: GrokAcpProtocol;
+    private endRecheckWait?: () => void;
     private sessionId?: string;
     private stream?: GrokGmStream;
     private disposed = false;
@@ -103,7 +104,10 @@ export class GrokGmClient implements GmConnectionAdapter {
         this.child = undefined;
         this.rpc = undefined;
         this.sessionId = undefined;
-        await new Promise(resolve => setTimeout(resolve, MODEL_RECHECK_DELAY_MS));
+        await new Promise<void>(resolve => {
+            const timer = setTimeout(resolve, MODEL_RECHECK_DELAY_MS);
+            this.endRecheckWait = () => { clearTimeout(timer); resolve(); };
+        });
         if (this.disposed) throw new Error('grok_cancelled');
         try {
             return await this.connect();
@@ -179,6 +183,7 @@ export class GrokGmClient implements GmConnectionAdapter {
     dispose(): void {
         if (this.disposed) return;
         this.disposed = true;
+        this.endRecheckWait?.();
         this.stream?.cancel();
         if (this.sessionId && this.used) {
             try { this.rpc?.notify('session/cancel', { sessionId: this.sessionId }); } catch { /* already closed */ }

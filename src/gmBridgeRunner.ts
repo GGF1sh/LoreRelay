@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { NARRATIVE_MEMORY_INSTRUCTION } from './narrativeMemoryCore';
 import { recordProfileMemoChanges } from './profileMemoJournal';
+import { isValidCharacterId } from './characterId';
 import * as fs from 'fs';
 import * as path from 'path';
 import { cancelGmConnection, isGmConnectionBusy, runConnectedGmCandidate } from './gmConnectionHost';
@@ -945,7 +946,7 @@ function vscodeLmProcessProfileUpdates(wsPath: string, llmJson: VscodeLmGmJson |
     }
     const notes: Record<string, string> = {};
     for (const up of profileUpdates) {
-        if (up.characterId && up.dynamicProfile) {
+        if (isValidCharacterId(up?.characterId) && typeof up.dynamicProfile === 'string' && up.dynamicProfile.trim()) {
             profiles[up.characterId] = up.dynamicProfile;
             notes[up.characterId] = up.dynamicProfile;
         }

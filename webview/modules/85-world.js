@@ -1529,6 +1529,7 @@ function syncDioramaMapModeUi(msg) {
     const campaignSupportsDiorama = Boolean(msg && msg.enableSettlementDiorama === true);
     btn.classList.toggle('hidden', !campaignSupportsDiorama);
     if (!campaignSupportsDiorama && worldMapMode === 'diorama') {
+        if (typeof setDioramaExpanded === 'function') { setDioramaExpanded(false); }
         setWorldMapMode(WORLD_MAP_MODE_SAFE_FALLBACK, { persist: true });
     }
 }

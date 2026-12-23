@@ -71,7 +71,7 @@ function hash2(x: number, y: number, s: number): number {
 }
 
 /** Smoothstep-interpolated value noise in [0, 1]. */
-function vnoise(x: number, y: number, s: number): number {
+export function valueNoise(x: number, y: number, s: number): number {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     const fx = x - ix;
@@ -86,7 +86,7 @@ function vnoise(x: number, y: number, s: number): number {
 }
 
 function fbm(x: number, y: number, s: number): number {
-    return vnoise(x, y, s) * 0.65 + vnoise(x * 2.7, y * 2.7, s + 7) * 0.35;
+    return valueNoise(x, y, s) * 0.65 + valueNoise(x * 2.7, y * 2.7, s + 7) * 0.35;
 }
 
 function regionTileCenter(coord: number, gridSize: number): number {
@@ -113,6 +113,22 @@ function bresenham(x0: number, y0: number, x1: number, y1: number): Array<[numbe
     return points;
 }
 
+/** Region behind each tile, kept beside the map: the map itself goes to the webview and must not name hidden regions. */
+const tileOwners = new WeakMap<TileOvermap, { ids: string[]; rows: number[][]; ground: number[][] }>();
+
+/** Region a tile belongs to; null = open water of no region, undefined = not on this map. */
+export function tileOwnerRegionId(overmap: TileOvermap, tx: number, ty: number): string | null | undefined {
+    const owners = tileOwners.get(overmap);
+    const index = owners?.rows[ty]?.[tx];
+    return index === undefined ? undefined : index < 0 ? null : owners?.ids[index];
+}
+
+/** Region whose area a tile lies in, also under open water. */
+export function tileGroundRegionId(overmap: TileOvermap, tx: number, ty: number): string | undefined {
+    const owners = tileOwners.get(overmap);
+    return owners?.ids[owners.ground[ty]?.[tx] ?? -1];
+}
+
 function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, size: number): TileOvermap {
     const cols = size;
     const rows = size;
@@ -134,9 +150,11 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
     const tileRows: string[] = [];
     /** ownerRows[y][x] = region index owning the tile, or -1 for ocean-border overrides. */
     const ownerRows: number[][] = [];
+    const groundRows: number[][] = [];
     for (let ty = 0; ty < rows; ty++) {
         let row = '';
         const ownerRow: number[] = [];
+        const groundRow: number[] = [];
         for (let tx = 0; tx < cols; tx++) {
             let bestIndex = 0;
             let bestScore = Infinity;
@@ -144,7 +162,7 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
                 const c = centers[i];
                 const dx = c.gx - tx;
                 const dy = c.gy - ty;
-                const jitter = (vnoise(tx * 0.13 + i * 7.3, ty * 0.13, seed + i) - 0.5) * BORDER_JITTER;
+                const jitter = (valueNoise(tx * 0.13 + i * 7.3, ty * 0.13, seed + i) - 0.5) * BORDER_JITTER;
                 const score = Math.sqrt(dx * dx + dy * dy) / c.radiusTiles + jitter;
                 if (score < bestScore) {
                     bestScore = score;
@@ -162,9 +180,11 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
             }
             row += bestCode;
             ownerRow.push(owner);
+            groundRow.push(bestIndex);
         }
         tileRows.push(row);
         ownerRows.push(ownerRow);
+        groundRows.push(groundRow);
     }
 
     const hazardTiles = new Map<RegionHazard, Array<[number, number]>>();
@@ -200,7 +220,9 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
         }
     }
 
-    return { cols, rows, seed, tileRows, roads, hazards };
+    const overmap: TileOvermap = { cols, rows, seed, tileRows, roads, hazards };
+    tileOwners.set(overmap, { ids: spec.regions.map((r) => r.id), rows: ownerRows, ground: groundRows });
+    return overmap;
 }
 
 let memoKey = '';
@@ -222,12 +244,15 @@ export function buildTileOvermap(forge: WorldForge, size: number = TILE_OVERMAP_
     memoValue = buildTileOvermapFromSpec(spec, seed, size);
     const water = forge.geography.waterways;
     if (water) {
+        const owners = tileOwners.get(memoValue)?.rows;
+        const own = (x: number, y: number, index: number): void => { if (owners?.[y]) { owners[y][x] = index; } };
         memoValue.tileRows = memoValue.tileRows.map((row, y) => [...row].map((code, x) => {
             const sea = water.seaRows[Math.round(y * 127 / (size - 1))][Math.round(x * 127 / (size - 1))];
-            if (sea !== '0') return 's';
+            if (sea !== '0') { own(x, y, -1); return 's'; }
             if (code !== 's') return code;
             const p = { x: x * 1000 / (size - 1), y: y * 1000 / (size - 1) };
             const nearest = spec.regions.filter(r => r.biome !== 'sea').sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) / a.radius - Math.hypot(b.x - p.x, b.y - p.y) / b.radius)[0];
+            own(x, y, nearest ? spec.regions.indexOf(nearest) : -1);
             return nearest ? TILE_BIOME_CODES[nearest.biome] : 'p';
         }).join(''));
         const roads = new Map<string, [number, number]>();
@@ -278,7 +303,7 @@ export function resolveOvermapThemeKey(theme?: string): OvermapThemeKey {
         return 'horror';
     }
     if (key.includes('oriental') || key.includes('wuxia') || key.includes('xianxia')
-        || key.includes('samurai') || key.includes('sengoku') || key.includes('edo')) {
+        || key.includes('samurai') || key.includes('sengoku') || /(^|[^a-z])edo([^a-z]|$)/.test(key)) { // not "freedom"
         return 'oriental';
     }
     if (key.includes('modern') || key.includes('contemporary') || key.includes('urban')) {

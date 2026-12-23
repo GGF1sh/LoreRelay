@@ -22,6 +22,160 @@ let _lastDioramaRevision = null;
 let _dioramaSelected = null;
 let _dioramaResizeQueued = false;
 
+// Town view (prototype, opt-in): kit-drawn town from snapshot.town, see 86f-town-engine.js.
+// A viewer preference in this Webview only; the box view stays the default and the fallback.
+const TOWN_VIEW_PREFS_KEY = 'lorerelay.townView';
+const TOWN_VIEW_FOV = 30;
+const TOWN_FRAME_MS = 33;
+let _townPrefs = loadTownViewPrefs();
+let _lastDioramaViewKey = null;
+let _townFailedKey = null; // view key that threw: shown as boxes until something changes
+let _townAnimHandle = null;
+let _townLastFrame = 0;
+
+function loadTownViewPrefs() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(TOWN_VIEW_PREFS_KEY) || 'null'); } catch { /* private mode or bad value */ }
+    return {
+        view: saved?.view === 'town' ? 'town' : 'box',
+        kit: typeof saved?.kit === 'string' ? saved.kit : 'auto',
+        time: saved?.time === 'night' ? 'night' : 'day',
+    };
+}
+
+function saveTownViewPrefs(change) {
+    Object.assign(_townPrefs, change);
+    try { localStorage.setItem(TOWN_VIEW_PREFS_KEY, JSON.stringify(_townPrefs)); } catch { /* ignore */ }
+}
+
+/** Identity of what should be on screen: 'box', or the town plan plus its kit. */
+function resolveDioramaViewKey(snapshot) {
+    if (_townPrefs.view !== 'town' || !snapshot?.town || typeof buildTownScene !== 'function') { return 'box'; }
+    const kit = resolveTownKit(_townPrefs.kit, snapshot.palette?.theme);
+    if (!kit) { return 'box'; }
+    const key = `town:${kit.id}:${snapshot.settlementId}:${snapshot.town.revision}`;
+    return key === _townFailedKey ? 'box' : key;
+}
+
+function townCanvasOnScreen(canvas) {
+    if (!canvas || !canvas.clientWidth) { return false; }
+    // A folded <details> keeps its layout size in Chromium, so the width alone does not tell.
+    if (typeof canvas.checkVisibility === 'function' && !canvas.checkVisibility()) { return false; }
+    const rect = canvas.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+}
+
+function stopTownAnimation() {
+    if (_townAnimHandle !== null) { cancelAnimationFrame(_townAnimHandle); _townAnimHandle = null; }
+}
+
+function townAnimTick(now) {
+    _townAnimHandle = null;
+    const town = _dioramaThree?.town;
+    const canvas = document.getElementById('world-diorama-canvas');
+    if (!town || !canvas?.clientWidth || (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama')) { return; }
+    if (now - _townLastFrame >= TOWN_FRAME_MS && townCanvasOnScreen(canvas)) {
+        _townLastFrame = now;
+        town.animate(now / 1000);
+        renderDioramaOnce();
+    }
+    _townAnimHandle = requestAnimationFrame(townAnimTick);
+}
+
+function startTownAnimation() {
+    if (_townAnimHandle === null && _dioramaThree?.town?.hasMotion && !dioramaPrefersReducedMotion()) {
+        _townAnimHandle = requestAnimationFrame(townAnimTick);
+    }
+}
+
+/** Builds the kit-drawn town into the shared renderer. False = use the box view. */
+function showTownScene(snapshot) {
+    const t = _dioramaThree;
+    const kit = resolveTownKit(_townPrefs.kit, snapshot.palette?.theme);
+    try {
+        const town = buildTownScene(snapshot.town, kit, { time: _townPrefs.time });
+        town.camera = new THREE.PerspectiveCamera(TOWN_VIEW_FOV, t.camera.aspect, 1, 400);
+        t.town = town;
+        t.hitMeshes = town.hitMeshes;
+        // The town stands still apart from sea and smoke, so its shadows are drawn once.
+        t.renderer.shadowMap.autoUpdate = false;
+        t.renderer.shadowMap.needsUpdate = true;
+        t.renderer.compile(town.scene, town.camera);
+        if (town.warnings.length) { console.warn('[LoreRelay Town] shapes replaced:', town.warnings.slice(0, 5)); }
+        return true;
+    } catch (error) {
+        reportDioramaLoaderError('Town view failed; showing the box view.', error);
+        t.town = null;
+        return false;
+    }
+}
+
+function syncTownViewControls(snapshot) {
+    const wanted = _townPrefs.view === 'town';
+    const failed = Boolean(wanted && snapshot?.town && _townFailedKey);
+    for (const [id, on] of [['world-diorama-view-box', !wanted], ['world-diorama-view-town', wanted]]) {
+        const btn = document.getElementById(id);
+        if (btn) { btn.classList.toggle('is-active', on); btn.setAttribute('aria-pressed', String(on)); }
+    }
+    document.getElementById('world-diorama-town-controls')?.classList.toggle('hidden', !wanted);
+    const select = document.getElementById('world-diorama-kit');
+    if (select && typeof TOWN_KITS !== 'undefined') {
+        const auto = document.createElement('option');
+        auto.value = 'auto';
+        auto.textContent = T('webview.world.dioramaKitAuto');
+        select.replaceChildren(auto, ...TOWN_KITS.map((kit) => {
+            const option = document.createElement('option');
+            option.value = kit.id;
+            option.textContent = kit.names[currentLocale] || kit.names.en;
+            return option;
+        }));
+        select.value = getTownKit(_townPrefs.kit) ? _townPrefs.kit : 'auto';
+    }
+    const time = document.getElementById('world-diorama-time');
+    if (time) {
+        time.textContent = _townPrefs.time === 'night' ? T('webview.world.dioramaTimeNight') : T('webview.world.dioramaTimeDay');
+        time.setAttribute('aria-pressed', String(_townPrefs.time === 'night'));
+    }
+    const note = document.getElementById('world-diorama-town-note');
+    if (note) {
+        const missing = wanted && snapshot && !snapshot.town;
+        note.classList.toggle('hidden', !failed && !missing);
+        note.textContent = failed ? T('webview.world.dioramaTownFailed') : missing ? T('webview.world.dioramaTownNotHere') : '';
+    }
+}
+
+function isDioramaExpanded() {
+    return document.getElementById('world-diorama')?.classList.contains('is-expanded') === true;
+}
+
+/** Fills the Webview with the diorama panel. The top layer is needed: the pane's blur traps position:fixed. */
+function setDioramaExpanded(on) {
+    const panel = document.getElementById('world-diorama');
+    if (!panel || typeof panel.showPopover !== 'function' || isDioramaExpanded() === on) { return; }
+    panel.classList.toggle('is-expanded', on);
+    if (on) {
+        panel.setAttribute('popover', 'manual');
+        panel.showPopover();
+    } else {
+        panel.hidePopover();
+        panel.removeAttribute('popover');
+    }
+    const btn = document.getElementById('world-diorama-expand');
+    if (btn) {
+        btn.setAttribute('aria-pressed', String(on));
+        btn.textContent = on ? T('webview.world.dioramaCollapse') : T('webview.world.dioramaExpand');
+    }
+    const snapshot = getDioramaSnapshot();
+    if (!_dioramaThree || !snapshot) { return; }
+    resizeSettlementDiorama({ render: false });
+    fitSettlementDioramaToSnapshot(snapshot);
+}
+
+function getActiveDioramaCamera(snapshot) {
+    const t = _dioramaThree;
+    return t?.town ? t.town.frame(t.town.camera.aspect, TOWN_VIEW_FOV) : snapshot?.camera;
+}
+
 const DIORAMA_MATERIAL_COLOR = {
     stone: 0x8a8a90,
     wood: 0xa8794a,
@@ -59,6 +213,10 @@ const DIORAMA_THEME_LIGHTING = {
     postapoc: { dirIntensity: 0.7, ambientIntensity: 0.6, elevation: 40, azimuth: 30 },
     industrial: { dirIntensity: 0.6, ambientIntensity: 0.55, elevation: 60, azimuth: -20 },
     eastern: { dirIntensity: 0.9, ambientIntensity: 0.65, elevation: 45, azimuth: 55 },
+    chinese: { dirIntensity: 0.95, ambientIntensity: 0.6, elevation: 40, azimuth: 50 },
+    cyberpunk: { dirIntensity: 0.6, ambientIntensity: 0.55, elevation: 60, azimuth: -20 },
+    gothic: { dirIntensity: 0.85, ambientIntensity: 0.7, elevation: 50, azimuth: 40 },
+    zombie: { dirIntensity: 0.35, ambientIntensity: 0.45, elevation: 20, azimuth: 15 },
     horror: { dirIntensity: 0.35, ambientIntensity: 0.45, elevation: 20, azimuth: 15 },
     scifi: { dirIntensity: 0.7, ambientIntensity: 0.6, elevation: 65, azimuth: -35 },
 };
@@ -74,6 +232,7 @@ const DIORAMA_MARKER_SHAPE = {
     structure_note: 'box',
 };
 
+const DIORAMA_BOX_EXPOSURE = 1.2;
 const DIORAMA_PITCH_MIN = 8;
 const DIORAMA_PITCH_MAX = 82;
 const DIORAMA_DRAG_YAW_SENSITIVITY = 0.35;
@@ -290,7 +449,18 @@ function disposeObject3D(obj) {
     });
 }
 
+function disposeTownScene() {
+    stopTownAnimation();
+    const t = _dioramaThree;
+    if (!t || !t.town) { return; }
+    t.town.dispose();
+    t.town = null;
+    t.hitMeshes = [];
+    t.renderer.shadowMap.autoUpdate = true;
+}
+
 function disposeSceneObjects() {
+    disposeTownScene();
     const t = _dioramaThree;
     if (!t || !t.group) { return; }
     _dioramaHighlight = null;
@@ -313,6 +483,7 @@ function disposeSettlementDioramaRenderer() {
         if (typeof t.renderer.forceContextLoss === 'function') { t.renderer.forceContextLoss(); }
     }
     _dioramaThree = null;
+    _lastDioramaViewKey = null;
     _lastDioramaSettlementId = null;
     _lastDioramaLayerId = null;
     _lastDioramaRevision = null;
@@ -328,6 +499,7 @@ function disposeSettlementDiorama() {
  * VS Code Webview. Reset the scene identity so the same snapshot rebuilds. */
 function clearSettlementDioramaScene() {
     disposeSceneObjects();
+    _lastDioramaViewKey = null;
     _lastDioramaSettlementId = null;
     _lastDioramaLayerId = null;
     _lastDioramaRevision = null;
@@ -466,9 +638,30 @@ function applyOrbitFromCamera(camera) {
     _dioramaTarget = { x: camera.target.x, y: camera.target.y, z: camera.target.z };
 }
 
+/** Slides the point the camera looks at over the ground, as seen on screen. Stays near the town. */
+function panDiorama(right, ahead) {
+    const camera = getActiveDioramaCamera(getDioramaSnapshot());
+    if (!camera) { return; }
+    const yaw = (_dioramaOrbit.yaw * Math.PI) / 180;
+    const reach = camera.distance * 0.6;
+    const near = (value, middle) => Math.max(middle - reach, Math.min(middle + reach, value));
+    _dioramaTarget.x = near(_dioramaTarget.x + right * Math.cos(yaw) - ahead * Math.sin(yaw), camera.target.x);
+    _dioramaTarget.y = near(_dioramaTarget.y - right * Math.sin(yaw) - ahead * Math.cos(yaw), camera.target.y);
+    updateDioramaCameraPosition();
+    renderDioramaOnce();
+}
+
+const DIORAMA_PAN_STEPS = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
+function panDioramaStep(direction, share = 0.06) {
+    const step = _dioramaOrbit.distance * share;
+    const [right, ahead] = DIORAMA_PAN_STEPS[direction];
+    panDiorama(right * step, ahead * step);
+}
+
 function updateDioramaCameraPosition() {
     const t = _dioramaThree;
     if (!t) { return; }
+    const camera = t.town ? t.town.camera : t.camera;
     const yawRad = (_dioramaOrbit.yaw * Math.PI) / 180;
     const pitchRad = (_dioramaOrbit.pitch * Math.PI) / 180;
     const dist = _dioramaOrbit.distance;
@@ -477,13 +670,19 @@ function updateDioramaCameraPosition() {
     const x = target.x + horiz * Math.sin(yawRad);
     const y = target.y + dist * Math.sin(pitchRad);
     const z = target.z + horiz * Math.cos(yawRad);
-    t.camera.position.set(x, y, z);
-    t.camera.lookAt(target.x, target.y, target.z);
+    camera.position.set(x, y, z);
+    camera.lookAt(target.x, target.y, target.z);
 }
 
 function renderDioramaOnce() {
     const t = _dioramaThree;
     if (!t) { return; }
+    if (t.town) {
+        t.renderer.toneMappingExposure = t.town.exposure;
+        t.renderer.render(t.town.scene, t.town.camera);
+        return;
+    }
+    t.renderer.toneMappingExposure = DIORAMA_BOX_EXPOSURE;
     t.renderer.render(t.scene, t.camera);
 }
 
@@ -515,6 +714,11 @@ function dioramaWaterAnimTick(now) {
         _dioramaWaterAnimHandle = null;
         return;
     }
+    // No size: another tab is open. The loop starts again with the next draw.
+    if (!document.getElementById('world-diorama-canvas')?.clientWidth) {
+        _dioramaWaterAnimHandle = null;
+        return;
+    }
     const elapsed = (now - _dioramaWaterAnimStart) / 1000;
     for (const mesh of t.waterMeshes) {
         const phase = elapsed * DIORAMA_WATER_BOB_SPEED + (mesh.userData.animPhase || 0);
@@ -523,7 +727,8 @@ function dioramaWaterAnimTick(now) {
             mesh.material.opacity = mesh.userData.baseOpacity + Math.sin(phase * 0.6) * DIORAMA_WATER_OPACITY_AMPLITUDE;
         }
     }
-    renderDioramaOnce();
+    // Nothing to draw while the pane is hidden or scrolled away.
+    if (townCanvasOnScreen(document.getElementById('world-diorama-canvas'))) { renderDioramaOnce(); }
     _dioramaWaterAnimHandle = requestAnimationFrame(dioramaWaterAnimTick);
 }
 
@@ -552,7 +757,7 @@ function updateDioramaWaterAnimationState() {
 }
 
 function fitSettlementDioramaToSnapshot(snapshot) {
-    applyOrbitFromCamera(snapshot.camera);
+    applyOrbitFromCamera(getActiveDioramaCamera(snapshot));
     updateDioramaCameraPosition();
     renderDioramaOnce();
 }
@@ -593,49 +798,29 @@ function buildSettlementDioramaScene(canvas, snapshot) {
     // the linear default, which rendered the low-poly blocks flat and washed out.
     if (THREE.ACESFilmicToneMapping !== undefined) {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.2;
+        renderer.toneMappingExposure = DIORAMA_BOX_EXPOSURE;
     }
     if (THREE.sRGBEncoding !== undefined) {
         renderer.outputEncoding = THREE.sRGBEncoding;
     }
 
-    const group = new THREE.Group();
-    const hitMeshes = [];
-    const waterMeshes = [];
-
-    group.add(buildGroundPlane(snapshot));
-
-    const withEdges = snapshot.blocks.length <= DIORAMA_EDGE_LINES_MAX_BLOCKS;
-    for (const block of snapshot.blocks) {
-        const mesh = buildBlockMesh(block, withEdges);
-        group.add(mesh);
-        hitMeshes.push(mesh);
-        if (mesh.userData.isWater) { waterMeshes.push(mesh); }
-    }
-    for (const marker of snapshot.markers) {
-        const mesh = buildMarkerMesh(marker);
-        group.add(mesh);
-        hitMeshes.push(mesh);
-    }
-
-    scene.add(group);
-
-    const t = { renderer, scene, camera, group, hitMeshes, waterMeshes, ambientLight, dirLight };
-    configureDioramaLighting(t, snapshot);
-    return t;
+    // Contents (boxes or town) are added by ensureSettlementDioramaScene.
+    return { renderer, scene, camera, group: null, town: null, hitMeshes: [], waterMeshes: [], ambientLight, dirLight };
 }
 
 function dioramaSceneChanged(snapshot) {
     const revision = snapshot.revision || '';
     return snapshot.settlementId !== _lastDioramaSettlementId
         || snapshot.layerId !== _lastDioramaLayerId
-        || revision !== _lastDioramaRevision;
+        || revision !== _lastDioramaRevision
+        || resolveDioramaViewKey(snapshot) !== _lastDioramaViewKey;
 }
 
 function markDioramaSceneState(snapshot) {
     _lastDioramaSettlementId = snapshot.settlementId;
     _lastDioramaLayerId = snapshot.layerId;
     _lastDioramaRevision = snapshot.revision || '';
+    _lastDioramaViewKey = resolveDioramaViewKey(snapshot);
 }
 
 function ensureSettlementDioramaScene(snapshot) {
@@ -646,22 +831,22 @@ function ensureSettlementDioramaScene(snapshot) {
     const canvas = document.getElementById('world-diorama-canvas');
     if (!canvas) { return null; }
 
-    if (_dioramaThree) {
+    if (!_dioramaThree) { _dioramaThree = buildSettlementDioramaScene(canvas, snapshot); }
+    const viewKey = resolveDioramaViewKey(snapshot);
+    // Changing only the kit keeps the angle the player is looking from.
+    const keepAngle = Boolean(_dioramaThree.town) && viewKey !== 'box' && snapshot.settlementId === _lastDioramaSettlementId;
+    disposeSceneObjects();
+    if (viewKey === 'box' || !showTownScene(snapshot)) {
+        _townFailedKey = viewKey === 'box' ? _townFailedKey : viewKey;
         rebuildDioramaSceneContent(snapshot);
-        markDioramaSceneState(snapshot);
-        applyOrbitFromCamera(snapshot.camera);
-        _dioramaSelected = null;
-        renderSettlementDioramaDetailPanel(null);
-        return _dioramaThree;
+    } else {
+        _townFailedKey = null;
     }
-
-    disposeSettlementDioramaRenderer();
-    _dioramaThree = buildSettlementDioramaScene(canvas, snapshot);
     markDioramaSceneState(snapshot);
-    applyOrbitFromCamera(snapshot.camera);
+    resizeSettlementDiorama({ render: false });
+    if (!keepAngle) { applyOrbitFromCamera(getActiveDioramaCamera(snapshot)); }
     _dioramaSelected = null;
     renderSettlementDioramaDetailPanel(null);
-    updateDioramaWaterAnimationState();
     return _dioramaThree;
 }
 
@@ -733,7 +918,7 @@ function hitTestSettlementDiorama(clientX, clientY) {
     const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
     const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), t.camera);
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), t.town ? t.town.camera : t.camera);
     const intersects = raycaster.intersectObjects(t.hitMeshes, false);
     if (!intersects.length) {
         _dioramaLastHitMesh = null;
@@ -795,7 +980,10 @@ function renderSettlementDioramaScene(snapshot) {
     if (!t) { return; }
     resizeSettlementDiorama();
     renderSettlementDioramaMarkerFallback(snapshot);
+    syncTownViewControls(snapshot);
     renderDioramaOnce();
+    startTownAnimation();
+    updateDioramaWaterAnimationState();
 }
 
 function renderSettlementDiorama() {
@@ -816,6 +1004,7 @@ function renderSettlementDiorama() {
     }
 
     if (!flagOn || !snapshot) {
+        setDioramaExpanded(false);
         stage.classList.add('hidden');
         if (unavailable) { unavailable.classList.add('hidden'); }
         if (empty) {
@@ -834,6 +1023,7 @@ function renderSettlementDiorama() {
 
     if (empty) { empty.classList.add('hidden'); }
     renderSettlementDioramaMarkerFallback(snapshot);
+    syncTownViewControls(snapshot);
 
     loadThreeJsLazy().then((ok) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
@@ -847,17 +1037,23 @@ function renderSettlementDiorama() {
     });
 }
 
-function resizeSettlementDiorama() {
+function resizeSettlementDiorama({ render = true } = {}) {
     const t = _dioramaThree;
     const canvas = document.getElementById('world-diorama-canvas');
     if (!t || !canvas) { return; }
     const cssWidth = Math.max(1, canvas.clientWidth || 1);
-    const cssHeight = Math.max(180, Math.min(420, cssWidth * 0.7));
     const stage = document.getElementById('world-diorama-stage');
+    const cssHeight = isDioramaExpanded()
+        ? Math.max(180, window.innerHeight - stage.getBoundingClientRect().top - 12 - (document.querySelector('.world-diorama-controls-hint')?.offsetHeight || 0))
+        : Math.max(180, Math.min(t.town ? 560 : 420, cssWidth * 0.7));
     if (stage) { stage.style.minHeight = `${cssHeight}px`; }
-    t.camera.aspect = cssWidth / cssHeight;
-    t.camera.updateProjectionMatrix();
+    for (const camera of [t.camera, t.town?.camera]) {
+        if (!camera) { continue; }
+        camera.aspect = cssWidth / cssHeight;
+        camera.updateProjectionMatrix();
+    }
     t.renderer.setSize(cssWidth, cssHeight, false);
+    if (!render) { return; }
     updateDioramaCameraPosition();
     renderDioramaOnce();
 }
@@ -872,6 +1068,26 @@ function queueSettlementDioramaResize() {
     });
 }
 
+/** Motion stops while the pane has no size and has to start again when it gets one. */
+let _dioramaStageWasOpen = false;
+function noteDioramaStageWidth(width) {
+    const open = width > 0;
+    const opened = open && !_dioramaStageWasOpen;
+    _dioramaStageWasOpen = open;
+    if (!opened || !_dioramaWorldMsg || (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama')) { return; }
+    renderSettlementDiorama();
+}
+
+/** Three.js rebuilds its own GPU state after a lost context; the picture and the once-drawn shadows are ours to redo. */
+function redrawDioramaAfterContextRestore() {
+    const t = _dioramaThree;
+    if (!t) { return; }
+    t.renderer.shadowMap.needsUpdate = true;
+    renderDioramaOnce();
+    startTownAnimation();
+    updateDioramaWaterAnimationState();
+}
+
 function initSettlementDioramaControls() {
     if (_dioramaControlsReady) { return; }
     _dioramaControlsReady = true;
@@ -880,6 +1096,12 @@ function initSettlementDioramaControls() {
     const stage = document.getElementById('world-diorama-stage');
     if (!canvas || !stage) { return; }
 
+    // After Three.js has handled the same event.
+    canvas.addEventListener('webglcontextrestored', () => setTimeout(redrawDioramaAfterContextRestore, 0));
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(() => noteDioramaStageWidth(stage.clientWidth)).observe(stage);
+    }
+
     const zoomIn = document.getElementById('world-diorama-zoom-in');
     const zoomOut = document.getElementById('world-diorama-zoom-out');
     const zoomReset = document.getElementById('world-diorama-zoom-reset');
@@ -887,8 +1109,9 @@ function initSettlementDioramaControls() {
 
     function clampDistance(d) {
         const snapshot = getDioramaSnapshot();
-        const min = snapshot?.camera?.minDistance ?? 4;
-        const max = snapshot?.camera?.maxDistance ?? 64;
+        const camera = getActiveDioramaCamera(snapshot);
+        const min = camera?.minDistance ?? 4;
+        const max = camera?.maxDistance ?? 64;
         return Math.max(min, Math.min(max, d));
     }
 
@@ -915,16 +1138,53 @@ function initSettlementDioramaControls() {
         if (zoomFit) { zoomFit.addEventListener('click', resetHandler); }
     }
 
+    const redraw = () => {
+        _townFailedKey = null; // an explicit choice is worth another try
+        renderSettlementDiorama();
+    };
+    for (const view of ['box', 'town']) {
+        document.getElementById(`world-diorama-view-${view}`)?.addEventListener('click', () => { saveTownViewPrefs({ view }); redraw(); });
+    }
+    document.getElementById('world-diorama-kit')?.addEventListener('change', (e) => { saveTownViewPrefs({ kit: e.target.value }); redraw(); });
+    document.getElementById('world-diorama-time')?.addEventListener('click', () => {
+        saveTownViewPrefs({ time: _townPrefs.time === 'night' ? 'day' : 'night' });
+        const t = _dioramaThree;
+        if (t?.town) {
+            t.town.setTime(_townPrefs.time);
+            t.renderer.shadowMap.needsUpdate = true;
+        }
+        syncTownViewControls(getDioramaSnapshot());
+        renderDioramaOnce();
+    });
+
+    document.getElementById('world-diorama-expand')?.addEventListener('click', () => setDioramaExpanded(!isDioramaExpanded()));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isDioramaExpanded()) { e.preventDefault(); setDioramaExpanded(false); }
+    });
+
     canvas.addEventListener('mousedown', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }
         _dioramaDidDrag = false;
-        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch };
+        // Left drag turns; right or middle drag, or Shift with the left button, moves.
+        if (e.button) { e.preventDefault(); }
+        _dioramaDrag = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
     });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
         if (!_dioramaDrag) { return; }
+        // Released outside the view.
+        if (e.buttons === 0) { _dioramaDrag = null; return; }
         const dx = e.clientX - _dioramaDrag.x;
         const dy = e.clientY - _dioramaDrag.y;
-        if (Math.hypot(dx, dy) > 4) { _dioramaDidDrag = true; }
+        if (Math.hypot(e.clientX - _dioramaDrag.startX, e.clientY - _dioramaDrag.startY) > 4) { _dioramaDidDrag = true; }
+        if (_dioramaDrag.pan) {
+            const fov = _dioramaThree?.town ? TOWN_VIEW_FOV : 45;
+            const perPixel = (2 * _dioramaOrbit.distance * Math.tan((fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
+            _dioramaDrag.x = e.clientX;
+            _dioramaDrag.y = e.clientY;
+            panDiorama(-dx * perPixel, (dy * perPixel) / Math.max(0.35, Math.sin((_dioramaOrbit.pitch * Math.PI) / 180)));
+            return;
+        }
         _dioramaOrbit.yaw = _dioramaDrag.yaw + dx * DIORAMA_DRAG_YAW_SENSITIVITY;
         _dioramaOrbit.pitch = Math.max(
             DIORAMA_PITCH_MIN,
@@ -934,6 +1194,29 @@ function initSettlementDioramaControls() {
         renderDioramaOnce();
     });
     window.addEventListener('mouseup', () => { _dioramaDrag = null; });
+
+    let panTimer = null;
+    const stopPan = () => { if (panTimer !== null) { clearInterval(panTimer); panTimer = null; } };
+    for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
+        const btn = document.getElementById(`world-diorama-pan-${direction}`);
+        btn?.addEventListener('pointerdown', (e) => {
+            stopPan();
+            if (e.button) { return; }
+            btn.setPointerCapture?.(e.pointerId); // so a release outside the view is reported too
+            panDioramaStep(direction);
+            panTimer = setInterval(() => { if (townCanvasOnScreen(canvas)) { panDioramaStep(direction, 0.018); } else { stopPan(); } }, TOWN_FRAME_MS);
+        });
+        btn?.addEventListener('lostpointercapture', stopPan);
+        // The keyboard sends a click without a pointer.
+        btn?.addEventListener('click', (e) => { if (e.detail === 0) { panDioramaStep(direction); } });
+    }
+    for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
+    canvas.addEventListener('keydown', (e) => {
+        const direction = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+        if (!direction) { return; }
+        e.preventDefault();
+        panDioramaStep(direction);
+    });
 
     canvas.addEventListener('wheel', (e) => {
         if (typeof worldMapMode !== 'undefined' && worldMapMode !== 'diorama') { return; }

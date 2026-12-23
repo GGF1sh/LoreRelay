@@ -110,6 +110,64 @@ if (!baseView) {
 }
 
 {
+    const cases = [
+        ['oriental', 'wuxia', 'chinese'],
+        ['oriental', 'Xianxia sect', 'chinese'],
+        ['oriental', 'WUXIA', 'chinese'],
+        ['fantasy', 'chinese river town', 'chinese'],
+        ['fantasy', 'China', 'chinese'],
+        ['fantasy', '中華', 'chinese'],
+        ['fantasy', '中华', 'chinese'],
+        ['fantasy', '武侠', 'chinese'],
+        ['fantasy', '武俠', 'chinese'],
+        ['fantasy', '仙侠', 'chinese'],
+        ['fantasy', '仙俠', 'chinese'],
+        ['fantasy', '和風 武侠', 'chinese'],
+        ['oriental', 'samurai', 'eastern'],
+        ['oriental', 'Sengoku', 'eastern'],
+        ['fantasy', 'japan', 'eastern'],
+        ['fantasy', 'Japanese highlands', 'eastern'],
+        ['fantasy', '和風', 'eastern'],
+        ['fantasy', '戦国', 'eastern'],
+        ['fantasy', '江戸', 'eastern'],
+        ['oriental', 'oriental-fantasy', 'eastern'],
+        ['oriental', undefined, 'eastern'],
+        ['oriental', 'freedom', 'eastern'],
+        ['fantasy', 'freedom', 'fantasy'],
+        ['fantasy', 'edo', 'fantasy'],
+        ['fantasy', 'the Edo period', 'fantasy'],
+        ['fantasy', undefined, 'fantasy'],
+        ['fantasy', 'dark-fantasy', 'gothic'],
+        ['fantasy', 'ダークファンタジー', 'gothic'],
+        ['oriental', 'dark-fantasy', 'eastern'],
+        ['cyberpunk', 'cyberpunk', 'cyberpunk'],
+        ['steampunk', 'steampunk', 'industrial'],
+        ['zombie', 'zombie-apocalypse', 'zombie'],
+        ['horror', 'cosmic-horror', 'horror'],
+        ['postapoc', 'wuxia', 'postapoc'],
+        ['horror', 'japan', 'horror'],
+        [undefined, 'wuxia', 'default'],
+    ];
+    let themeMisses = 0;
+    for (const [key, worldTheme, expected] of cases) {
+        const got = resolveDioramaThemeFromOvermap(key, worldTheme);
+        if (got !== expected) {
+            fail(`${key} + ${worldTheme} -> ${got}, expected ${expected}`);
+            themeMisses++;
+        }
+    }
+    const themed = buildWorkspaceSettlementDiorama(baseView, {
+        enableSettlementMode: true,
+        enableSettlementDiorama: true,
+    }, { theme: resolveDioramaThemeFromOvermap('oriental', 'wuxia') });
+    if (themed?.palette.theme !== 'chinese' || themed.palette.accent !== '#e34234') {
+        fail(`chinese world should use the vermilion palette, got ${themed?.palette?.theme} ${themed?.palette?.accent}`);
+    } else if (themeMisses === 0) {
+        ok('raw world theme splits chinese and japanese diorama themes');
+    }
+}
+
+{
     const viewClone = JSON.parse(JSON.stringify(baseView));
     buildWorkspaceSettlementDiorama(viewClone, {
         enableSettlementMode: true,

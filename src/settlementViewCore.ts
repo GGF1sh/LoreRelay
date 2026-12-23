@@ -251,7 +251,7 @@ function clampViewSize(raw: number | undefined, fallback: number): number {
     return Math.max(MIN_VIEW_SIZE, Math.min(MAX_VIEW_SIZE, n));
 }
 
-function inferTileCode(label: string): SettlementTileCode {
+export function inferTileCode(label: string): SettlementTileCode {
     const lower = label.toLowerCase();
     // Japanese display labels are also authored layout data, not just translations.
     if (/市場|商店|交易所|広場/.test(label)) { return 'market'; }
@@ -269,9 +269,9 @@ function inferTileCode(label: string): SettlementTileCode {
     if (/\b(market|bazaar|plaza|trade)\b/.test(lower)) { return 'market'; }
     if (/\b(workshop|forge|smith|craft)\b/.test(lower)) { return 'workshop'; }
     if (/\b(stock|store|warehouse|depot)\b/.test(lower)) { return 'stockpile'; }
-    if (/\b(quarter|housing|home|bed)\b/.test(lower)) { return 'quarters'; }
+    if (/\b(quarters?|housing|homes?|beds?)\b/.test(lower)) { return 'quarters'; }
     if (/\b(clinic|hospital|medical|heal)\b/.test(lower)) { return 'clinic'; }
-    if (/\b(barrack|guard|garrison)\b/.test(lower)) { return 'barracks'; }
+    if (/\b(barracks?|guards?|garrison)\b/.test(lower)) { return 'barracks'; }
     if (/\b(shrine|temple|altar)\b/.test(lower)) { return 'shrine'; }
     if (/\b(water|well|river|canal)\b/.test(lower)) { return 'water'; }
     if (/\b(gate|door|entrance)\b/.test(lower)) { return 'gate'; }
@@ -372,6 +372,132 @@ function expandZoneTiles(
     return tiles;
 }
 
+/** Codes that are surely a building; an inn or a watchtower is filed under plain floor and only has its name. */
+const ROOM_CODES = new Set<SettlementTileCode>([
+    'market', 'workshop', 'stockpile', 'quarters', 'clinic', 'barracks', 'shrine', 'ruins',
+]);
+
+/** Nearest cell nobody claimed, searched ring by ring in a fixed order so a town always looks the same. */
+function nearestFreeCell(
+    tile: SettlementViewTile,
+    width: number,
+    height: number,
+    taken: ReadonlyMap<string, SettlementViewTile>
+): { x: number; y: number } | undefined {
+    for (let ring = 1; ring < Math.max(width, height); ring++) {
+        const cells: Array<{ x: number; y: number; far: number }> = [];
+        for (let dy = -ring; dy <= ring; dy++) {
+            for (let dx = -ring; dx <= ring; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) { continue; }
+                const x = tile.x + dx;
+                const y = tile.y + dy;
+                if (x < 0 || y < 0 || x >= width || y >= height || taken.has(tileKey(x, y, tile.z))) { continue; }
+                cells.push({ x, y, far: Math.abs(dx) + Math.abs(dy) });
+            }
+        }
+        if (cells.length) { return cells.sort((a, b) => a.far - b.far || a.y - b.y || a.x - b.x)[0]; }
+    }
+    return undefined;
+}
+
+interface MovedPlace { label: string; stays: string; x: number; y: number; toX: number; toY: number }
+
+/** Length of the longest run of characters both names share. */
+function sharedNameLength(a: string, b: string): number {
+    const s = a.toLowerCase();
+    const t = b.toLowerCase();
+    let best = 0;
+    for (let i = 0; i < s.length; i++) {
+        while (i + best < s.length && t.includes(s.slice(i, i + best + 1))) { best++; }
+    }
+    return best;
+}
+
+/** A marker on a shared cell goes with the place that moved only when its own name points there ("Innkeeper" -> "Inn"). */
+function followMovedPlace<T extends { x: number; y: number; label: string }>(marker: T, moved: readonly MovedPlace[]): T {
+    let best = /[^\u0000-\u024f]/.test(marker.label) ? 1 : 2;
+    let target: MovedPlace | undefined;
+    for (const place of moved) {
+        if (place.x !== marker.x || place.y !== marker.y) { continue; }
+        const near = sharedNameLength(marker.label, place.label);
+        if (near > best && near > sharedNameLength(marker.label, place.stays)) { best = near; target = place; }
+    }
+    return target ? { ...marker, x: target.toX, y: target.toY } : marker;
+}
+
+/**
+ * Puts places on the map without losing any. `groups` holds one place each: its own tile first,
+ * then the paving around it. Every place claims its cell, places sharing a cell move next to it,
+ * and paving only fills what is left. Display only: authored coordinates are not changed.
+ */
+function placeTiles(
+    groups: ReadonlyArray<{ own: SettlementViewTile; paving: readonly SettlementViewTile[] }>,
+    width: number,
+    height: number,
+    tileMap: Map<string, SettlementViewTile>
+): MovedPlace[] {
+    const moved: MovedPlace[] = [];
+    const crowded: SettlementViewTile[] = [];
+    for (const { own } of groups) {
+        const key = tileKey(own.x, own.y, own.z);
+        const there = tileMap.get(key);
+        if (!there) { tileMap.set(key, own); continue; }
+        const stays = (tile: SettlementViewTile) => (tile.code === 'gate' ? 3 : tile.code === 'wall' ? 2 : ROOM_CODES.has(tile.code) ? 1 : 0);
+        // Gates and walls keep their cell, then the first building; bare ground gives way to any of them.
+        const [keeps, yields] = stays(own) > stays(there) || (stays(own) === stays(there) && !ROOM_CODES.has(own.code)) ? [own, there] : [there, own];
+        tileMap.set(key, keeps);
+        // Doubled walls, gates and water are one thing; everything else is a place somebody named.
+        const merges = ['wall', 'gate', 'empty'].includes(yields.code) || (yields.code === 'water' && yields.label === keeps.label);
+        if (!merges) { crowded.push(yields); }
+    }
+    for (const own of crowded) {
+        const free = nearestFreeCell(own, width, height, tileMap);
+        if (!free) { continue; }
+        const stays = tileMap.get(tileKey(own.x, own.y, own.z))?.label ?? '';
+        moved.push({ label: own.label, stays, x: own.x, y: own.y, toX: free.x, toY: free.y });
+        tileMap.set(tileKey(free.x, free.y, own.z), { ...own, x: free.x, y: free.y });
+    }
+    const claimed = new Set(tileMap.keys());
+    for (const { paving } of groups) {
+        for (const tile of paving) {
+            const key = tileKey(tile.x, tile.y, tile.z);
+            if (!claimed.has(key)) { tileMap.set(key, tile); }
+        }
+    }
+    return moved;
+}
+
+/** Places and markers the player has not been told about carry this id prefix. */
+function isDisclosed(id: string, revealHidden: boolean): boolean {
+    return revealHidden || !id.startsWith('hidden_');
+}
+
+/** The layout as the player knows it: a layer that holds nothing but hidden things is not mentioned. */
+function disclosedLayout(layout: SettlementLayoutV1): SettlementLayoutV1 {
+    const zones = layout.zones.filter((zone) => isDisclosed(zone.id, false));
+    const markers = layout.markers.filter((marker) => isDisclosed(marker.id, false));
+    const secretOnly = (id: SettlementLayerId): boolean => id !== SURFACE_MARKER_LAYER
+        && [...layout.zones, ...layout.markers].some((item) => item.layerId === id)
+        && ![...zones, ...markers].some((item) => item.layerId === id);
+    return { ...layout, zones, markers, layers: layout.layers.filter((id) => !secretOnly(id)) };
+}
+
+function zoneGroups(
+    zones: readonly SettlementZone[],
+    width: number,
+    height: number,
+    z: number,
+    seed: number,
+    revealHidden: boolean
+): Array<{ own: SettlementViewTile; paving: SettlementViewTile[] }> {
+    return zones.flatMap((zone) => {
+        const tiles = expandZoneTiles(zone, width, height, z, seed, revealHidden);
+        if (!tiles.length) { return []; }
+        const middle = Math.floor(tiles.length / 2);
+        return [{ own: tiles[middle], paving: tiles.filter((_, i) => i !== middle) }];
+    });
+}
+
 function structureToTile(
     structure: SettlementStructure,
     width: number,
@@ -421,9 +547,9 @@ function layoutMarkerToView(
     };
 }
 
-function buildLayerSummaries(layout: SettlementLayoutV1 | undefined): SettlementLayerSummary[] {
+function buildLayerSummaries(layout: SettlementLayoutV1 | undefined, revealHidden: boolean): SettlementLayerSummary[] {
     const layers = layout
-        ? deriveEffectiveSettlementLayers(layout)
+        ? deriveEffectiveSettlementLayers(revealHidden ? layout : disclosedLayout(layout))
         : [...VALID_SETTLEMENT_LAYER_IDS];
     return layers.map((id) => ({ id, label: LAYER_LABELS[id] }));
 }
@@ -467,16 +593,12 @@ function buildFromLayout(
         warnings.push('layout_mismatch');
     }
 
-    for (const zone of layout.zones) {
-        if (zone.layerId !== layerId) { continue; }
-        for (const tile of expandZoneTiles(zone, width, height, z, seed, revealHidden)) {
-            tileMap.set(tileKey(tile.x, tile.y, tile.z), tile);
-        }
-    }
+    const zones = layout.zones.filter((zone) => zone.layerId === layerId);
+    const moved = placeTiles(zoneGroups(zones, width, height, z, seed, revealHidden), width, height, tileMap);
 
     for (const marker of layout.markers) {
-        if (marker.layerId !== layerId) { continue; }
-        const viewMarker = layoutMarkerToView(marker, width, height, z, seed);
+        if (marker.layerId !== layerId || !isDisclosed(marker.id, revealHidden)) { continue; }
+        const viewMarker = followMovedPlace(layoutMarkerToView(marker, width, height, z, seed), moved);
         markerMap.set(markerKey(viewMarker.id), viewMarker);
     }
 
@@ -525,14 +647,15 @@ function buildStateMarkers(
     layerId: SettlementLayerId,
     width: number,
     height: number,
-    seed: number
+    seed: number,
+    revealHidden: boolean
 ): SettlementViewMarker[] {
     const z = layerIdToZ(layerId);
     const center = { x: Math.floor(width / 2), y: Math.floor(height / 2) };
     const markers: SettlementViewMarker[] = [];
 
     for (const resident of state.residents) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(resident.npcId, revealHidden)) { continue; }
         const coords = stableCoords(resident.npcId, width, height, seed + 11, 2);
         markers.push({
             id: `resident_${resident.npcId}`,
@@ -547,7 +670,7 @@ function buildStateMarkers(
     }
 
     for (const visitor of state.visitors) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(visitor.npcId, revealHidden)) { continue; }
         const coords = stableCoords(visitor.npcId, width, height, seed + 17, 2);
         markers.push({
             id: `visitor_${visitor.npcId}`,
@@ -562,7 +685,7 @@ function buildStateMarkers(
     }
 
     for (const merchant of state.merchants) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(merchant.npcId, revealHidden)) { continue; }
         const coords = stableCoords(merchant.npcId, width, height, seed + 23, 2);
         const wares = merchant.wares.slice(0, 3).map((w) => clampText(w, 24)).filter(Boolean);
         markers.push({
@@ -578,7 +701,7 @@ function buildStateMarkers(
     }
 
     for (const incident of state.incidents) {
-        if (incident.resolved) { continue; }
+        if (incident.resolved || !isDisclosed(incident.id, revealHidden) || !isDisclosed(incident.kind, revealHidden)) { continue; }
         const incidentLayer = resolveStructureLayer(incident.kind, state.structures);
         if (incidentLayer !== layerId) { continue; }
         const coords = findStructureCoords(incident.kind, state.structures, width, height, seed + 29);
@@ -597,7 +720,7 @@ function buildStateMarkers(
     for (const structure of state.structures) {
         const layer = structure.layerId ?? 'z0';
         if (layer !== layerId) { continue; }
-        if (!structure.note) { continue; }
+        if (!structure.note || !isDisclosed(structure.id, revealHidden)) { continue; }
         const coords = stableCoords(structure.id, width, height, seed + 31, 2);
         markers.push({
             id: `note_${structure.id}`,
@@ -612,7 +735,7 @@ function buildStateMarkers(
     }
 
     for (const stock of state.stocks) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(stock.id, revealHidden)) { continue; }
         if (stock.amount > 2) { continue; }
         markers.push({
             id: `stock_${stock.id}`,
@@ -652,14 +775,11 @@ function buildFallbackLayout(
         tone: 'friendly',
     });
 
-    for (const structure of state.structures) {
-        const layer = structure.layerId ?? 'z0';
-        if (layer !== layerId) { continue; }
-        const tile = structureToTile(structure, width, height, z, seed);
-        tileMap.set(tileKey(tile.x, tile.y, tile.z), tile);
-    }
+    const structures = state.structures.filter((structure) => (structure.layerId ?? 'z0') === layerId
+        && isDisclosed(structure.id, options.revealHidden === true));
+    placeTiles(structures.map((s) => ({ own: structureToTile(s, width, height, z, seed), paving: [] })), width, height, tileMap);
 
-    const markers = buildStateMarkers(state, layerId, width, height, seed);
+    const markers = buildStateMarkers(state, layerId, width, height, seed, options.revealHidden === true);
     return {
         width,
         height,
@@ -780,7 +900,7 @@ export function buildSettlementExpansionPreviews(
 ): SettlementExpansionPreview[] {
     if (!state) { return []; }
 
-    const baseLayout = layout && layout.settlementId === state.settlementId ? layout : undefined;
+    const baseLayout = layout && layout.settlementId === state.settlementId ? disclosedLayout(layout) : undefined;
     const effectiveLayers = baseLayout
         ? deriveEffectiveSettlementLayers(baseLayout)
         : ['z0'];
@@ -803,12 +923,11 @@ export function buildSettlementExpansionPreviews(
 
             const z = layerIdToZ(layerId);
             const zones = result.layout.zones.filter((zone) => zone.layerId === layerId);
-            const rawMarkers = result.layout.markers.filter((marker) => marker.layerId === layerId);
+            const rawMarkers = result.layout.markers.filter((marker) => marker.layerId === layerId && isDisclosed(marker.id, false));
 
-            const tiles: SettlementViewTile[] = [];
-            for (const zone of zones) {
-                tiles.push(...expandZoneTiles(zone, width, height, z, seed, false));
-            }
+            const tileMap = new Map<string, SettlementViewTile>();
+            placeTiles(zoneGroups(zones, width, height, z, seed, false), width, height, tileMap);
+            const tiles = [...tileMap.values()];
             const markers = rawMarkers.map((marker) => layoutMarkerToView(marker, width, height, z, seed));
 
             previews.push({
@@ -907,7 +1026,7 @@ export function buildSettlementViewSnapshot(
     const seed = hashStringToSeed(state.settlementId);
     const tiles = capTiles(built.tiles.map(sanitizeTile), maxTiles, warnings);
     const rawMarkers = layout
-        ? [...built.markers, ...buildStateMarkers(state, layerId, built.width, built.height, seed)]
+        ? [...built.markers, ...buildStateMarkers(state, layerId, built.width, built.height, seed, inputs.options?.revealHidden === true)]
         : built.markers;
     const markerDedup = new Map<string, SettlementViewMarker>();
     for (const marker of rawMarkers.map(sanitizeMarker).sort(sortMarkers)) {
@@ -922,7 +1041,7 @@ export function buildSettlementViewSnapshot(
         settlementId: state.settlementId,
         name: clampText(state.name, MAX_SETTLEMENT_NAME_CHARS),
         layerId,
-        layers: buildLayerSummaries(layout),
+        layers: buildLayerSummaries(layout, inputs.options?.revealHidden === true),
         width: built.width,
         height: built.height,
         tiles,

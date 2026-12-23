@@ -11,6 +11,8 @@ import type {
 } from './settlementViewCore';
 import { hashStringToSeed } from './tileOvermapCore';
 import { layerIdToZ } from './settlementViewCore';
+import type { SettlementSurroundings } from './settlementLandCore';
+import { buildSettlementTownPlan, type SettlementTownPlan } from './settlementTownCore';
 
 export const SETTLEMENT_DIORAMA_VERSION = 1 as const;
 
@@ -31,6 +33,10 @@ export type SettlementDioramaTheme =
     | 'fantasy'
     | 'industrial'
     | 'eastern'
+    | 'chinese'
+    | 'cyberpunk'
+    | 'gothic'
+    | 'zombie'
     | 'horror'
     | 'scifi';
 
@@ -97,6 +103,8 @@ export interface SettlementDioramaSnapshot {
     labels?: SettlementDioramaLabel[];
     palette: SettlementDioramaPalette;
     warnings?: string[];
+    /** Lots, roads and water for the kit-drawn town view. Absent where only the box view applies. */
+    town?: SettlementTownPlan;
 }
 
 export interface SettlementDioramaOptions {
@@ -105,6 +113,10 @@ export interface SettlementDioramaOptions {
     maxLabels?: number;
     theme?: SettlementDioramaTheme;
     includeLabels?: boolean;
+    /** Ground-level settlements only: decks and cellars have no town to draw. */
+    includeTown?: boolean;
+    /** World-map land around the town; only used together with includeTown. */
+    surroundings?: SettlementSurroundings;
 }
 
 export interface SettlementDioramaInputs {
@@ -135,6 +147,7 @@ export const SETTLEMENT_DIORAMA_SNAPSHOT_KEYS = [
     'labels',
     'palette',
     'warnings',
+    'town',
 ] as const;
 
 export const MIN_DIORAMA_BOUNDS = 8;
@@ -165,7 +178,7 @@ const VALID_MATERIALS = new Set<SettlementDioramaMaterial>([
 ]);
 
 const VALID_THEMES = new Set<SettlementDioramaTheme>([
-    'default', 'postapoc', 'fantasy', 'industrial', 'eastern', 'horror', 'scifi',
+    'default', 'postapoc', 'fantasy', 'industrial', 'eastern', 'chinese', 'cyberpunk', 'gothic', 'zombie', 'horror', 'scifi',
 ]);
 
 const THEME_PALETTES: Record<SettlementDioramaTheme, Omit<SettlementDioramaPalette, 'theme'>> = {
@@ -174,6 +187,11 @@ const THEME_PALETTES: Record<SettlementDioramaTheme, Omit<SettlementDioramaPalet
     fantasy: { background: '#1e2a3a', ambient: '#9ab0c8', ground: '#3a5a40', accent: '#d4af37' },
     industrial: { background: '#1c1c1c', ambient: '#7a8a9a', ground: '#3a3a3a', accent: '#ff6b35' },
     eastern: { background: '#1a2420', ambient: '#8aa898', ground: '#3d4f42', accent: '#c04040' },
+    chinese: { background: '#2a1612', ambient: '#c9a684', ground: '#4e3b2e', accent: '#e34234' },
+    // These three only pick a town style; the box view keeps the colours it had before they were split off.
+    cyberpunk: { background: '#1c1c1c', ambient: '#7a8a9a', ground: '#3a3a3a', accent: '#ff6b35' },
+    gothic: { background: '#1e2a3a', ambient: '#9ab0c8', ground: '#3a5a40', accent: '#d4af37' },
+    zombie: { background: '#120f14', ambient: '#6a5a6a', ground: '#2a2230', accent: '#8b0000' },
     horror: { background: '#120f14', ambient: '#6a5a6a', ground: '#2a2230', accent: '#8b0000' },
     scifi: { background: '#0d1520', ambient: '#6a9ab8', ground: '#1e3040', accent: '#00e5ff' },
 };
@@ -510,6 +528,12 @@ export function buildSettlementDioramaSnapshot(
     const palette = buildPalette(theme);
     const revision = deriveDioramaRevision({ blocks, markers, palette, camera });
 
+    let town: SettlementTownPlan | undefined;
+    if (inputs.options?.includeTown === true && view.layerId === 'z0') {
+        // Decoration must never cost the player the rest of the world view: no plan means boxes.
+        try { town = buildSettlementTownPlan(view, inputs.options.surroundings); } catch { town = undefined; }
+    }
+
     return {
         version: SETTLEMENT_DIORAMA_VERSION,
         settlementId: clampText(view.settlementId, MAX_DIORAMA_ID),
@@ -523,6 +547,7 @@ export function buildSettlementDioramaSnapshot(
         labels,
         palette,
         warnings: uniqueWarnings.length ? uniqueWarnings : undefined,
+        ...(town ? { town } : {}),
     };
 }
 

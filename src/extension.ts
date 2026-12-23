@@ -284,6 +284,7 @@ import {
 } from './gmPromptBuilder';
 import { CURRENT_SCHEMA_VERSION } from './migrateGameState';
 import { commitGameState } from './stateManager';
+import { singleFlight } from './singleFlight';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import {
@@ -553,7 +554,8 @@ export function activate(context: vscode.ExtensionContext) {
     initVlmQueue({ getPanel: () => panel });
     initStateOrchestratorPlanRunner({ getPanel: () => panel });
 
-    const openGameCmd = vscode.commands.registerCommand('textadventure.openGame', async () => {
+    // Startup and the user can ask at the same time. Two panels would handle every message twice.
+    const openGameCmd = vscode.commands.registerCommand('textadventure.openGame', singleFlight(async () => {
         if (panel) {
             panel.reveal(vscode.ViewColumn.One);
             return;
@@ -687,7 +689,7 @@ export function activate(context: vscode.ExtensionContext) {
             killPortraitProcess();
             killExpressionProcess();
         });
-    });
+    }));
 
     registerCoreCommands(context, importStLorebook, requireModCanonicalMutationAllowed);
 

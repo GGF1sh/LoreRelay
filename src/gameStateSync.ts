@@ -432,7 +432,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
                     ? (state.entries as Array<{ id?: unknown; role?: unknown }>).filter(entry => entry?.role === 'gm').pop()?.id : undefined;
                 d.processProfileUpdates(state.profileUpdates as ProfileUpdate[], typeof source === 'string' ? source : undefined);
                 delete state.profileUpdates;
-                commitGameState(state);
+                commitGameState(state, { consumedKeys: ['profileUpdates'] });
             }
 
             if (!hadSchemaErrors && Array.isArray(state.npcMemoryUpdates) && state.npcMemoryUpdates.length > 0) {
@@ -442,7 +442,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
                     applyNpcMemoryUpdates(updates, currentTurn);
                 }
                 delete state.npcMemoryUpdates;
-                commitGameState(state);
+                commitGameState(state, { consumedKeys: ['npcMemoryUpdates'] });
             }
 
             let historyUpdated = false;

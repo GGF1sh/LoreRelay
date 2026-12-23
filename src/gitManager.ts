@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { PROFILE_MEMO_JOURNAL_FILE } from './profileMemoJournal';
 import { spawn } from 'child_process';
 import { getWorkspacePath } from './workspacePaths';
 import {
@@ -161,6 +162,7 @@ export async function commitTurn(turnIndex: number): Promise<boolean> {
         'game_history.json',
         'party.json',
         'characters/',
+        PROFILE_MEMO_JOURNAL_FILE,
         'dice_ledger.json',
         'world_forge.json',
         'world_state.json',

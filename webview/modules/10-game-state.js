@@ -69,22 +69,36 @@ function samePlayerCopy(localEntry, hostEntry) {
   return localContent === localU.text || playerEntryContent(hostEntry) === hostU.text;
 }
 
+/** Saved repeats of one player line that share a bubble with a later copy. */
+const mergedPlayerEntryIds = new Set();
+
 /** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
-function adoptUnansweredPlayerCopy(hostEntry) {
+function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
   if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
-  const matches = [];
+  let matches = [];
+  let between = false;
   for (let i = messageHistory.length - 1; i >= 0; i--) {
     const entry = messageHistory[i];
     if (isNonAnswerStatusEntry(entry)) continue;
     if (!entry || entry.role !== 'user') break;
     if (entry.id === hostEntry.id) return false;
-    if (samePlayerCopy(entry, hostEntry)) matches.push(i);
+    if (samePlayerCopy(entry, hostEntry)) {
+      // Another line came after this one, so the same words further down are a later line of their own.
+      if (between) matches = [];
+      between = false;
+      matches.push(i);
+    } else {
+      if (hostIds && hostIds.has(entry.id)) break;
+      between = true;
+    }
   }
   if (matches.length === 0) return false;
   const keepIndex = matches[matches.length - 1];
   const keep = messageHistory[keepIndex];
   const oldId = keep.id;
   keep.id = hostEntry.id;
+  // Saved by the host too, but shown as one bubble. Without this it would come back at the end of the chat.
+  if (hostIds && oldId !== hostEntry.id && hostIds.has(oldId)) mergedPlayerEntryIds.add(oldId);
   if (oldId && oldId !== hostEntry.id && document.getElementById) {
     const el = document.getElementById(`msg-${oldId}`);
     if (el) el.id = `msg-${hostEntry.id}`;
@@ -93,6 +107,7 @@ function adoptUnansweredPlayerCopy(hostEntry) {
   for (const index of removeIndexes) {
     const removed = messageHistory[index];
     messageHistory.splice(index, 1);
+    if (hostIds && removed && hostIds.has(removed.id)) mergedPlayerEntryIds.add(removed.id);
     if (removed && removed.id && removed.id !== hostEntry.id && document.getElementById) {
       const el = document.getElementById(`msg-${removed.id}`);
       if (el && el.remove) el.remove();
@@ -162,12 +177,15 @@ function applyGameState(state, fullHistory) {
       messageHistory = [];
       chatLog.innerHTML = '';
       seenHiddenDiceIds.clear();
+      mergedPlayerEntryIds.clear();
     }
+    const hostIds = new Set(state.entries.map(e => e && e.id));
     const existingIds = new Set(messageHistory.map(m => m.id));
     let lastAddedEntry = null;
     for (const entry of state.entries) {
+      if (entry && mergedPlayerEntryIds.has(entry.id)) continue;
       if (!existingIds.has(entry.id)) {
-        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry)) {
+        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry, hostIds)) {
           existingIds.add(entry.id);
         } else {
           messageHistory.push(entry);

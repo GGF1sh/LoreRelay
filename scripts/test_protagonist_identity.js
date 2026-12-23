@@ -355,6 +355,46 @@ context.messageHistory = [{ id: 'user-extra2', role: 'user', content: '秘密' }
 assert.equal(context.dropReusedPlayerInput('user-extra2', 'user-saved'), true);
 assert.equal(context.messageHistory[0].id, 'user-saved');
 
+// An old save holds the same line three times. It is one bubble, and later updates must not bring the repeats back.
+{
+    const gmEntry = (id) => ({ id, role: 'gm', content: id });
+    const saved = [gmEntry('opening'), ...['a', 'b', 'c'].map(id => userEntry('1. ミナと話す', undefined, `user-${id}`)), gmEntry('turn-1')];
+    const drawn = [];
+    const view = { ...context, console, chatLog: { innerHTML: '' }, seenHiddenDiceIds: new Set(), currentTheme: 'fantasy', bgLayer: null,
+        document: { ...context.document, getElementById: () => null } };
+    vm.createContext(view);
+    vm.runInContext(webSource, view);
+    view.renderMessage = entry => drawn.push(entry.id);
+    view.speakEntryText = () => {};
+    // Only the entry list matters here; the rest of the screen is not mounted.
+    const entriesDone = new Error('entries applied');
+    view.updateStatus = () => { throw entriesDone; };
+    // The real host sends a fresh copy each time.
+    const apply = (entries, full) => assert.throws(() => view.applyGameState({ entries: JSON.parse(JSON.stringify(entries)) }, full), error => error === entriesDone);
+    apply(saved, true);
+    assert.deepEqual(Array.from(view.messageHistory, entry => entry.id), ['opening', 'user-c', 'turn-1']);
+    const later = [...saved, userEntry('灯台へ向かう', undefined, 'user-d'), gmEntry('turn-2')];
+    apply(later, false);
+    apply([...later, userEntry('レンに聞く', undefined, 'user-e'), gmEntry('turn-3')], false);
+    assert.deepEqual(Array.from(view.messageHistory, entry => entry.id), ['opening', 'user-c', 'turn-1', 'user-d', 'turn-2', 'user-e', 'turn-3']);
+    assert.equal(drawn.filter(id => /user-[abc]/.test(id)).length, 1);
+    // The same words after another saved line, or after a reply, are a new line.
+    const ids = () => Array.from(view.messageHistory, entry => entry.id);
+    const line = (id, text) => userEntry(text, undefined, id);
+    apply([line('user-1', 'A'), line('user-2', 'B'), line('user-3', 'A'), gmEntry('turn-1'), line('user-4', 'A')], true);
+    assert.deepEqual(ids(), ['user-1', 'user-2', 'user-3', 'turn-1', 'user-4']);
+    // Lines typed here that the host saved under other ids still become one bubble each.
+    view.messageHistory = [line('local-1', 'A'), line('local-2', 'B')];
+    apply([line('host-1', 'A'), line('host-2', 'B')], false);
+    assert.deepEqual(ids(), ['host-1', 'host-2']);
+    // The host has saved only the first two of three lines. The last one stays, in its place.
+    view.messageHistory = [line('local-1', 'A'), line('local-2', 'B'), line('local-3', 'A')];
+    apply([line('host-3', 'A'), line('host-4', 'B')], false);
+    assert.deepEqual(ids(), ['host-3', 'host-4', 'local-3']);
+    apply([line('host-3', 'A'), line('host-4', 'B'), line('host-5', 'A')], false);
+    assert.deepEqual(ids(), ['host-3', 'host-4', 'host-5']);
+}
+
 // A stale party id must not leave an instruction with nobody to act on it.
 const stale = buildPartyPromptContextFromData(policy, [ao.id, 'char_gone'], {}, loadFrom({ [ao.id]: ao }));
 assert.equal(stale.includes('[Player Character]'), true);

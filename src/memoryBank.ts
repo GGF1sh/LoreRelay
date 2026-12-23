@@ -397,6 +397,9 @@ export function buildSagaPromptContext(ws: string, maxChapters = 2): string {
     return parts.join('\n');
 }
 
+/** A character note may hold a whispered secret. It is sent in scenes with other people too. */
+export const CHARACTER_NOTE_PRIVACY = 'this character\'s own knowledge; others present do not know it unless they were told or saw it';
+
 /** GM プロンプト用 — Memory Bank マッチ結果を整形 */
 export function buildMemoryPromptContext(ws: string, hintText: string, maxResults = 3): string {
     const matches = matchMemories(ws, hintText, maxResults);
@@ -404,6 +407,7 @@ export function buildMemoryPromptContext(ws: string, hintText: string, maxResult
     const parts = ['[Memory Bank — relevant memories]'];
     for (const m of matches) {
         parts.push(`--- ${m.label} (${m.source}) ---`);
+        if (m.source === 'dynamic_profile') { parts.push(`(${CHARACTER_NOTE_PRIVACY})`); }
         parts.push(m.text.trim());
     }
     return parts.join('\n');

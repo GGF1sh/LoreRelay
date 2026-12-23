@@ -222,6 +222,7 @@
   "extension.warning.noHistoryToCheckpoint": "チェックポイントとして保存できる履歴がありません。",
   "extension.warning.noHistoryToUndo": "巻き戻す履歴がありません。",
   "extension.warning.noTurnToRegenerate": "再生成する前のプレイヤー行動がありません。",
+  "extension.warning.profileMemoRollbackFailed": "会話は戻しましたが、人物メモを戻せませんでした。取り消した内容がメモに残っている可能性があります。",
   "extension.warning.regenerateRequiresCheckpoint": "この冒険の再生成は、取引などを二重実行する恐れがあるため停止しました。描写は本文編集で訂正できます。ゲーム全体を戻す場合は、行動前のチェックポイントを復元してください。",
   "extension.warning.openRouterEmptyKey": "OpenRouter APIキーが空です。保存しませんでした。",
   "extension.warning.openRouterLegacyKey": "OpenRouter APIキーがVS Code設定に保存されています。コマンド「LoreRelay: Set OpenRouter API Key」でSecretStorageへ保存してください。",

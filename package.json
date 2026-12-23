@@ -639,6 +639,16 @@
           ],
           "description": "%config.textAdventure.gmBridge.provider.description%"
         },
+        "textAdventure.gmBridge.grokEffort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "default": "medium",
+          "description": "%config.textAdventure.gmBridge.grokEffort.description%"
+        },
         "textAdventure.gmBridge.vscodeLm.vendor": {
           "type": "string",
           "default": "",

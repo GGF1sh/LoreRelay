@@ -7,7 +7,9 @@ import { prepareGrokGmProfile } from './grokGmProfile';
 import { GrokAcpProtocol } from './grokAcpProtocol';
 import { GrokGmStream } from './grokGmProtocolCore';
 
-interface Options { executable: string; profileDirectory: string; workingDirectory: string; model: string; timeoutMs?: number }
+export const GROK_GM_EFFORTS = ['low', 'medium', 'high'] as const;
+export type GrokGmEffort = typeof GROK_GM_EFFORTS[number];
+interface Options { executable: string; profileDirectory: string; workingDirectory: string; model: string; effort?: GrokGmEffort; timeoutMs?: number }
 type JsonObject = Record<string, any>;
 
 const MODEL_RECHECK_DELAY_MS = 1500;
@@ -117,7 +119,9 @@ export class GrokGmClient implements GmConnectionAdapter {
         this.clientVersion = `sha256:${createHash('sha256').update(fs.readFileSync(executable)).digest('hex')}`;
         const child = spawn(executable, ['--agent', path.join(this.options.profileDirectory, 'lorerelay-gm.md'),
             '--no-subagents', '--no-plan', '--disable-web-search',
-            '--model', this.options.model, '--max-turns', '1', 'agent', 'stdio'], {
+            '--model', this.options.model, '--max-turns', '1',
+            // Only the agent subcommand honours the effort. Before it, the flag is accepted and ignored.
+            'agent', ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []), 'stdio'], {
             cwd: this.options.workingDirectory, env, windowsHide: true, shell: false, stdio: 'pipe',
         });
         this.child = child;

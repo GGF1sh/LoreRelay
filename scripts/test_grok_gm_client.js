@@ -41,7 +41,7 @@ cp.spawn = (exe, args, options) => {
     return child;
 };
 const { GrokGmClient } = require('../out/grokGmClient');
-const make = () => new GrokGmClient({ executable: __filename, profileDirectory: path.join(root, 'profile'),
+const make = effort => new GrokGmClient({ effort, executable: __filename, profileDirectory: path.join(root, 'profile'),
     workingDirectory: path.join(root, 'work'), model: 'fixture', timeoutMs: 50 });
 (async () => {
     mode = 'catalog-success';
@@ -81,6 +81,9 @@ const make = () => new GrokGmClient({ executable: __filename, profileDirectory: 
         assert.match(agent, new RegExp(`${key}: false`));
     }
     assert.equal(launch.args.includes('--tools'), false);
+    assert.deepEqual(launch.args.slice(-2), ['agent', 'stdio']);
+    const quick = make('low'); await quick.initialize(); quick.dispose();
+    assert.deepEqual(launches.at(-1).args.slice(-4), ['agent', '--reasoning-effort', 'low', 'stdio'], 'before "agent" the CLI ignores the effort');
     assert.equal(launch.calls[0].params.clientCapabilities.terminal, false);
     client.dispose();
     mode = 'unauth'; client = make(); assert.equal(await client.initialize(), 'login_required');

@@ -79,6 +79,7 @@
   "config.textAdventure.remotePlay.mediaUrlTtlSec.description": "推送给远程客户端的 /media HMAC 签名 URL 有效期（秒，60–3600）。越短越能降低 Referer 泄露风险。",
   "config.textAdventure.workspaceFolder.description": "多文件夹工作区中，game_state.json 所在文件夹名。留空为第一个文件夹。",
   "config.textAdventure.gitAutoCommitInterval.description": "自动将游戏历史提交到 Git 的转折间隔。设为 0 速度慢时建议禁用。",
+  "config.textAdventure.gmBridge.grokEffort.description": "Grok GM 回答前的思考深度（gmBridge.provider=grok-acp 时）。low 最快，high 最慢。从下一次发送起生效。",
   "config.textAdventure.gmBridge.provider.description": "Webview 的玩家输入如何发送给 GM (AI) 进行响应。",
   "config.textAdventure.gmBridge.python.description": "用于运行 Ollama/KoboldCPP 等 GM 桥接脚本的 Python 可执行文件路径。",
   "config.textAdventure.gmBridge.scriptPath.description": "GM 桥接脚本的自定义路径。",

@@ -14,6 +14,9 @@
 ### Fixed (second review)
 - Memories and promises that came out of a whisper, thought or covert act now tell the GM who shares them, in the same line. The GM is told what the private tags mean and how to record who knows what. An old whisper no longer decides who is being addressed. Undo also removes the undone player line, removes an unanswered line by itself, and keeps corrections the player wrote about earlier turns. Memories alone no longer block regenerating; adventures with characters or world ledgers still do not regenerate, so that trades cannot run twice.
 - Grok GM: the first message after a long pause no longer fails on the model check. LoreRelay reconnects once before anything is sent; a second mismatch is still refused.
+- Undo, rewind and checkpoint restore now also put back the note the GM keeps about each character, so an undone whisper is not remembered. Notes written before this version have no history and stay as they are. The GM is told that such a note is that character's own knowledge.
+- A player line saved several times by an older version no longer reappears later in the chat.
+- Grok GM: the reasoning effort can be set to low, medium or high (`textAdventure.gmBridge.grokEffort`, also asked when connecting). The default is medium; it was always high before.
 
 ### Added
 - Five utterance scopes: public speech, inner thought, whisper, covert action, and a GM direction. A whisper must name one known character or NPC. An unknown or ambiguous addressee is kept as a draft and is not sent as ordinary speech. Companions outside the addressee do not receive the secret, and a later send cannot downgrade the frozen scope.

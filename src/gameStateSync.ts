@@ -20,7 +20,7 @@ export interface GameStateSyncDeps {
     getWorkspacePath(): string | undefined;
     getSkillDir(): string | undefined;
     getHistoryPath(): string | undefined;
-    processProfileUpdates(updates: ProfileUpdate[]): void;
+    processProfileUpdates(updates: ProfileUpdate[], entryId?: string): void;
     maybeSuggestArchive(): void;
     appendGmBridgeLog(line: string): void;
     onRelayRequestSettled?(requestId: string, outcome: 'accepted' | 'failed'): void;
@@ -428,7 +428,9 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
             }
 
             if (!hadSchemaErrors && Array.isArray(state.profileUpdates) && state.profileUpdates.length > 0) {
-                d.processProfileUpdates(state.profileUpdates as ProfileUpdate[]);
+                const source = Array.isArray(state.entries)
+                    ? (state.entries as Array<{ id?: unknown; role?: unknown }>).filter(entry => entry?.role === 'gm').pop()?.id : undefined;
+                d.processProfileUpdates(state.profileUpdates as ProfileUpdate[], typeof source === 'string' ? source : undefined);
                 delete state.profileUpdates;
                 commitGameState(state);
             }

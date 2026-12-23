@@ -29,12 +29,16 @@ async function run(options = {}) {
     const vscode = {
         ConfigurationTarget: { Workspace: 2 },
         workspace: { onDidChangeWorkspaceFolders: () => ({}), onDidChangeConfiguration: () => ({}),
-            getConfiguration: () => ({ update: async (...args) => updates.push(args) }) },
+            getConfiguration: () => ({ get: (key, fallback) => options.effort ?? fallback, update: async (...args) => updates.push(args) }) },
         window: {
             showWarningMessage: async () => 'GMとして接続',
             showQuickPick: async items => {
                 assert.equal(updates.length, 0);
                 assert(!events.some(event => event.startsWith('authenticate:')));
+                if (items[0].effort) {
+                    events.push('effort:' + items[0].effort);
+                    return options.cancelEffort ? undefined : items.find(item => item.effort === 'low');
+                }
                 if (!options.catalogFailure) assert.equal(items[0].model, 'grok-4.5');
                 if (options.cancel) return undefined;
                 if (options.changeWorkspace) workspace += '-changed';
@@ -60,13 +64,15 @@ async function run(options = {}) {
 }
 (async () => {
     const selected = await run();
-    assert.deepEqual(selected.events, ['catalog', 'authenticate:grok-4.6']);
+    assert.deepEqual(selected.events, ['catalog', 'effort:medium', 'authenticate:grok-4.6']);
     assert.equal(selected.updates[0][1].model, 'grok-4.6');
-    assert.equal(selected.updates.length, 2);
+    assert.equal(selected.updates.length, 3);
+    assert.deepEqual(selected.updates[1], ['gmBridge.grokEffort', 'low', 2]);
+    assert.equal((await run({ effort: 'high' })).events[1], 'effort:high', 'the current choice is listed first');
     for (const options of [{ manual: true }, { catalogFailure: true }]) {
         assert.equal((await run(options)).updates[0][1].model, 'grok-custom');
     }
-    for (const options of [{ cancel: true }, { changeWorkspace: true }, { manual: true, cancelManual: true }, { authFailure: true }]) {
+    for (const options of [{ cancel: true }, { cancelEffort: true }, { changeWorkspace: true }, { manual: true, cancelManual: true }, { authFailure: true }]) {
         assert.equal((await run(options)).updates.length, 0);
     }
     console.log('Grok picker: catalog, current selection, explicit manual fallback, cancellation, stale scope and authentication-gated persistence passed. Host UI mocked.');

@@ -73,7 +73,7 @@ function harness(state) {
     let handlers;
     try { handlers = require(file); } finally { Module._load = realLoad; }
     handlers.initCheckpointHandlers({ getPanel: () => ({ webview: { postMessage: m => posted.push(m) } }), isGameOverActive: () => false });
-    return { handlers, posted, sent, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
+    return { root, handlers, posted, sent, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 const active = state => memoryCore.activeNarrativeRecords(memoryCore.reconcileNarrativeMemory(state.narrativeMemory, state.entries)).map(r => r.content);
 const beliefs = state => knowledgeCore.activeBeliefs(knowledgeCore.reconcileNarrativeKnowledge(state.narrativeKnowledge, state.entries)).map(b => b.belief);
@@ -113,6 +113,42 @@ async function main() {
         await w.handlers.handleUndoLastTurn();
         assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3', 'turn-3'], 'a failed send does not cost an answered turn');
         w.done();
+    }
+    // 1e. The note the GM keeps about a character goes back with the turn that wrote it.
+    {
+        const { recordProfileMemoChanges, rollbackProfileMemos } = require(path.join(out, 'profileMemoJournal'));
+        const h = harness(threeTurns());
+        const file = path.join(h.root, 'characters', 'dynamic_profiles.json');
+        fs.mkdirSync(path.dirname(file));
+        const notes = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+        const write = (turn, updates) => {
+            recordProfileMemoChanges(h.root, turn, updates);
+            fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? notes() : {}), ...updates }));
+        };
+        write('turn-1', { npc_mina: '風鈴の話をした' });
+        write('turn-2', { npc_mina: SECRET });
+        write('turn-3', { npc_mina: `${SECRET}と改めて聞いた`, npc_ren: '旅人に会った' });
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(notes(), { npc_mina: SECRET }, 'a note first written in the undone turn is removed');
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(notes(), { npc_mina: '風鈴の話をした' });
+        for (const name of fs.readdirSync(h.root, { recursive: true }).map(String).filter(name => name.endsWith('.json'))) {
+            assert.equal(fs.readFileSync(path.join(h.root, name), 'utf8').includes(SECRET), false, name);
+        }
+        // Turn IDs are reused: the same ID with another text is another turn. A note edited later is not overwritten.
+        write('turn-2', { npc_mina: '別の話' });
+        rollbackProfileMemos(h.root, [gm(1, 'ミナは頷いた。'), gm(2, '新しい返事')], [gm(1, 'ミナは頷いた。'), gm(2, '古い返事')]);
+        assert.deepEqual(notes(), { npc_mina: '風鈴の話をした' });
+        fs.writeFileSync(file, JSON.stringify({ npc_mina: '手で直した' }));
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(notes(), { npc_mina: '手で直した' });
+        h.done();
+        const { buildMemoryPromptContext } = require(path.join(out, 'memoryBank'));
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-note-'));
+        fs.mkdirSync(path.join(ws, 'characters'));
+        fs.writeFileSync(path.join(ws, 'characters', 'dynamic_profiles.json'), JSON.stringify({ npc_mina: SECRET }));
+        assert.match(buildMemoryPromptContext(ws, SECRET), /dynamic_profile\) ---\n\(this character's own knowledge; others present do not know it/);
+        fs.rmSync(ws, { recursive: true, force: true });
     }
     // 1d. Cancelled sends before the answered one go too, and a hand-written correction of an earlier turn stays.
     {

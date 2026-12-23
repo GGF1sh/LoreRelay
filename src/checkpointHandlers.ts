@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -123,9 +124,17 @@ async function runTimelineRestore(
             if (!isModCanonicalAuthorizationCurrent(authorization)) {
                 throw new Error('MOD activation authorization changed before timeline restore');
             }
+            const before = [...getGameEntryHistory()];
             const ok = await restoreMutation();
             if (!ok) {
                 throw new Error('restore mutation did not complete');
+            }
+            try {
+                rollbackProfileMemos(ws, before, getGameEntryHistory());
+            } catch (error) {
+                // The timeline itself is already restored. Say so instead of failing it halfway.
+                console.error('Character notes were not rolled back:', error);
+                vscode.window.showWarningMessage(t('extension.warning.profileMemoRollbackFailed'));
             }
             return true;
         });

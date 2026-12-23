@@ -172,6 +172,14 @@ assert(!SETTLEMENT_TILE_CODES || SETTLEMENT_TILE_CODES.every((code) => SETTLEMEN
             assert.strictEqual(new Set(cells).size, cells.length, `town ${k}: buildings do not overlap`);
         }
     }
+    // Two places may share a name, also when it is one the tile map files under plain floor.
+    for (const label of ['Blacksmith', 'Mill', '屋台', '朝市', 'Workshop', '工房']) {
+        for (const [x, y] of [[9, 9], [3, 3], [4, 3]]) {
+            const zones = [[3, 3], [x, y]].map(([zx, zy], i) => ({ id: `s${i}`, layerId: 'z0', label, x: zx, y: zy }));
+            const plan = buildSettlementTownPlan(buildSettlementViewSnapshot({ state: state('same'), layout: { version: 1, settlementId: 'same', layers: ['z0'], markers: [], zones } }));
+            assert(plan.buildings.filter((b) => b.label === label).length >= 2, `${label} at ${x},${y}: both places are built`);
+        }
+    }
     // Fully tiled map: small houses with one name, far apart, are separate houses.
     const tiles = [];
     for (let y = 0; y < 8; y++) { for (let x = 0; x < 8; x++) {

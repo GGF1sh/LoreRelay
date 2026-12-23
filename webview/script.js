@@ -21807,6 +21807,11 @@ function dioramaWaterAnimTick(now) {
         _dioramaWaterAnimHandle = null;
         return;
     }
+    // No size: another tab is open. The loop starts again with the next draw.
+    if (!document.getElementById('world-diorama-canvas')?.clientWidth) {
+        _dioramaWaterAnimHandle = null;
+        return;
+    }
     const elapsed = (now - _dioramaWaterAnimStart) / 1000;
     for (const mesh of t.waterMeshes) {
         const phase = elapsed * DIORAMA_WATER_BOB_SPEED + (mesh.userData.animPhase || 0);
@@ -22071,6 +22076,7 @@ function renderSettlementDioramaScene(snapshot) {
     syncTownViewControls(snapshot);
     renderDioramaOnce();
     startTownAnimation();
+    updateDioramaWaterAnimationState();
 }
 
 function renderSettlementDiorama() {
@@ -22254,14 +22260,16 @@ function initSettlementDioramaControls() {
         _dioramaDidDrag = false;
         // Left drag turns; right or middle drag, or Shift with the left button, moves.
         if (e.button) { e.preventDefault(); }
-        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
+        _dioramaDrag = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
         if (!_dioramaDrag) { return; }
+        // Released outside the view.
+        if (e.buttons === 0) { _dioramaDrag = null; return; }
         const dx = e.clientX - _dioramaDrag.x;
         const dy = e.clientY - _dioramaDrag.y;
-        if (Math.hypot(dx, dy) > 4) { _dioramaDidDrag = true; }
+        if (Math.hypot(e.clientX - _dioramaDrag.startX, e.clientY - _dioramaDrag.startY) > 4) { _dioramaDidDrag = true; }
         if (_dioramaDrag.pan) {
             const fov = _dioramaThree?.town ? TOWN_VIEW_FOV : 45;
             const perPixel = (2 * _dioramaOrbit.distance * Math.tan((fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
@@ -22284,7 +22292,14 @@ function initSettlementDioramaControls() {
     const stopPan = () => { if (panTimer !== null) { clearInterval(panTimer); panTimer = null; } };
     for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
         const btn = document.getElementById(`world-diorama-pan-${direction}`);
-        btn?.addEventListener('pointerdown', () => { stopPan(); panDioramaStep(direction); panTimer = setInterval(() => panDioramaStep(direction, 0.018), TOWN_FRAME_MS); });
+        btn?.addEventListener('pointerdown', (e) => {
+            stopPan();
+            if (e.button) { return; }
+            btn.setPointerCapture?.(e.pointerId); // so a release outside the view is reported too
+            panDioramaStep(direction);
+            panTimer = setInterval(() => { if (townCanvasOnScreen(canvas)) { panDioramaStep(direction, 0.018); } else { stopPan(); } }, TOWN_FRAME_MS);
+        });
+        btn?.addEventListener('lostpointercapture', stopPan);
         // The keyboard sends a click without a pointer.
         btn?.addEventListener('click', (e) => { if (e.detail === 0) { panDioramaStep(direction); } });
     }

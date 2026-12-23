@@ -114,13 +114,19 @@ function bresenham(x0: number, y0: number, x1: number, y1: number): Array<[numbe
 }
 
 /** Region behind each tile, kept beside the map: the map itself goes to the webview and must not name hidden regions. */
-const tileOwners = new WeakMap<TileOvermap, { ids: string[]; rows: number[][] }>();
+const tileOwners = new WeakMap<TileOvermap, { ids: string[]; rows: number[][]; ground: number[][] }>();
 
 /** Region a tile belongs to; null = open water of no region, undefined = not on this map. */
 export function tileOwnerRegionId(overmap: TileOvermap, tx: number, ty: number): string | null | undefined {
     const owners = tileOwners.get(overmap);
     const index = owners?.rows[ty]?.[tx];
     return index === undefined ? undefined : index < 0 ? null : owners?.ids[index];
+}
+
+/** Region whose area a tile lies in, also under open water. */
+export function tileGroundRegionId(overmap: TileOvermap, tx: number, ty: number): string | undefined {
+    const owners = tileOwners.get(overmap);
+    return owners?.ids[owners.ground[ty]?.[tx] ?? -1];
 }
 
 function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, size: number): TileOvermap {
@@ -144,9 +150,11 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
     const tileRows: string[] = [];
     /** ownerRows[y][x] = region index owning the tile, or -1 for ocean-border overrides. */
     const ownerRows: number[][] = [];
+    const groundRows: number[][] = [];
     for (let ty = 0; ty < rows; ty++) {
         let row = '';
         const ownerRow: number[] = [];
+        const groundRow: number[] = [];
         for (let tx = 0; tx < cols; tx++) {
             let bestIndex = 0;
             let bestScore = Infinity;
@@ -172,9 +180,11 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
             }
             row += bestCode;
             ownerRow.push(owner);
+            groundRow.push(bestIndex);
         }
         tileRows.push(row);
         ownerRows.push(ownerRow);
+        groundRows.push(groundRow);
     }
 
     const hazardTiles = new Map<RegionHazard, Array<[number, number]>>();
@@ -211,7 +221,7 @@ function buildTileOvermapFromSpec(spec: CartographyLayoutSpec, seed: number, siz
     }
 
     const overmap: TileOvermap = { cols, rows, seed, tileRows, roads, hazards };
-    tileOwners.set(overmap, { ids: spec.regions.map((r) => r.id), rows: ownerRows });
+    tileOwners.set(overmap, { ids: spec.regions.map((r) => r.id), rows: ownerRows, ground: groundRows });
     return overmap;
 }
 

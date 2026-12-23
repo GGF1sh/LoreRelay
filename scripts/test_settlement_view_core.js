@@ -489,6 +489,25 @@ if (!baseState) {
         if (!/secret/i.test(JSON.stringify(buildSettlementViewSnapshot({ state: secretState, layout, options: { revealHidden: true } })))) { fail('revealHidden still shows it'); }
     }
     ok('hidden places, notes, incidents and markers are not sent');
+
+    // The same for hidden people, stocks and incident ids, and for a layer that only holds hidden things.
+    const secretPeople = { ...parseSettlementState(baseState), residents: [{ npcId: 'hidden_spy' }], visitors: [{ npcId: 'hidden_envoy' }],
+        merchants: [{ npcId: 'hidden_fence', wares: [] }], stocks: [{ id: 'hidden_poison', amount: 0 }],
+        incidents: [{ id: 'hidden_cult', worldTurn: 1, kind: 'shrine', severity: 'info', resolved: false, text: 'x' }] };
+    const cellar = (extra) => parseSettlementLayout({ version: 1, settlementId: baseState.settlementId, layers: ['z0'], markers: [],
+        zones: [{ id: 'hall', layerId: 'z0', label: 'Hall', x: 3, y: 3 }, ...extra] });
+    const secret = cellar([{ id: 'hidden_tunnel', layerId: 'z-1', label: 'Tunnel', x: 4, y: 4 }]);
+    for (const layout of [undefined, secret]) {
+        if (/hidden_/.test(JSON.stringify(buildSettlementViewSnapshot({ state: secretPeople, layout })))) { fail('a hidden person, stock or incident reached the player view'); }
+        if (!/hidden_spy/.test(JSON.stringify(buildSettlementViewSnapshot({ state: secretPeople, layout, options: { revealHidden: true } })))) { fail('revealHidden still shows hidden people'); }
+    }
+    const shown = (layout, options) => buildSettlementViewSnapshot({ state: secretPeople, layout, options }).layers.map((l) => l.id);
+    if (shown(secret).includes('z-1')) { fail('a secret layer is listed'); }
+    if (!shown(secret, { revealHidden: true }).includes('z-1')) { fail('revealHidden lists the secret layer'); }
+    if (!shown(cellar([{ id: 'hidden_tunnel', layerId: 'z-1', label: 'T', x: 4, y: 4 }, { id: 'cellar', layerId: 'z-1', label: 'Cellar', x: 2, y: 2 }])).includes('z-1')) { fail('a known cellar with a secret stays listed'); }
+    const previews = (layout) => JSON.stringify(buildSettlementExpansionPreviews(secretPeople, layout));
+    if (previews(secret) !== previews(cellar([]))) { fail('expansion previews tell that a secret layer exists'); }
+    ok('hidden people, stocks, incident ids and secret layers are not sent');
 }
 
 if (failed > 0) {

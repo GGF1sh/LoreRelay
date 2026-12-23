@@ -99,6 +99,29 @@ for (let k = 0; k < 40; k++) {
     };
     assert.deepStrictEqual(twin('volcanic'), twin('snow'), `world ${k}: the hidden neighbour's biome does not leak`);
 }
+// The outer sea exists because some region has a coast. While that is unknown, nothing at the map's edge changes.
+{
+    let edges = 0;
+    for (let k = 0; k < 40; k++) {
+        const edge = (far) => {
+            const forge = world('plains', 'desert', 'volcanic');
+            forge.meta.worldSeed = `edge-${k}`;
+            forge.geography.regions[0].x = 60; forge.geography.regions[0].y = 60;
+            forge.geography.regions.push({ id: 'far', name: 'Far', type: 'other', biome: far, x: 900, y: 900 });
+            return forge;
+        };
+        const hidden = fogOf(['home']);
+        assert.deepStrictEqual(around(edge('coast'), hidden).rows, around(edge('snow'), hidden).rows, `world ${k}: a hidden coast does not show at the edge`);
+        if (codes(around(edge('coast'), fogOf(['home', 'far'])).rows).has('s')) { edges++; }
+    }
+    assert(edges > 0, 'the outer sea shows once a coast is known');
+
+    // A river or lake drawn on the map lies in the discovered region, coast or not.
+    const wet = world('plains');
+    const seaRows = Array.from({ length: 128 }, (_, y) => Array.from({ length: 128 }, (_, x) => (Math.abs(x - 63) < 12 && Math.abs(y - 63) < 12 ? '1' : '0')).join(''));
+    wet.geography.waterways = { seaRows, roads: [] };
+    assert(codes(around(wet, fogOf(['home'])).rows).has('s'), 'known inland water is drawn');
+}
 assert(!JSON.stringify(buildTileOvermap(world('plains'))).includes('east'), 'the map sent to the webview names no region');
 
 // --- the town always wins ------------------------------------------------------------------

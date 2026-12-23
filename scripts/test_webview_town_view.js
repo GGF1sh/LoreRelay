@@ -44,6 +44,8 @@ function createPage({ webgl = true, saved = null } = {}) {
     };
     const store = new Map(saved ? [['lorerelay.townView', JSON.stringify(saved)]] : []);
     const loaded = [];
+    const onWindow = {};
+    const timers = new Map();
     const sandbox = {
         console: { error() {}, warn() {}, log() {} },
         performance: { now: () => 0 }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
@@ -57,7 +59,9 @@ function createPage({ webgl = true, saved = null } = {}) {
     sandbox.window = sandbox;
     sandbox.innerHeight = 800;
     sandbox.WebGLRenderingContext = function WebGLRenderingContext() {};
-    sandbox.addEventListener = (type, fn) => { if (type === 'DOMContentLoaded') { loaded.push(fn); } };
+    sandbox.addEventListener = (type, fn) => { if (type === 'DOMContentLoaded') { loaded.push(fn); } (onWindow[type] = onWindow[type] || []).push(fn); };
+    sandbox.setInterval = (fn) => { timers.set(timers.size + 1, fn); return timers.size; };
+    sandbox.clearInterval = (id) => timers.delete(id);
     const context = vm.createContext(sandbox);
     const run = (code, name) => vm.runInContext(code, context, { filename: name });
     run(fs.readFileSync(path.join(root, 'webview', 'vendor', 'three.min.js'), 'utf8'), 'three.min.js');
@@ -68,7 +72,8 @@ function createPage({ webgl = true, saved = null } = {}) {
     };`);
     for (const file of ['86c-settlement-diorama.js', '86f-town-engine.js', ...kitFiles]) { run(read(file), file); }
     loaded.forEach((fn) => fn());
-    return { run, sandbox, store, el: (id) => sandbox.document.getElementById(id) };
+    const fireWindow = (type, event = {}) => { for (const fn of onWindow[type] || []) { fn(event); } };
+    return { run, sandbox, store, timers, fireWindow, el: (id) => sandbox.document.getElementById(id) };
 }
 
 function snapshot(options = { includeTown: true }) {
@@ -310,6 +315,49 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
     assert(at().x > home.x - 200 && Number.isFinite(at().x), 'the town cannot be lost');
     mover.el('world-diorama-zoom-reset').fire('click');
     assert.deepStrictEqual(at(), home, 'reset returns to the middle');
+
+    // A slow Shift+drag is still a drag: the click that ends it selects nothing.
+    const canvas = mover.el('world-diorama-canvas');
+    const mouse = (x, extra = {}) => ({ clientX: x, clientY: 10, button: 0, buttons: 1, shiftKey: true, preventDefault() {}, ...extra });
+    canvas.fire('mousedown', mouse(10));
+    for (let x = 12; x <= 60; x += 2) { mover.fireWindow('mousemove', mouse(x)); }
+    assert.notDeepStrictEqual(at(), home, 'the town moved');
+    mover.fireWindow('mouseup', mouse(60, { buttons: 0 }));
+    mover.run('_dioramaSelected = "kept"');
+    canvas.fire('click', mouse(60, { buttons: 0 }));
+    assert.strictEqual(mover.run('_dioramaSelected'), 'kept', 'no selection after a drag');
+    // Released outside the view: the next move without a button does not drag.
+    canvas.fire('mousedown', mouse(10));
+    const before2 = at();
+    mover.fireWindow('mousemove', mouse(200, { buttons: 0 }));
+    assert.deepStrictEqual(at(), before2, 'the drag ended outside');
+
+    // A held arrow button: only the main button, captured, and it ends by itself.
+    const arrow = mover.el('world-diorama-pan-left');
+    let captured = 0;
+    arrow.setPointerCapture = () => { captured++; };
+    arrow.fire('pointerdown', { button: 2, pointerId: 1 });
+    assert.strictEqual(mover.timers.size, 0, 'the right button does not move the town');
+    arrow.fire('pointerdown', { button: 0, pointerId: 1 });
+    assert.deepStrictEqual([mover.timers.size, captured], [1, 1]);
+    arrow.fire('lostpointercapture');
+    assert.strictEqual(mover.timers.size, 0, 'letting go stops it');
+    arrow.fire('pointerdown', { button: 0, pointerId: 1 });
+    canvas.clientWidth = 0;
+    [...mover.timers.values()].forEach((fn) => fn());
+    assert.strictEqual(mover.timers.size, 0, 'leaving the view stops it');
+
+    // The box view's water also rests while another tab is open.
+    const boxes = createPage({ saved: { view: 'box' } });
+    await show(boxes, snapshot());
+    assert.strictEqual(boxes.run('_dioramaThree.waterMeshes.length > 0 && _dioramaWaterAnimHandle !== null'), true, 'the water moves');
+    boxes.el('world-diorama-canvas').clientWidth = 0;
+    boxes.run('dioramaWaterAnimTick(1000)');
+    assert.strictEqual(boxes.run('_dioramaWaterAnimHandle'), null, 'no size: no loop');
+    boxes.el('world-diorama-canvas').clientWidth = 600;
+    boxes.run('renderSettlementDiorama()');
+    await flush();
+    assert.strictEqual(boxes.run('_dioramaWaterAnimHandle !== null'), true, 'open again: it moves again');
 
     console.log(`webview town view: all passed (${kits.map((k) => k.id).join(', ')})`);
 })().catch((error) => {

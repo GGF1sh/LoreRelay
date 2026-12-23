@@ -109,9 +109,39 @@ console.log('stateManager: all tests passed.');
     reset();
     assert.equal(commitGameState(validState, { mergeProfile: 'replace', navigationPublication: 'campaign-reset' }).ok, true);
     assert.equal(JSON.parse(fs.readFileSync(statePath)).world, undefined, 'new campaign can replace old position');
+    // A carried-out instruction leaves the file. Anything else on disk stays.
+    fs.writeFileSync(statePath, JSON.stringify({ ...original, profileUpdates: [{ characterId: 'npc_mina', dynamicProfile: 'A' }], other: 1 }));
+    assert.equal(commitGameState(original).ok, true);
+    assert.ok(JSON.parse(fs.readFileSync(statePath)).profileUpdates, 'a plain commit keeps disk keys');
+    assert.equal(commitGameState(original, { consumedKeys: ['profileUpdates'] }).ok, true);
+    assert.equal('profileUpdates' in JSON.parse(fs.readFileSync(statePath)), false, 'consumed instructions are not carried out again');
+    assert.deepEqual(JSON.parse(fs.readFileSync(statePath)).world, original.world);
+    for (const key of ['profileUpdates', 'npcMemoryUpdates']) {
+        assert.ok(fs.readFileSync(path.join(__dirname, '..', 'src', 'gameStateSync.ts'), 'utf8').includes(`consumedKeys: ['${key}']`));
+    }
     reset();
     fs.writeFileSync(path.join(workspace, '.water-navigation.json'), JSON.stringify({ version: 1, phase: 'prepared', worldHash: 'old', requestId: 'pending', writes: [], receipts: [] }));
     assert.equal(commitGameState(restored, { mergeProfile: 'replace', navigationPublication: 'timeline-restore' }).ok, false, 'pending navigation still blocks publication');
     assert.deepEqual(JSON.parse(fs.readFileSync(statePath)), original);
     console.log('stateManager: host publication intent, travel rejection and pending navigation passed.');
 }
+
+// Overlapping "open the game" requests make one panel.
+(async () => {
+    const assert = require('node:assert/strict');
+    const { singleFlight } = require('../out/singleFlight');
+    let runs = 0, finish;
+    const open = singleFlight(() => { runs++; return new Promise((resolve, reject) => { finish = { resolve, reject }; }); });
+    const both = [open(), open()];
+    assert.equal(runs, 1);
+    finish.resolve('panel');
+    assert.deepEqual(await Promise.all(both), ['panel', 'panel']);
+    const failing = open();
+    assert.equal(runs, 2, 'a later request runs again');
+    finish.reject(new Error('no'));
+    await assert.rejects(failing);
+    open();
+    assert.equal(runs, 3, 'a failure does not block the next request');
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.ts'), 'utf8'), /'textadventure\.openGame', singleFlight\(/);
+    console.log('singleFlight: overlapping opens share one run.');
+})().catch(error => { console.error(error); process.exit(1); });

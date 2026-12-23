@@ -460,7 +460,7 @@ function startReliefMotion() {
 
 function reliefTick(now) {
     _reliefFrame = null;
-    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief') { return; }
+    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !reliefEl('canvas').clientWidth) { return; }
     if (now - _reliefLast >= TOWN_FRAME_MS && townCanvasOnScreen(reliefEl('canvas'))) {
         _reliefLast = now;
         _relief.model.animate(now / 1000);
@@ -534,7 +534,14 @@ window.addEventListener('DOMContentLoaded', () => {
     const stopPan = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
     for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
         const btn = reliefEl(`pan-${direction}`);
-        btn?.addEventListener('pointerdown', () => { stopPan(); pan(direction, 0.05); timer = setInterval(() => pan(direction, 0.015), TOWN_FRAME_MS); });
+        btn?.addEventListener('pointerdown', (e) => {
+            stopPan();
+            if (e.button) { return; }
+            btn.setPointerCapture?.(e.pointerId); // so a release outside the view is reported too
+            pan(direction, 0.05);
+            timer = setInterval(() => { if (townCanvasOnScreen(canvas)) { pan(direction, 0.015); } else { stopPan(); } }, TOWN_FRAME_MS);
+        });
+        btn?.addEventListener('lostpointercapture', stopPan);
         btn?.addEventListener('click', (e) => { if (e.detail === 0) { pan(direction, 0.05); } });
     }
     for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
@@ -554,6 +561,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('mousemove', (e) => {
         const d = _reliefDrag;
         if (!d) { return; }
+        if (e.buttons === 0) { _reliefDrag = null; return; } // released outside the view
         const dx = e.clientX - d.x;
         const dy = e.clientY - d.y;
         if (Math.hypot(dx, dy) > 4) { d.moved = true; }
@@ -585,7 +593,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => {
             if (worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !stage.clientWidth) { return; }
-            if (_relief && _relief.model) { sizeRelief(); renderRelief(); } else { drawTileOvermap(); }
+            if (_relief && _relief.model) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
         }).observe(stage);
     }
 });

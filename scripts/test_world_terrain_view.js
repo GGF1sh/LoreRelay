@@ -35,7 +35,7 @@ const world = (hidden = {}) => ({
     factions: [], history: [],
 });
 const fogOf = (discovered, rumored = []) => ({ discoveredRegionIds: discovered, rumoredRegionIds: rumored, visitedLocationIds: [] });
-const terrain = (forge, fog) => buildWorldTerrainView(buildTileOvermap(forge), fog);
+const terrain = (forge, fog) => buildWorldTerrainView(forge, buildTileOvermap(forge), fog);
 
 // --- what leaves the host -------------------------------------------------------
 const all = terrain(world(), fogOf(['coast', 'wood', 'secret']));
@@ -53,6 +53,29 @@ assert.ok(none.codes.every((row) => [...row].every((c) => c === UNKNOWN_TERRAIN_
 // The hidden region may be anything: the player's map is the same.
 const other = terrain(world({ biome: 'snow', type: 'snow', dangerLevel: 1, hazards: [], name: 'Else' }), fogOf(['coast'], ['wood']));
 assert.deepStrictEqual({ ...other, seed: 0 }, { ...part, seed: 0 });
+
+// A coast nobody has heard of does not show as sea at the edge of known land.
+let outerSea = 0;
+for (let k = 0; k < 24; k++) {
+    const edge = (biome) => {
+        const forge = world({ biome, type: biome, hazards: [], x: 900, y: 900 });
+        forge.meta.worldSeed = `edge-${k}`;
+        Object.assign(forge.geography.regions[0], { type: 'plains', biome: 'plains', x: 60, y: 60 });
+        return forge;
+    };
+    const hidden = fogOf(['coast'], ['wood']);
+    assert.deepStrictEqual(terrain(edge('coast'), hidden), terrain(edge('snow'), hidden), `world ${k}: the hidden coast stays hidden`);
+    if (terrain(edge('coast'), fogOf(['coast', 'secret'])).codes.join('').includes('s')) { outerSea++; }
+}
+assert.ok(outerSea > 0, 'the outer sea shows once a coast is known');
+// Water drawn on the map is known where its region is.
+{
+    const wet = world({ biome: 'snow', type: 'snow' });
+    Object.assign(wet.geography.regions[0], { type: 'plains', biome: 'plains' });
+    wet.geography.waterways = { roads: [], seaRows: Array.from({ length: 128 }, () => '1'.repeat(128)) };
+    const seen = terrain(wet, fogOf(['coast'])).codes.join('');
+    assert.deepStrictEqual([...new Set(seen)].sort(), [UNKNOWN_TERRAIN_CODE, 's']);
+}
 
 // A region without coordinates: overlay markers follow the layout instead of piling up in the corner.
 const loose = world({ x: undefined, y: undefined });
@@ -121,5 +144,43 @@ assert.deepStrictEqual(json(`describeWorldPoint(__msg, ${at('lair')})`), { title
 const glade = json(`describeWorldPoint(__msg, ${at('glade')})`);
 assert.strictEqual(glade.title, 'webview.world.terrainRumoredPlace');
 assert.strictEqual(glade.placeId, undefined);
+
+// --- the 3D map's controls end by themselves -------------------------------------
+{
+    const listeners = { window: {} };
+    const element = (id) => {
+        const on = listeners[id] = {};
+        return { clientWidth: 600, clientHeight: 400, style: {}, addEventListener: (type, fn) => { (on[type] = on[type] || []).push(fn); }, setPointerCapture() { on.captured = true; },
+            getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 400, width: 600, height: 400 }) };
+    };
+    const elements = new Map();
+    const timers = new Map();
+    const page = { ...sandbox, document: { createElement: make, addEventListener() {}, getElementById: (id) => { if (!elements.has(id)) { elements.set(id, element(id)); } return elements.get(id); } },
+        window: { innerHeight: 800, addEventListener: (type, fn) => { (listeners.window[type] = listeners.window[type] || []).push(fn); } },
+        setInterval: (fn) => { timers.set(1, fn); return 1; }, clearInterval: (id) => timers.delete(id), requestAnimationFrame: () => 7, cancelAnimationFrame() {} };
+    const relief = new Function(...Object.keys(page), `${source}\nreturn (code) => eval(code);`)(...Object.values(page));
+    const code = fs.readFileSync(path.join(modules, '86i-world-relief.js'), 'utf8');
+    const setup = code.slice(code.lastIndexOf("window.addEventListener('DOMContentLoaded', () => {")).replace("window.addEventListener('DOMContentLoaded', () => {", '(() => {').replace(/\}\);\s*$/, '})();');
+    relief(setup);
+    const id = (name) => relief(`reliefEl('${name}')`) && [...elements].find(([, el]) => el === relief(`reliefEl('${name}')`))[0];
+    const fire = (where, type, event = {}) => (listeners[where][type] || []).forEach((fn) => fn({ preventDefault() {}, button: 0, buttons: 1, pointerId: 1, clientX: 0, clientY: 0, ...event }));
+    const arrow = id('pan-left');
+    fire(arrow, 'pointerdown', { button: 2 });
+    assert.strictEqual(timers.size, 0, 'the right button does not move the map');
+    fire(arrow, 'pointerdown');
+    assert.ok(timers.size === 1 && listeners[arrow].captured);
+    fire(arrow, 'lostpointercapture');
+    assert.strictEqual(timers.size, 0);
+    fire(arrow, 'pointerdown');
+    relief("reliefEl('canvas')").clientWidth = 0;
+    timers.get(1)();
+    assert.strictEqual(timers.size, 0, 'leaving the view stops it');
+    relief('_reliefView = { yaw: 0, pitch: 40, distance: 30, x: 5, y: 0, z: 5 }');
+    fire(id('canvas'), 'mousedown');
+    fire('window', 'mousemove', { buttons: 0, clientX: 90 });
+    assert.strictEqual(relief('_reliefDrag'), null, 'a release outside the view ends the drag');
+    relief("_worldMapStyle = 'relief'; _relief = { model: { hasMotion: true } }; reliefTick(1000)");
+    assert.strictEqual(relief('_reliefFrame'), null, 'no size: no loop');
+}
 
 console.log('test_world_terrain_view: all assertions passed');

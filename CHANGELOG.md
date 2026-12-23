@@ -14,12 +14,18 @@
 - Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.
 - Settlement view: buildings no longer vanish when a market or workshop is next to them or two places share a cell; plural names such as Quarters and Barracks are recognised. Inns, towers and same-named places are kept too, markers follow the place they name, and `hidden_` structures and markers are no longer sent to the view. Saved layouts are unchanged.
 - Five more 3D town style kits: cyberpunk, wasteland (also zombie worlds), dark fantasy (also horror), frontier colony (sci-fi) and steampunk. Each world theme now picks its own kit; a kit can tint the ground and use neon. The box view keeps its colours.
+- Settlement view: hidden people, stocks, incidents and layers that only hold hidden places are no longer sent to the view; two places with the same name are both built; an undiscovered coast no longer shows at the edge of the land, and known rivers and lakes do.
 - 3D view: the camera can move over the town (arrow buttons, arrow keys, right-drag or Shift+drag); Reset returns to the middle. Markets line the edge of their square and spill into the streets as single and double stalls. New Chinese and scrap-metal stalls; colony street lights now glow.
 
 ## [1.92.0] - 2026-12-20
 
 ### Fixed (second review)
 - Memories and promises that came out of a whisper, thought or covert act now tell the GM who shares them, in the same line. The GM is told what the private tags mean and how to record who knows what. An old whisper no longer decides who is being addressed. Undo also removes the undone player line, removes an unanswered line by itself, and keeps corrections the player wrote about earlier turns. Memories alone no longer block regenerating; adventures with characters or world ledgers still do not regenerate, so that trades cannot run twice.
+- Grok GM: the first message after a long pause no longer fails on the model check. LoreRelay reconnects once before anything is sent; a second mismatch is still refused.
+- Opening the game view while it is already opening no longer makes a second view that handled every action twice. Character-note and NPC-memory updates written straight into `game_state.json` are applied once instead of on every refresh.
+- Undo, rewind and checkpoint restore now also put back the note the GM keeps about each character, so an undone whisper is not remembered. Notes written before this version have no history and stay as they are. The GM is told that such a note is that character's own knowledge. Checkpoints now hold these notes too, archiving old turns into a saga keeps them, and with Git Timeline each branch keeps its own. A malformed note from the GM is skipped instead of reporting an accepted turn as failed, and a damaged notes file is never saved into a checkpoint as empty notes.
+- A player line saved several times by an older version no longer reappears later in the chat. The same words said again after another line stay a separate line.
+- Grok GM: the reasoning effort can be set to low, medium or high (`textAdventure.gmBridge.grokEffort`, also asked when connecting). The default is medium; it was always high before.
 
 ### Added
 - Five utterance scopes: public speech, inner thought, whisper, covert action, and a GM direction. A whisper must name one known character or NPC. An unknown or ambiguous addressee is kept as a draft and is not sent as ordinary speech. Companions outside the addressee do not receive the secret, and a later send cannot downgrade the frozen scope.

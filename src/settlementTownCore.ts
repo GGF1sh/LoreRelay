@@ -5,7 +5,7 @@
 // building a lot with a free side to face, and links the lots with roads. A view that already
 // describes every tile ("dense") keeps its own roads and lot sizes.
 
-import type { SettlementTileCode, SettlementViewMarkerKind, SettlementViewSnapshot } from './settlementViewCore';
+import { inferTileCode, type SettlementTileCode, type SettlementViewMarkerKind, type SettlementViewSnapshot } from './settlementViewCore';
 import { buildTownLand, type SettlementSurroundings, type SettlementTownLand } from './settlementLandCore';
 import { hashStringToSeed } from './tileOvermapCore';
 
@@ -260,8 +260,9 @@ function collectSparseSites(tiles: Site[]): Site[] {
     for (const group of groups.values()) {
         const solid = group.filter((t) => t.code !== 'floor');
         if (solid.length) { out.push(...solid); continue; }
-        const type = settlementBuildingType('floor', group[0].label);
-        if (type !== 'market' && type !== 'workshop') { out.push(...group); continue; }
+        // Only these two are painted with an apron; any other name on plain floor is one place per tile.
+        const painted = inferTileCode(group[0].label);
+        if (painted !== 'market' && painted !== 'workshop') { out.push(...group); continue; }
         // Its centre tile was painted over by a neighbour; the place still exists.
         const cx = group.reduce((s, t) => s + t.x, 0) / group.length;
         const cy = group.reduce((s, t) => s + t.y, 0) / group.length;

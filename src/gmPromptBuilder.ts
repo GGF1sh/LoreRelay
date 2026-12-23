@@ -7,6 +7,8 @@ import {
 } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import * as fs from 'fs';
+import { recordProfileMemoChanges } from './profileMemoJournal';
+import { CHARACTER_NOTE_PRIVACY } from './memoryBank';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { appendActiveModLorebookEntries } from './mods/modActivationGateHost';
@@ -560,6 +562,7 @@ function formatMemoryPromptFromChunks(matches: MemoryChunk[], maxCharsPerMatch: 
     }
     for (const m of matches) {
         parts.push(`--- ${m.label || m.id} (${m.source}) ---`);
+        if (m.source === 'dynamic_profile') { parts.push(`(${CHARACTER_NOTE_PRIVACY})`); }
         // An old answer may be immediately followed by a player correction.
         // Preserve that discourse boundary within the same per-match budget;
         // never identify or register a person by guessing from the latest name.
@@ -688,6 +691,7 @@ export function buildPartyPromptContextFromData(
         }
         if (dynProfiles[id]) {
             pushField('Dynamic memory', dynProfiles[id], policy.dynamicProfileChars);
+            lines.push(`(${CHARACTER_NOTE_PRIVACY})`);
         }
     };
     if (players.length > 0) {
@@ -2653,13 +2657,14 @@ Please ensure your next narration aligns with these visual elements (e.g., chara
     return `[Vision Context]\n*A scene image is present; VLM analysis is in progress and will be available on a later turn.*`;
 }
 
-export function processProfileUpdates(updates: ProfileUpdate[]): void {
+export function processProfileUpdates(updates: ProfileUpdate[], entryId?: string): void {
     const charDir = getCharactersDir();
     if (!charDir || updates.length === 0) {
         return;
     }
     const dynPath = path.join(charDir, 'dynamic_profiles.json');
     let dynProfiles = loadDynamicProfiles();
+    const notes: Record<string, string> = {};
     let changed = false;
     for (const up of updates as unknown[]) {
         if (typeof up !== 'object' || up === null) {
@@ -2672,10 +2677,12 @@ export function processProfileUpdates(updates: ProfileUpdate[]): void {
                 continue;
             }
             dynProfiles[record.characterId] = dynamicProfile;
+            notes[record.characterId] = dynamicProfile;
             changed = true;
         }
     }
     if (changed) {
+        if (entryId) { recordProfileMemoChanges(path.dirname(charDir), entryId, notes); }
         writeJsonAtomic(dynPath, dynProfiles);
         getGmBridgeOutputChannel().appendLine(
             `[Dynamic Profiles] Updated memory for ${updates.length} character(s).`

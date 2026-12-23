@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { NARRATIVE_MEMORY_INSTRUCTION } from './narrativeMemoryCore';
+import { applyGmProfileUpdates } from './profileMemoJournal';
 import * as fs from 'fs';
 import * as path from 'path';
 import { cancelGmConnection, isGmConnectionBusy, runConnectedGmCandidate } from './gmConnectionHost';
@@ -932,24 +933,6 @@ function vscodeLmLoadDiceLedger(wsPath: string): DiceLedgerEntry[] | undefined {
     }
 }
 
-function vscodeLmProcessProfileUpdates(wsPath: string, llmJson: VscodeLmGmJson | null): void {
-    const profileUpdates = llmJson?.profileUpdates;
-    if (!profileUpdates || profileUpdates.length === 0) {
-        return;
-    }
-    const dynPath = path.join(wsPath, 'characters', 'dynamic_profiles.json');
-    let profiles: Record<string, string> = {};
-    if (fs.existsSync(dynPath)) {
-        try { profiles = JSON.parse(fs.readFileSync(dynPath, 'utf-8')); } catch { /* ignore */ }
-    }
-    for (const up of profileUpdates) {
-        if (up.characterId && up.dynamicProfile) {
-            profiles[up.characterId] = up.dynamicProfile;
-        }
-    }
-    writeJsonAtomic(dynPath, profiles);
-}
-
 /** Write turn_result.json for the extension pipeline (no direct game_state.json merge). */
 function vscodeLmWriteTurnResult(
     wsPath: string,
@@ -970,7 +953,7 @@ function vscodeLmWriteTurnResult(
     const narrative = stripVscodeLmJsonBlock(withDice);
     const turnId = vscodeLmNextTurnId(wsPath);
 
-    vscodeLmProcessProfileUpdates(wsPath, llmJson);
+    applyGmProfileUpdates(wsPath, turnId, llmJson?.profileUpdates);
 
     const hint = `${playerAction}\n${narrative}`;
     const triggeredLore = getTriggeredLoreLabels(hint);
@@ -1251,7 +1234,7 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
                 promptReceipt: buildTurnResultPromptReceiptMeta(receipt),
             });
         }, () => { vscode.window.setStatusBarMessage('GM: 応答中（未確定）'); },
-        () => { vscodeLmProcessProfileUpdates(workspace, acceptedJson); }, provider);
+        () => { applyGmProfileUpdates(workspace, turnId, (acceptedJson as VscodeLmGmJson | null)?.profileUpdates); }, provider);
         pendingDiceLedgerWritten = false;
         requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', success: accepted });
         return accepted;

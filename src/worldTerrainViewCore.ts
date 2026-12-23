@@ -4,8 +4,9 @@
 // player does not know is left out here, before it is sent: no biome, no road, no hazard, no region id.
 
 import type { FogViewPayload } from './fogOfWarCore';
-import { tileOwnerRegionId, type TileOvermap } from './tileOvermapCore';
-import type { RegionHazard } from './worldForgeCore';
+import { buildCartographyLayoutSpec } from './cartographyLayoutCore';
+import { TILE_BIOME_CODES, tileGroundRegionId, tileOwnerRegionId, type TileOvermap } from './tileOvermapCore';
+import type { RegionHazard, WorldForge } from './worldForgeCore';
 
 /** Land the player knows nothing about. */
 export const UNKNOWN_TERRAIN_CODE = '?';
@@ -27,14 +28,25 @@ export interface WorldTerrainView {
     hazards: Array<{ hazard: RegionHazard; tiles: Array<[number, number]> }>;
 }
 
-export function buildWorldTerrainView(overmap: TileOvermap, fog: FogViewPayload): WorldTerrainView {
+export function buildWorldTerrainView(forge: WorldForge, overmap: TileOvermap, fog: FogViewPayload): WorldTerrainView {
     const { cols, rows, seed } = overmap;
     const discovered = new Set(fog.discoveredRegionIds);
     const rumored = new Set(fog.rumoredRegionIds);
     const regions: WorldTerrainView['regions'] = [];
     const indexById = new Map<string, number>();
-    const ownerAt = (x: number, y: number) => tileOwnerRegionId(overmap, x, y);
     const isKnown = (id: string | null | undefined): id is string => Boolean(id) && (discovered.has(id as string) || rumored.has(id as string));
+    const biomes = new Map(buildCartographyLayoutSpec(forge).regions.map((r) => [r.id, r.biome]));
+    const knowsSea = [...biomes].some(([id, biome]) => isKnown(id) && (biome === 'sea' || biome === 'coast'));
+    /** The outer sea only exists because some region has a coast. Until one is known, the land under it is shown. */
+    const ownerAt = (x: number, y: number): string | null | undefined => {
+        const id = tileOwnerRegionId(overmap, x, y);
+        return id === null && !knowsSea ? tileGroundRegionId(overmap, x, y) : id;
+    };
+    const codeAt = (x: number, y: number): string => {
+        const under = tileOwnerRegionId(overmap, x, y) === null && !knowsSea && !forge.geography.waterways;
+        const biome = under ? biomes.get(tileGroundRegionId(overmap, x, y) ?? '') : undefined;
+        return under ? (biome && TILE_BIOME_CODES[biome]) || TILE_BIOME_CODES.other : overmap.tileRows[y][x];
+    };
 
     const nearKnownLand = (x: number, y: number): boolean => {
         for (let dy = -SEA_VIEW_TILES; dy <= SEA_VIEW_TILES; dy++) {
@@ -61,7 +73,7 @@ export function buildWorldTerrainView(overmap: TileOvermap, fog: FogViewPayload)
                     indexById.set(id, index);
                     regions.push({ id, rumored: !discovered.has(id) });
                 }
-                codeRow += overmap.tileRows[y][x];
+                codeRow += codeAt(x, y);
                 ownerRow += String.fromCharCode(48 + index);
             } else {
                 codeRow += id === null && nearKnownLand(x, y) ? overmap.tileRows[y][x] : UNKNOWN_TERRAIN_CODE;

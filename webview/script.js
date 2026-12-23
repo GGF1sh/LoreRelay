@@ -1087,22 +1087,36 @@ function samePlayerCopy(localEntry, hostEntry) {
   return localContent === localU.text || playerEntryContent(hostEntry) === hostU.text;
 }
 
+/** Saved repeats of one player line that share a bubble with a later copy. */
+const mergedPlayerEntryIds = new Set();
+
 /** Point an optimistic bubble at the host id so a different id does not draw a second copy. */
-function adoptUnansweredPlayerCopy(hostEntry) {
+function adoptUnansweredPlayerCopy(hostEntry, hostIds) {
   if (!hostEntry || hostEntry.role !== 'user' || typeof hostEntry.id !== 'string' || !hostEntry.id) return false;
-  const matches = [];
+  let matches = [];
+  let between = false;
   for (let i = messageHistory.length - 1; i >= 0; i--) {
     const entry = messageHistory[i];
     if (isNonAnswerStatusEntry(entry)) continue;
     if (!entry || entry.role !== 'user') break;
     if (entry.id === hostEntry.id) return false;
-    if (samePlayerCopy(entry, hostEntry)) matches.push(i);
+    if (samePlayerCopy(entry, hostEntry)) {
+      // Another line came after this one, so the same words further down are a later line of their own.
+      if (between) matches = [];
+      between = false;
+      matches.push(i);
+    } else {
+      if (hostIds && hostIds.has(entry.id)) break;
+      between = true;
+    }
   }
   if (matches.length === 0) return false;
   const keepIndex = matches[matches.length - 1];
   const keep = messageHistory[keepIndex];
   const oldId = keep.id;
   keep.id = hostEntry.id;
+  // Saved by the host too, but shown as one bubble. Without this it would come back at the end of the chat.
+  if (hostIds && oldId !== hostEntry.id && hostIds.has(oldId)) mergedPlayerEntryIds.add(oldId);
   if (oldId && oldId !== hostEntry.id && document.getElementById) {
     const el = document.getElementById(`msg-${oldId}`);
     if (el) el.id = `msg-${hostEntry.id}`;
@@ -1111,6 +1125,7 @@ function adoptUnansweredPlayerCopy(hostEntry) {
   for (const index of removeIndexes) {
     const removed = messageHistory[index];
     messageHistory.splice(index, 1);
+    if (hostIds && removed && hostIds.has(removed.id)) mergedPlayerEntryIds.add(removed.id);
     if (removed && removed.id && removed.id !== hostEntry.id && document.getElementById) {
       const el = document.getElementById(`msg-${removed.id}`);
       if (el && el.remove) el.remove();
@@ -1180,12 +1195,15 @@ function applyGameState(state, fullHistory) {
       messageHistory = [];
       chatLog.innerHTML = '';
       seenHiddenDiceIds.clear();
+      mergedPlayerEntryIds.clear();
     }
+    const hostIds = new Set(state.entries.map(e => e && e.id));
     const existingIds = new Set(messageHistory.map(m => m.id));
     let lastAddedEntry = null;
     for (const entry of state.entries) {
+      if (entry && mergedPlayerEntryIds.has(entry.id)) continue;
       if (!existingIds.has(entry.id)) {
-        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry)) {
+        if (entry && entry.role === 'user' && adoptUnansweredPlayerCopy(entry, hostIds)) {
           existingIds.add(entry.id);
         } else {
           messageHistory.push(entry);
@@ -21795,6 +21813,11 @@ function dioramaWaterAnimTick(now) {
         _dioramaWaterAnimHandle = null;
         return;
     }
+    // No size: another tab is open. The loop starts again with the next draw.
+    if (!document.getElementById('world-diorama-canvas')?.clientWidth) {
+        _dioramaWaterAnimHandle = null;
+        return;
+    }
     const elapsed = (now - _dioramaWaterAnimStart) / 1000;
     for (const mesh of t.waterMeshes) {
         const phase = elapsed * DIORAMA_WATER_BOB_SPEED + (mesh.userData.animPhase || 0);
@@ -22059,6 +22082,7 @@ function renderSettlementDioramaScene(snapshot) {
     syncTownViewControls(snapshot);
     renderDioramaOnce();
     startTownAnimation();
+    updateDioramaWaterAnimationState();
 }
 
 function renderSettlementDiorama() {
@@ -22242,14 +22266,16 @@ function initSettlementDioramaControls() {
         _dioramaDidDrag = false;
         // Left drag turns; right or middle drag, or Shift with the left button, moves.
         if (e.button) { e.preventDefault(); }
-        _dioramaDrag = { x: e.clientX, y: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
+        _dioramaDrag = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, yaw: _dioramaOrbit.yaw, pitch: _dioramaOrbit.pitch, pan: Boolean(e.button) || e.shiftKey === true };
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
         if (!_dioramaDrag) { return; }
+        // Released outside the view.
+        if (e.buttons === 0) { _dioramaDrag = null; return; }
         const dx = e.clientX - _dioramaDrag.x;
         const dy = e.clientY - _dioramaDrag.y;
-        if (Math.hypot(dx, dy) > 4) { _dioramaDidDrag = true; }
+        if (Math.hypot(e.clientX - _dioramaDrag.startX, e.clientY - _dioramaDrag.startY) > 4) { _dioramaDidDrag = true; }
         if (_dioramaDrag.pan) {
             const fov = _dioramaThree?.town ? TOWN_VIEW_FOV : 45;
             const perPixel = (2 * _dioramaOrbit.distance * Math.tan((fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
@@ -22272,7 +22298,14 @@ function initSettlementDioramaControls() {
     const stopPan = () => { if (panTimer !== null) { clearInterval(panTimer); panTimer = null; } };
     for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
         const btn = document.getElementById(`world-diorama-pan-${direction}`);
-        btn?.addEventListener('pointerdown', () => { stopPan(); panDioramaStep(direction); panTimer = setInterval(() => panDioramaStep(direction, 0.018), TOWN_FRAME_MS); });
+        btn?.addEventListener('pointerdown', (e) => {
+            stopPan();
+            if (e.button) { return; }
+            btn.setPointerCapture?.(e.pointerId); // so a release outside the view is reported too
+            panDioramaStep(direction);
+            panTimer = setInterval(() => { if (townCanvasOnScreen(canvas)) { panDioramaStep(direction, 0.018); } else { stopPan(); } }, TOWN_FRAME_MS);
+        });
+        btn?.addEventListener('lostpointercapture', stopPan);
         // The keyboard sends a click without a pointer.
         btn?.addEventListener('click', (e) => { if (e.detail === 0) { panDioramaStep(direction); } });
     }
@@ -27911,7 +27944,7 @@ function startReliefMotion() {
 
 function reliefTick(now) {
     _reliefFrame = null;
-    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief') { return; }
+    if (!_relief || !_relief.model || worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !reliefEl('canvas').clientWidth) { return; }
     if (now - _reliefLast >= TOWN_FRAME_MS && townCanvasOnScreen(reliefEl('canvas'))) {
         _reliefLast = now;
         _relief.model.animate(now / 1000);
@@ -27985,7 +28018,14 @@ window.addEventListener('DOMContentLoaded', () => {
     const stopPan = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
     for (const direction of Object.keys(DIORAMA_PAN_STEPS)) {
         const btn = reliefEl(`pan-${direction}`);
-        btn?.addEventListener('pointerdown', () => { stopPan(); pan(direction, 0.05); timer = setInterval(() => pan(direction, 0.015), TOWN_FRAME_MS); });
+        btn?.addEventListener('pointerdown', (e) => {
+            stopPan();
+            if (e.button) { return; }
+            btn.setPointerCapture?.(e.pointerId); // so a release outside the view is reported too
+            pan(direction, 0.05);
+            timer = setInterval(() => { if (townCanvasOnScreen(canvas)) { pan(direction, 0.015); } else { stopPan(); } }, TOWN_FRAME_MS);
+        });
+        btn?.addEventListener('lostpointercapture', stopPan);
         btn?.addEventListener('click', (e) => { if (e.detail === 0) { pan(direction, 0.05); } });
     }
     for (const type of ['pointerup', 'pointercancel', 'blur']) { window.addEventListener(type, stopPan); }
@@ -28005,6 +28045,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('mousemove', (e) => {
         const d = _reliefDrag;
         if (!d) { return; }
+        if (e.buttons === 0) { _reliefDrag = null; return; } // released outside the view
         const dx = e.clientX - d.x;
         const dy = e.clientY - d.y;
         if (Math.hypot(dx, dy) > 4) { d.moved = true; }
@@ -28036,7 +28077,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => {
             if (worldMapMode !== 'tile' || _worldMapStyle !== 'relief' || !stage.clientWidth) { return; }
-            if (_relief && _relief.model) { sizeRelief(); renderRelief(); } else { drawTileOvermap(); }
+            if (_relief && _relief.model) { sizeRelief(); renderRelief(); startReliefMotion(); } else { drawTileOvermap(); }
         }).observe(stage);
     }
 });

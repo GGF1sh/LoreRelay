@@ -227,6 +227,7 @@
   "extension.warning.noHistoryToCheckpoint": "No adventure history to save as a checkpoint.",
   "extension.warning.noHistoryToUndo": "No history available to undo.",
   "extension.warning.noTurnToRegenerate": "No previous player action to regenerate from.",
+  "extension.warning.profileMemoRollbackFailed": "The conversation was rewound, but the characters' notes could not be put back. They may still mention the removed turn.",
   "extension.warning.regenerateRequiresCheckpoint": "Regeneration is blocked for this campaign because it could repeat a purchase or other committed action. Edit the message to correct narration, or restore a checkpoint from before the action to roll back the game.",
   "extension.warning.openRouterEmptyKey": "OpenRouter API key was empty. Nothing was saved.",
   "extension.warning.openRouterLegacyKey": "OpenRouter API key is still stored in VS Code settings. Use \"LoreRelay: Set OpenRouter API Key\" to store it in SecretStorage.",

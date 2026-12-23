@@ -4,7 +4,7 @@ import * as path from 'path';
 import { randomUUID, createHash } from 'crypto';
 import { CodexGmClient } from './codexGmClient';
 import { AntigravityGmClient } from './antigravityGmClient';
-import { GrokGmClient } from './grokGmClient';
+import { GrokGmClient, type GrokGmEffort } from './grokGmClient';
 import { DeepSeekGmClient } from './deepSeekGmClient';
 import { ClaudeGmClient } from './claudeGmClient';
 import { GmCandidateGate, formatGmConnectionError, type GmConnectionWitness, type GmConnectionAdapter, type ConnectedGmProvider } from './gmConnectionCore';
@@ -84,6 +84,11 @@ function connectionDirectories(provider: ConnectedGmProvider) {
     return { profileDirectory, workingDirectory };
 }
 
+function grokEffort(): GrokGmEffort {
+    const value = vscode.workspace.getConfiguration('textAdventure').get<string>('gmBridge.grokEffort', 'medium');
+    return value === 'low' || value === 'high' ? value : 'medium';
+}
+
 function makeClient(profile: Profile, provider: ConnectedGmProvider): GmConnectionAdapter {
     const options = { ...profile, ...connectionDirectories(provider) };
     if (provider === 'deepseek-api') {
@@ -97,7 +102,7 @@ function makeClient(profile: Profile, provider: ConnectedGmProvider): GmConnecti
                 vscode.window.setStatusBarMessage(text, 30_000);
             } });
     }
-    if (provider === 'grok-acp') return new GrokGmClient(options);
+    if (provider === 'grok-acp') return new GrokGmClient({ ...options, effort: grokEffort() });
     return provider === 'codex-app-server' ? new CodexGmClient(options)
         : provider === 'antigravity-cli' ? new AntigravityGmClient(options) : new ClaudeGmClient(options);
 }
@@ -252,9 +257,18 @@ export async function configureGrokGm(): Promise<void> {
             prompt: '大文字・小文字とハイフンを含め、正確なIDを入力してください。',
             validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : '正確なモデルIDを入力してください。' });
         if (!model || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
+        const current = grokEffort();
+        const efforts: Array<{ label: string; effort: GrokGmEffort; description: string }> = [
+            { label: '中', effort: 'medium', description: 'おすすめ。速さと丁寧さのバランス' },
+            { label: '低', effort: 'low', description: '返事がいちばん速い' },
+            { label: '高', effort: 'high', description: 'じっくり考える。返事に数分かかることがある' }];
+        efforts.sort((a, b) => Number(b.effort === current) - Number(a.effort === current));
+        const effort = await vscode.window.showQuickPick(efforts, { title: '考える深さ（Effort）',
+            placeHolder: 'あとからVS Codeの設定「Grok Effort」でも変えられます' });
+        if (!effort || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         profile.model = model;
         client.dispose();
-        client = new GrokGmClient({ ...profile, ...connectionDirectories('grok-acp') });
+        client = new GrokGmClient({ ...profile, effort: effort.effort, ...connectionDirectories('grok-acp') });
         let status = await client.initialize();
         if (status === 'login_required') {
             const launch = client.loginLaunch();
@@ -266,13 +280,14 @@ export async function configureGrokGm(): Promise<void> {
                 const check = await vscode.window.showInformationMessage(
                     '専用ターミナルの公式案内からGrokにログインしてください。完了後に認証状態を確認します。', 'ログインを確認');
                 if (!check || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
-                client = new GrokGmClient({ ...profile, ...connectionDirectories('grok-acp') });
+                client = new GrokGmClient({ ...profile, effort: effort.effort, ...connectionDirectories('grok-acp') });
                 status = await client.initialize();
                 if (status !== 'ready') client.dispose();
             }
         }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(grokProfileKey, profile);
+        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.grokEffort', effort.effort, vscode.ConfigurationTarget.Workspace);
         await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'grok-acp', vscode.ConfigurationTarget.Workspace);
         void vscode.window.showInformationMessage('Grok GM: 認証とモデル設定を確認済み。実モデルの応答は次のゲーム入力で確認します。');
     } catch (error) {

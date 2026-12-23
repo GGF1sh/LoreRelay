@@ -251,7 +251,7 @@ function clampViewSize(raw: number | undefined, fallback: number): number {
     return Math.max(MIN_VIEW_SIZE, Math.min(MAX_VIEW_SIZE, n));
 }
 
-function inferTileCode(label: string): SettlementTileCode {
+export function inferTileCode(label: string): SettlementTileCode {
     const lower = label.toLowerCase();
     // Japanese display labels are also authored layout data, not just translations.
     if (/市場|商店|交易所|広場/.test(label)) { return 'market'; }
@@ -472,6 +472,16 @@ function isDisclosed(id: string, revealHidden: boolean): boolean {
     return revealHidden || !id.startsWith('hidden_');
 }
 
+/** The layout as the player knows it: a layer that holds nothing but hidden things is not mentioned. */
+function disclosedLayout(layout: SettlementLayoutV1): SettlementLayoutV1 {
+    const zones = layout.zones.filter((zone) => isDisclosed(zone.id, false));
+    const markers = layout.markers.filter((marker) => isDisclosed(marker.id, false));
+    const secretOnly = (id: SettlementLayerId): boolean => id !== SURFACE_MARKER_LAYER
+        && [...layout.zones, ...layout.markers].some((item) => item.layerId === id)
+        && ![...zones, ...markers].some((item) => item.layerId === id);
+    return { ...layout, zones, markers, layers: layout.layers.filter((id) => !secretOnly(id)) };
+}
+
 function zoneGroups(
     zones: readonly SettlementZone[],
     width: number,
@@ -537,9 +547,9 @@ function layoutMarkerToView(
     };
 }
 
-function buildLayerSummaries(layout: SettlementLayoutV1 | undefined): SettlementLayerSummary[] {
+function buildLayerSummaries(layout: SettlementLayoutV1 | undefined, revealHidden: boolean): SettlementLayerSummary[] {
     const layers = layout
-        ? deriveEffectiveSettlementLayers(layout)
+        ? deriveEffectiveSettlementLayers(revealHidden ? layout : disclosedLayout(layout))
         : [...VALID_SETTLEMENT_LAYER_IDS];
     return layers.map((id) => ({ id, label: LAYER_LABELS[id] }));
 }
@@ -645,7 +655,7 @@ function buildStateMarkers(
     const markers: SettlementViewMarker[] = [];
 
     for (const resident of state.residents) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(resident.npcId, revealHidden)) { continue; }
         const coords = stableCoords(resident.npcId, width, height, seed + 11, 2);
         markers.push({
             id: `resident_${resident.npcId}`,
@@ -660,7 +670,7 @@ function buildStateMarkers(
     }
 
     for (const visitor of state.visitors) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(visitor.npcId, revealHidden)) { continue; }
         const coords = stableCoords(visitor.npcId, width, height, seed + 17, 2);
         markers.push({
             id: `visitor_${visitor.npcId}`,
@@ -675,7 +685,7 @@ function buildStateMarkers(
     }
 
     for (const merchant of state.merchants) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(merchant.npcId, revealHidden)) { continue; }
         const coords = stableCoords(merchant.npcId, width, height, seed + 23, 2);
         const wares = merchant.wares.slice(0, 3).map((w) => clampText(w, 24)).filter(Boolean);
         markers.push({
@@ -691,7 +701,7 @@ function buildStateMarkers(
     }
 
     for (const incident of state.incidents) {
-        if (incident.resolved || !isDisclosed(incident.kind, revealHidden)) { continue; }
+        if (incident.resolved || !isDisclosed(incident.id, revealHidden) || !isDisclosed(incident.kind, revealHidden)) { continue; }
         const incidentLayer = resolveStructureLayer(incident.kind, state.structures);
         if (incidentLayer !== layerId) { continue; }
         const coords = findStructureCoords(incident.kind, state.structures, width, height, seed + 29);
@@ -725,7 +735,7 @@ function buildStateMarkers(
     }
 
     for (const stock of state.stocks) {
-        if (layerId !== SURFACE_MARKER_LAYER) { continue; }
+        if (layerId !== SURFACE_MARKER_LAYER || !isDisclosed(stock.id, revealHidden)) { continue; }
         if (stock.amount > 2) { continue; }
         markers.push({
             id: `stock_${stock.id}`,
@@ -890,7 +900,7 @@ export function buildSettlementExpansionPreviews(
 ): SettlementExpansionPreview[] {
     if (!state) { return []; }
 
-    const baseLayout = layout && layout.settlementId === state.settlementId ? layout : undefined;
+    const baseLayout = layout && layout.settlementId === state.settlementId ? disclosedLayout(layout) : undefined;
     const effectiveLayers = baseLayout
         ? deriveEffectiveSettlementLayers(baseLayout)
         : ['z0'];
@@ -1031,7 +1041,7 @@ export function buildSettlementViewSnapshot(
         settlementId: state.settlementId,
         name: clampText(state.name, MAX_SETTLEMENT_NAME_CHARS),
         layerId,
-        layers: buildLayerSummaries(layout),
+        layers: buildLayerSummaries(layout, inputs.options?.revealHidden === true),
         width: built.width,
         height: built.height,
         tiles,

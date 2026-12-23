@@ -32,6 +32,8 @@ export interface CommitGameStateOptions {
     /** Revision when the caller read game_state.json (optimistic concurrency). */
     baseRevision?: number;
     mergeProfile?: GameStateMergeProfile;
+    /** One-time instructions that were carried out. The merge would otherwise bring them back from disk. */
+    consumedKeys?: readonly string[];
     /** Host-selected publication intent; never derive this from game state or AI output. */
     navigationPublication?: 'timeline-restore' | 'campaign-reset';
     runtimeAcceptedTurnWitness?: AcceptedTurnWitness;
@@ -68,6 +70,9 @@ function writeGameStatePlan(
         baseRevision: options.baseRevision,
         profile: options.mergeProfile,
     });
+    for (const key of options.consumedKeys ?? []) {
+        if (!(key in state)) delete merged[key];
+    }
     const witnessOwned = applyRuntimeAcceptedTurnWitnessAuthority(merged, disk, options);
     const navigationError = navigationGameWriteError(path.dirname(statePath), disk, witnessOwned,
         options.mergeProfile === 'replace' ? options.navigationPublication : undefined);

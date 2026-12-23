@@ -985,7 +985,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         regionMapFeedback,
         highlightRegionIds: [...highlightRegionIds],
         tileOvermap,
-        worldTerrain: buildWorldTerrainView(tileOvermap, fog),
+        worldTerrain: buildWorldTerrainView(forge, tileOvermap, fog),
         worldStyleTheme: resolveDioramaThemeFromOvermap(overmapThemeKey, forge.meta.theme),
         mapOverlay,
         enableSettlementMode: gameRules.enableSettlementMode === true,

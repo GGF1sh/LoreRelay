@@ -288,6 +288,7 @@
   "extension.warning.noHistoryToCheckpoint": "没有可保存为检查点的历史。",
   "extension.warning.noHistoryToUndo": "没有可撤销的历史记录。",
   "extension.warning.noTurnToRegenerate": "没有可重试的上一次玩家行动。",
+  "extension.warning.profileMemoRollbackFailed": "对话已回退，但角色笔记未能恢复，其中可能仍保留已撤销的内容。",
   "extension.warning.regenerateRequiresCheckpoint": "此冒险的重新生成已停止，以免重复执行交易等已确认行动。可编辑消息修正叙述；若要回退游戏，请恢复行动前的检查点。",
   "extension.warning.openRouterEmptyKey": "OpenRouter API Key 为空，未保存。",
   "extension.warning.openRouterLegacyKey": "OpenRouter API Key 仍保存在 VS Code 设置中。请使用 “LoreRelay: Set OpenRouter API Key” 将其保存到 SecretStorage。",

@@ -183,7 +183,11 @@ const current = () => store.loadIndex(ws).current;
     assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '鐘が鳴る。');
     lock(from => fs.readFileSync(from, 'utf8').includes('城の中'));
     try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; }
+    // A reply that was waiting when the change failed is not lost.
     result('r2', '鐘がやむ。');
+    lock(from => fs.readFileSync(from, 'utf8').includes('城の中'));
+    try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; }
+    assert.ok(fs.existsSync(file('turn_result.json')), logged.join('\n'));
     outcome = await answered();
     assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '鐘がやむ。');
 
@@ -192,6 +196,10 @@ const current = () => store.loadIndex(ws).current;
     fs.rmSync = (name, ...rest) => { if (path.basename(String(name)) === 'pending.json') throw new Error('locked'); return remove(name, ...rest); };
     try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; fs.rmSync = remove; }
     assert.ok(store.readPending(ws)); assert.ok(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), 'no reply is accepted meanwhile');
+    // Failing again changes nothing about that.
+    lock(() => true);
+    try { assert.equal(await host.finishWorldLineChange(), false); } finally { fs.renameSync = rename; }
+    assert.ok(store.readPending(ws)); assert.ok(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws));
     assert.equal(await host.finishWorldLineChange(), true, logged.join('\n'));
     assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined); assert.equal(store.readPending(ws), undefined);
     assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の中。');
@@ -205,6 +213,15 @@ const current = () => store.loadIndex(ws).current;
     outcome = await answered();
     assert.equal(outcome.accepted, false); assert.equal(fs.readFileSync(file('game_state.json'), 'utf8'), before2, 'it does not enter this story');
     assert.ok(!fs.existsSync(file('turn_result.json'))); assert.ok(said.at(-1).startsWith('warn'));
+    // Handed in again it is still the other story's, unless the player says otherwise.
+    result('r3', '地下の扉が開く。');
+    assert.equal((await answered()).accepted, false); assert.equal(fs.readFileSync(file('game_state.json'), 'utf8'), before2);
+    answer = (_text, [use]) => use;
+    result('r3b', '城の猫。'); assert.equal((await answered()).accepted, false);
+    for (let i = 0; i < 100 && entries().at(-1).content !== '城の猫。'; i += 1) await new Promise(r => setTimeout(r, 20));
+    answer = undefined;
+    assert.equal(entries().at(-1).content, '城の猫。', 'the player can let it in');
+    await sync.sendCurrentState(); await recording;
     // Back in the line it was asked for in, it is welcome.
     store.notePrompt(ws);
     await act('switch', { line: rebel }); await act('switch', { line: origin });
@@ -220,7 +237,7 @@ const current = () => store.loadIndex(ws).current;
     write('game_history.json', '[]');
     assert.ok(await act('fork', { entryId: 'g1' }), 'nothing else until then');
     assert.equal(await host.finishWorldLineChange(), true, logged.join('\n'));
-    assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の鐘。'); assert.equal(read('game_history.json').length, 7);
+    assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の鐘。'); assert.equal(read('game_history.json').length, 8);
     assert.equal(await host.finishWorldLineChange(), true);
 
     // ── A line played with other MODs is not opened ──
@@ -235,18 +252,18 @@ const current = () => store.loadIndex(ws).current;
     const whole = entries(), first = current();
     lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
     try { assert.ok(await act('fork', { entryId: 'g1' })); } finally { fs.renameSync = rename; }
-    assert.deepEqual(entries(), whole); assert.equal(read('game_history.json').length, 7); assert.equal(sync.getGameEntryHistory().length, 7);
+    assert.deepEqual(entries(), whole); assert.equal(read('game_history.json').length, 8); assert.equal(sync.getGameEntryHistory().length, 8);
     assert.equal(current(), first); assert.equal(store.loadIndex(ws).lines.length, 1);
     assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, logged.join('\n'));
     assert.equal(await act('fork', { entryId: 'g1' }), undefined, logged.join('\n') + said.join('\n'));
     assert.deepEqual(ids(), ['u1', 'g1']); assert.equal(store.loadIndex(ws).lines.length, 2);
     await act('switch', { line: store.loadIndex(ws).lines[0].id });
-    assert.equal(entries().length, 7);
+    assert.equal(entries().length, 8);
     // A simulated world cannot be taken back without a record: refused, nothing changed, no line left over.
     write('world_state.json', { day: 4 });
     const lines = store.loadIndex(ws).lines.length;
     assert.ok(await act('fork', { entryId: 'g1' }));
-    assert.equal(entries().length, 7); assert.equal(store.loadIndex(ws).lines.length, lines);
+    assert.equal(entries().length, 8); assert.equal(store.loadIndex(ws).lines.length, lines);
     await act('read', { line: current(), entryId: 'g1' }); assert.equal(last('worldLineTalk').canFork, false);
 
     // ── What Git Timeline had is taken over once, and named after where it parts ──
@@ -272,7 +289,61 @@ const current = () => store.loadIndex(ws).current;
     for (const bad of [{ action: 'switch', line: '../x' }, { action: 'fork', entryId: '../../x' }, { action: 'read', line: 'w_a_00000000', entryId: 'g1' }, { action: 'format' }, { action: 'compare', line: current() }]) {
         await host.handleWorldLines({ type: 'worldLines', ...bad });
     }
-    assert.equal(entries().length, 7);
+    assert.equal(entries().length, 8);
+
+    // ── Whatever fails, and wherever it is cut off: one whole story is there, no line is half filled, and the next reply is accepted ──
+    for (const f of ['.git', 'old-lines', 'older-lines', '.text-adventure/worldlines', '.text-adventure/checkpoints']) fs.rmSync(file(f), { recursive: true, force: true, maxRetries: 5 });
+    await act('view');
+    const main = current();
+    const story = () => JSON.stringify([ids(), read('game_history.json').map(e => e.id), sync.getGameEntryHistory().map(e => e.id)]);
+    const tale = (list) => JSON.stringify([list, list, list]);
+    assert.equal(await act('fork', { entryId: 'g2' }), undefined, logged.join('\n'));
+    const second = current(); await turn(9, '塔に登る', '塔の上。');
+    await checkpoints.handleSaveCheckpoint('塔');
+    const tower = read(path.join('.text-adventure/checkpoints', fs.readdirSync(file('.text-adventure/checkpoints')).filter(f => f.startsWith('cp-')).find(f => read(path.join('.text-adventure/checkpoints', f)).meta.worldLine === second))).meta.id;
+    await act('switch', { line: main });
+    const saved = store.loadIndex(ws), quiet = { error: console.error, warn: console.warn };
+    const jobs = { switch: () => act('switch', { line: second }), fork: () => act('fork', { entryId: 'g1' }), checkpoint: () => host.restoreCheckpointInItsLine(tower) };
+    const ends = { switch: tale(['u1', 'g1', 'u2', 'g2', 'u9', 'g9']), checkpoint: tale(['u1', 'g1', 'u2', 'g2', 'u9', 'g9']), fork: tale(['u1', 'g1']) };
+    const real = { renameSync: fs.renameSync, writeFileSync: fs.writeFileSync, rmSync: fs.rmSync, unlinkSync: fs.unlinkSync };
+    const start = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-world-lines-start-')); fs.cpSync(ws, start, { recursive: true });
+    // Every third step; all of them with LORERELAY_ALL_FAULTS=1 (about a minute).
+    const step = process.env.LORERELAY_ALL_FAULTS === '1' ? 1 : 3;
+    let tried = 0;
+    const began = Date.now();
+    try {
+        console.error = console.warn = () => {};
+        for (const [name, job] of Object.entries(jobs)) for (const forGood of [false, true]) {
+            for (let n = 1, hit = true; hit; n += step) {
+                for (const f of fs.readdirSync(ws)) real.rmSync(file(f), { recursive: true, force: true });
+                fs.cpSync(start, ws, { recursive: true });
+                guard.resetAcceptedTurnReplayGuardForTests(); sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
+                const left = story();
+                let calls = 0; hit = false;
+                for (const k of Object.keys(real)) fs[k] = (...args) => {
+                    if (!String(args[0]).startsWith(ws)) return real[k](...args);
+                    calls += 1;
+                    if (calls === n || (forGood && calls > n)) { hit = true; throw Object.assign(new Error('fault'), { code: 'EFAULT' }); }
+                    return real[k](...args);
+                };
+                try { await job().catch(() => undefined); await recording; } finally { Object.assign(fs, real); }
+                const at = `${name} ${forGood ? 'cut off' : 'fault'} ${n}`;
+                assert.equal(await host.finishWorldLineChange(), true, at + logged.slice(-3).join('\n'));
+                sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
+                const now = story(), index = store.loadIndex(ws);
+                assert.ok(now === left || now === ends[name], `${at}: ${now}`);
+                assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, at); assert.equal(store.readPending(ws), undefined, at);
+                assert.equal(index.current === main, now === left, at);
+                result(`after${tried}`, '続き。');
+                const next = await answered();
+                assert.equal(next.accepted, true, at + JSON.stringify(next)); assert.equal(entries().at(-1).content, '続き。', at);
+                assert.equal(store.turnReader(ws, store.readTurn(ws, store.loadIndex(ws).lines.find(l => l.id === index.current).tip)).get('game_state.json').includes('続き。'), true, at + ' kept');
+                tried += 1;
+            }
+        }
+    } finally { Object.assign(fs, real); Object.assign(console, quiet); real.rmSync(start, { recursive: true, force: true, maxRetries: 5 }); }
+    assert.ok(tried > 180 / step && saved.lines.length === 2, String(tried));
+    console.log('Faults tried:', tried, 'in', Math.round((Date.now() - began) / 1000), 's');
     console.log('World lines host: all passed');
     fs.rmSync(ws, { recursive: true, force: true, maxRetries: 5 });
     process.exit(0);

@@ -383,11 +383,11 @@ export function readPending(ws: string): PendingSwitch | undefined {
 }
 
 /** Puts the files of a turn in place. Only files that the turn being left holds are taken away. */
-function putInPlace(ws: string, files: StoryFiles, leaving: WorldTurn): void {
+function putInPlace(ws: string, files: StoryFiles, leaving: readonly string[]): void {
     const linked = (name: string): boolean => name.split('/').some((_, i, all) => {
         try { return fs.lstatSync(path.join(ws, ...all.slice(0, i + 1))).isSymbolicLink(); } catch { return false; }
     });
-    const names = [...new Set([...Object.keys(leaving.files), ...files.keys()])];
+    const names = [...new Set([...leaving, ...files.keys()])];
     if (names.some(n => !isStoryFile(n) || linked(n))) throw new WorldLineError('unreadable', 'a story file is a link');
     for (const name of names) if (!files.has(name)) fs.rmSync(path.join(ws, name), { force: true });
     // The save itself comes last.
@@ -398,34 +398,38 @@ function putInPlace(ws: string, files: StoryFiles, leaving: WorldTurn): void {
         if (!same) writeAtomic(file, data);
     }
 }
-function finish(ws: string, line: string, drop?: string): void {
+function finish(ws: string, line: string, options: { drop?: string; ready?: () => void; toFill?: boolean } = {}): void {
     const index = loadIndex(ws);
     if (!index?.lines.some(l => l.id === line)) throw new WorldLineError('damaged', 'index');
     index.current = line;
-    if (drop && drop !== line) index.lines = index.lines.filter(l => l.id !== drop);
+    if (options.drop && options.drop !== line) index.lines = index.lines.filter(l => l.id !== options.drop);
     saveIndex(ws, index);
-    fs.rmSync(dir(ws, 'pending.json'), { force: true });
+    options.ready?.();
+    if (!options.toFill) fs.rmSync(dir(ws, 'pending.json'), { force: true });
 }
 
 /**
  * Leaves the turn just recorded for another. Both are read in full before the first file is touched. When a file cannot
  * be written, the old story is put back; when even that fails, pending.json stays and the change is finished at the next start.
+ * ready() makes the new files fit for play; it belongs to the change, and when it fails so does the change.
+ * toFill: the line was just begun and will be filled by other means. Until clearReturnPoint() being cut off leads back to
+ * the turn that was left, and the line is dropped.
  */
-export function changeTo(ws: string, leaving: WorldTurn, target: WorldTurn, line: string): void {
+export function changeTo(ws: string, leaving: WorldTurn, target: WorldTurn, line: string, ready?: () => void, toFill = false): void {
     const files = turnFiles(ws, target), back = turnFiles(ws, leaving), old = loadIndex(ws)?.current;
-    const pending: PendingSwitch = { from: leaving.id, to: target.id, line };
+    const pending: PendingSwitch = toFill && old ? { from: leaving.id, to: leaving.id, line: old, drop: line } : { from: leaving.id, to: target.id, line };
     writeAtomic(dir(ws, 'pending.json'), JSON.stringify(pending));
     try {
-        putInPlace(ws, files, leaving);
-        finish(ws, line);
+        putInPlace(ws, files, Object.keys(leaving.files));
+        finish(ws, line, { ready, toFill });
     } catch (error) {
-        putInPlace(ws, back, target);
+        putInPlace(ws, back, Object.keys(target.files));
         if (old) finish(ws, old);
         throw error;
     }
 }
 /** Finishes a change that was cut off. True when there was one. Doing it twice gives the same result. */
-export function finishPending(ws: string): boolean {
+export function finishPending(ws: string, ready?: () => void): boolean {
     const pending = readPending(ws);
     if (!pending) return false;
     const leaving = readTurn(ws, pending.from);
@@ -440,22 +444,13 @@ export function finishPending(ws: string): boolean {
         // What the target alone has may already be there.
         if (target) from = target;
     }
-    putInPlace(ws, files, from);
-    finish(ws, line, line === pending.line ? pending.drop : undefined);
+    // A story that was being filled may have got files that neither turn knows.
+    putInPlace(ws, files, [...Object.keys(from.files), ...(pending.drop ? listStoryFiles(ws) : [])]);
+    finish(ws, line, { ready, ...(line === pending.line ? { drop: pending.drop } : {}) });
     return true;
 }
-/**
- * Puts a kept turn back over a story that came out half written in a line begun for it, and drops that line. There is
- * nothing to go back to here: when it fails, pending.json stays and it is done at the next start.
- */
-export function returnTo(ws: string, turn: WorldTurn, line: string, drop: string): void {
-    let from = turn;
-    // Its record tells which files the attempt added.
-    try { from = writeTurn(ws, readStoryFiles(ws), turn.id, turn.mod); } catch { /* Then those stay, unused. */ }
-    const pending: PendingSwitch = { from: from.id, to: turn.id, line, drop };
-    writeAtomic(dir(ws, 'pending.json'), JSON.stringify(pending));
-    finishPending(ws);
-}
+/** The line has been filled. */
+export function clearReturnPoint(ws: string): void { fs.rmSync(dir(ws, 'pending.json'), { force: true }); }
 
 // ── A prompt that was copied for a GM outside ──
 // Nobody waits for its reply, and the reply does not say which story it is for. So the line it was copied in is remembered.
@@ -466,10 +461,11 @@ export function forgetPrompt(ws: string): void { try { fs.rmSync(promptFile(ws),
 const promptLine = (ws: string): unknown => { try { return JSON.parse(fs.readFileSync(promptFile(ws), 'utf8'))?.line ?? ''; } catch { return undefined; } };
 /** Before a line is left. */
 export function bindPrompt(ws: string, line: string): void { if (promptLine(ws) === '') writeAtomic(promptFile(ws), JSON.stringify({ line })); }
+export function currentLineId(ws: string): string | undefined { try { return loadIndex(ws)?.current; } catch { return undefined; } }
 /** The reply that is coming in now was asked for in another line. */
 export function isStrayReply(ws: string): boolean {
-    const line = promptLine(ws);
-    try { return isWorldLineId(line) && loadIndex(ws)?.current !== line; } catch { return false; }
+    const line = promptLine(ws), now = currentLineId(ws);
+    return isWorldLineId(line) && now !== undefined && now !== line;
 }
 
 /** Takes a hidden line away for good, with every turn and content that no other line needs. */

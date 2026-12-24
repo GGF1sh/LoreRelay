@@ -97,7 +97,7 @@ import { markTurnResultHandled } from './turnResultFallback';
 import { getActiveModContributions } from './mods/modActivationGateHost';
 import { localizeModLoreLabels } from './mods/contributions/modLocalizationCore';
 import { getConfiguredLocale, t } from './i18n';
-import { forgetPrompt, isStrayReply } from './worldLineStoreCore';
+import { currentLineId, forgetPrompt, isStrayReply } from './worldLineStoreCore';
 import { handleGameStateMedia, handleTurnResultMedia } from './mediaAgent';
 import { pushGameStateToRemoteClients } from './remotePlayServer';
 import { pushScenarioDirectorToWebview } from './scenarioDirector';
@@ -732,6 +732,17 @@ export async function submitGmTurnCandidate(
     ));
 }
 
+/** Only the player knows whether the reply was meant for this story after all, such as one from a GM who was told so directly. */
+async function offerStrayReply(workspacePath: string, kept: string): Promise<void> {
+    const line = currentLineId(workspacePath), use = t('webview.worldLines.strayReplyUse');
+    if (await vscode.window.showWarningMessage(t('webview.worldLines.strayReply'), use) !== use) return;
+    const root = path.join(workspacePath, 'turn_result.json');
+    if (getActiveWorkspaceFolder()?.uri.fsPath !== workspacePath || currentLineId(workspacePath) !== line || fs.existsSync(root) || !fs.existsSync(kept)) return;
+    forgetPrompt(workspacePath);
+    fs.renameSync(kept, root);
+    await processTurnResultFileAt(root);
+}
+
 async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
     submission?: { content: string; isCurrent: () => boolean }): Promise<TurnResultFileOutcome> {
     const workspacePath = path.dirname(fsPath);
@@ -803,9 +814,8 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
     }
 
     if (!submission && !pendingRelayRequest && isStrayReply(workspacePath)) {
-        quarantineRetainedTurnResult(workspacePath, 'other-world-line');
-        forgetPrompt(workspacePath);
-        void vscode.window.showWarningMessage(t('webview.worldLines.strayReply'));
+        const kept = quarantineRetainedTurnResult(workspacePath, 'other-world-line');
+        if (kept) void offerStrayReply(workspacePath, kept).catch(e => console.error('[LoreRelay] World lines:', e));
         return { kind: 'rejected', accepted: false, reason: 'the reply was asked for in another world line' };
     }
 

@@ -967,9 +967,10 @@ async function run() {
             'Undo, rewind, checkpoint restore, and regenerate use full restore transaction wrapper'
         );
         assert(
-            lineSource.split("runAcceptedTurnTimelineRestoreTransaction(ws, 'world-line-change'").length === 3
-                && lineSource.split(/\bchangeTo\(/).length === 2 && lineSource.split(/\bfinishPending\(/).length === 2,
-            'Changing world lines, and finishing a change that was cut off, use full restore transaction wrapper'
+            lineSource.split("runAcceptedTurnTimelineRestoreTransaction(ws, 'world-line-change'").length === 2
+                && lineSource.split(/\bchangeTo\(/).length === 2 && /requireAcceptedTurnRestoreRepair\([^;]*;\s*quarantineRetainedTurnResult\([^;]*;\s*renewAcceptedTurnTimelineEpochForRepair\([^;]*;\s*finishPending\([^;]*;\s*clearCanonicalAcceptedTurnWitness\([^;]*;\s*forgetFiles\(\);\s*clearAcceptedTurnRestoreRepairLatchForRepair\(/.test(lineSource)
+                && lineSource.split(/\bfinishPending\(/).length === 2,
+            'Changing world lines uses the full restore transaction wrapper; finishing a cut-off change stays behind the latch until it is done'
         );
 
         const wsLatch = tempWorkspace();

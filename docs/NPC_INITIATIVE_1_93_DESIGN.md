@@ -1,7 +1,7 @@
 # 1.93 設計案 — NPCからの連絡・訪問と、仲間との短い会話
 
 Date: 2026-12-24 JST
-Status: IMPLEMENTED ON BRANCH（`feat/npc-initiative-1.93`、独立レビュー前）
+Status: IMPLEMENTED（1.93.0、PR #160。Grok 4.7 / Highがレビュー）
 調査した版: main `32b56af`
 
 ## 1. 目指す体験

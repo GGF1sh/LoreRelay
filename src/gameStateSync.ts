@@ -88,6 +88,7 @@ import {
     ensureAcceptedTurnWriterLease,
     ensureAcceptedTurnScopeForVerifiedRelayResult,
     preflightAcceptedTurn,
+    quarantineRetainedTurnResult,
     runAcceptedTurnSingleFlight,
 } from './acceptedTurnReplayGuard';
 import type { TurnResultFileOutcome } from './acceptedTurnReplayGuardCore';
@@ -95,7 +96,8 @@ import { queueAutoLocationImageSilent } from './autoLocationImageRunner';
 import { markTurnResultHandled } from './turnResultFallback';
 import { getActiveModContributions } from './mods/modActivationGateHost';
 import { localizeModLoreLabels } from './mods/contributions/modLocalizationCore';
-import { getConfiguredLocale } from './i18n';
+import { getConfiguredLocale, t } from './i18n';
+import { forgetPrompt, isStrayReply } from './worldLineStoreCore';
 import { handleGameStateMedia, handleTurnResultMedia } from './mediaAgent';
 import { pushGameStateToRemoteClients } from './remotePlayServer';
 import { pushScenarioDirectorToWebview } from './scenarioDirector';
@@ -713,7 +715,11 @@ function sleep(ms: number): Promise<void> {
  * cannot collapse into the same fallback behavior as a missing file.
  */
 async function processTurnResultFileAt(fsPath: string, retryCount = 0): Promise<TurnResultFileOutcome> {
-    return runAcceptedTurnSingleFlight(() => processTurnResultFileAtSerialized(fsPath, retryCount));
+    return runAcceptedTurnSingleFlight(async () => {
+        const outcome = await processTurnResultFileAtSerialized(fsPath, retryCount);
+        if (outcome.accepted) forgetPrompt(path.dirname(fsPath));
+        return outcome;
+    });
 }
 
 /** Host-only entrypoint; callers own the shared workspace gate until this resolves. */
@@ -794,6 +800,13 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
             notifyRelayImportFailure(leaseConflict.reason ?? 'writer lease blocked Antigravity Relay result import');
         }
         return leaseConflict;
+    }
+
+    if (!submission && !pendingRelayRequest && isStrayReply(workspacePath)) {
+        quarantineRetainedTurnResult(workspacePath, 'other-world-line');
+        forgetPrompt(workspacePath);
+        void vscode.window.showWarningMessage(t('webview.worldLines.strayReply'));
+        return { kind: 'rejected', accepted: false, reason: 'the reply was asked for in another world line' };
     }
 
     const preflight = preflightAcceptedTurn(workspacePath, turnResult, hash, submission ? 'gm_candidate' : 'turn_result_file');

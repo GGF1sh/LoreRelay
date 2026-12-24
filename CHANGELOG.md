@@ -12,6 +12,7 @@
 ### Added
 - **World lines**: start another story from an earlier reply (⎇ on a message, or a point on the map) and go back to the first one at any time. The present story is kept before every change; if it cannot be kept, nothing is changed. A map in the Memory tab shows where the stories part, with towns, meetings, promises, keepsakes and chapters. Two lines can be compared side by side. A new line is named after the first words said in it; names, notes and names for forks can be set by hand. Works without Git and with every GM connection, makes no AI call, and sends nothing to the GM.
 - A checkpoint remembers its world line. One from another line starts a new line instead of writing over the present story.
+- With the clipboard connection, a reply that arrives after changing world lines is set aside with a notice instead of entering the wrong story.
 
 ### Changed
 - World lines replace Git Timeline. What its branches ended with is taken over once, when the map is first opened; the Git repository is only read. Its section in the Inspector is gone.

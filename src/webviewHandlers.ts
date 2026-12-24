@@ -65,7 +65,7 @@ export interface WebviewHandlerDeps {
     summarizeHistory(): Promise<void>;
     archiveSaga(): Promise<void>;
     handleUndoLastTurn(): Promise<void>;
-    handleRestoreToTurn(entryId: string): Promise<void>;
+    handleRestoreToTurn(entryId: string): Promise<boolean>;
     handleSaveCheckpoint(label?: string): Promise<void>;
     handleRestoreCheckpoint(checkpointId: string): Promise<void>;
     checkpointFromOtherLine?(checkpointId: string): boolean;

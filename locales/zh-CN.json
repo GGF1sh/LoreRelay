@@ -2425,6 +2425,7 @@
   "webview.worldLines.hidden": "已收起的故事",
   "webview.worldLines.summary": "现在是“{name}”。另有 {count} 条世界线。",
   "webview.worldLines.started": "新的世界线从这里开始。你接下来说的话会成为它的名称。随时可以从“世界线”回到原来的故事。",
+  "webview.worldLines.strayReply": "收到了在另一条世界线中请求的 GM 回复。它没有进入当前的故事，已另行保存。如果它是给当前故事的，请再提交一次。",
   "webview.worldLines.checkpointElsewhere": "这是在另一条世界线中保存的检查点。将从那时开始一条新的世界线。当前的故事不会被覆盖，会保留在世界线中。",
   "webview.worldLines.row.first": "最初说的话",
   "webview.worldLines.row.promises": "约定",

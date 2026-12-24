@@ -2425,6 +2425,7 @@
   "webview.worldLines.hidden": "しまった話",
   "webview.worldLines.summary": "いまは「{name}」。ほかに{count}本の世界線があります。",
   "webview.worldLines.started": "ここから新しい世界線です。次に送る言葉が、この話の名前になります。元の話はいつでも「世界線」から戻れます。",
+  "webview.worldLines.strayReply": "前の世界線で頼んだGMの返事が届いたため、この話には入れず、別に取っておきました。この話への返事だった場合は、もう一度貼り付けてください。",
   "webview.worldLines.checkpointElsewhere": "これは別の世界線で保存したチェックポイントです。その時点から新しい世界線を始めます。今の話は上書きせず、世界線に残します。",
   "webview.worldLines.row.first": "最初に選んだ言葉",
   "webview.worldLines.row.promises": "約束",

@@ -329,6 +329,11 @@ export function rotateAcceptedTurnTimelineEpoch(workspacePath: string): Accepted
     return next;
 }
 
+/** For a change that did not happen: the same story goes on, and its last reply belongs to the epoch it was accepted in. */
+export function keepAcceptedTurnTimelineEpoch(workspacePath: string, prior: AcceptedTurnScope): void {
+    writeJsonAtomic(getAcceptedTurnScopePath(workspacePath), prior, true);
+}
+
 export function rebindAcceptedTurnCampaignInstance(workspacePath: string): AcceptedTurnScope {
     ensureRuntimeDir(workspacePath);
     loadExistingAcceptedTurnScope(workspacePath);

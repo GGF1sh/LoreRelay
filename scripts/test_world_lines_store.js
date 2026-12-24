@@ -200,6 +200,10 @@ function branch(ws, turnId, forkEntry) {
 {
     const ws = folder();
     write(ws, [say(1, 'a'), gm(1)]); const a = keep(ws);
+    // Another window writes this adventure: this one keeps nothing.
+    const kept = fs.readFileSync(path.join(ws, '.text-adventure/worldlines/index.json'), 'utf8');
+    assert.equal(L.recordNow(ws, 'c2', { claim: () => false }), undefined);
+    assert.equal(fs.readFileSync(path.join(ws, '.text-adventure/worldlines/index.json'), 'utf8'), kept);
     assert.equal(L.recordNow(ws, 'c2').line.id, a.line.id, 'the same story under a new mark');
     write(ws, [{ ...say(1, 'z'), id: 'z1' }, { ...gm(1, '別の冒険'), id: 'z2' }]);
     const b = L.recordNow(ws, 'c3');

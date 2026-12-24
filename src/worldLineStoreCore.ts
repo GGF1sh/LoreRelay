@@ -65,7 +65,7 @@ export interface WorldLineIndex {
     /** Git Timeline was taken over once. */
     git?: string;
 }
-export interface PendingSwitch { from: string; to: string; line: string }
+export interface PendingSwitch { from: string; to: string; line: string; /** A line that goes with it. */ drop?: string }
 export type Message = { id: string; role: string; content: string; editedAt?: string; utterance?: { scope?: string; text?: string } } & Record<string, any>;
 export type StoryFiles = Map<string, Buffer>;
 
@@ -297,7 +297,7 @@ function currentLine(ws: string, index: WorldLineIndex | undefined, files: Story
 
 export interface Recorded { index: WorldLineIndex; line: WorldLine; turn: WorldTurn; files: StoryFiles }
 /** Keeps the story as it is now as the end of its line. Nothing new is written when nothing changed. */
-export function recordNow(ws: string, campaign: string, options: { onlyNewReply?: boolean; verify?: boolean; mod?: string } = {}): Recorded | undefined {
+export function recordNow(ws: string, campaign: string, options: { onlyNewReply?: boolean; verify?: boolean; mod?: string; claim?: () => boolean } = {}): Recorded | undefined {
     if (readPending(ws)) throw new WorldLineError('pending', 'a change of lines was not finished');
     const files = readStoryFiles(ws);
     if (!files.has('game_state.json')) return undefined;
@@ -307,6 +307,8 @@ export function recordNow(ws: string, campaign: string, options: { onlyNewReply?
     let tip: WorldTurn | undefined;
     try { if (line.tip) tip = readTurn(ws, line.tip); } catch { /* The damaged turn stays where it is; the story goes on from here. */ }
     if (options.onlyNewReply && tip && tip.entryId === reply!.id && tip.replyHash === replyHash(reply!)) return { index, line, turn: tip, files };
+    // Another window plays this adventure and keeps it. What is seen here may be half of what it is writing.
+    if (options.claim && !options.claim()) return undefined;
 
     let turn = tip && holds(tip, files) && tip.mod === options.mod ? tip : writeTurn(ws, files, line.tip, options.mod);
     if (options.verify) {
@@ -375,7 +377,7 @@ export function readPending(ws: string): PendingSwitch | undefined {
     catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw new WorldLineError('unreadable', 'pending'); }
     try {
         const p = JSON.parse(text);
-        if (isWorldLineId(p.from) && isWorldLineId(p.to) && isWorldLineId(p.line)) return { from: p.from, to: p.to, line: p.line };
+        if (isWorldLineId(p.from) && isWorldLineId(p.to) && isWorldLineId(p.line)) return { from: p.from, to: p.to, line: p.line, ...(isWorldLineId(p.drop) ? { drop: p.drop } : {}) };
     } catch { /* below */ }
     throw new WorldLineError('damaged', 'pending');
 }
@@ -396,10 +398,11 @@ function putInPlace(ws: string, files: StoryFiles, leaving: WorldTurn): void {
         if (!same) writeAtomic(file, data);
     }
 }
-function finish(ws: string, line: string): void {
+function finish(ws: string, line: string, drop?: string): void {
     const index = loadIndex(ws);
     if (!index?.lines.some(l => l.id === line)) throw new WorldLineError('damaged', 'index');
     index.current = line;
+    if (drop && drop !== line) index.lines = index.lines.filter(l => l.id !== drop);
     saveIndex(ws, index);
     fs.rmSync(dir(ws, 'pending.json'), { force: true });
 }
@@ -438,8 +441,35 @@ export function finishPending(ws: string): boolean {
         if (target) from = target;
     }
     putInPlace(ws, files, from);
-    finish(ws, line);
+    finish(ws, line, line === pending.line ? pending.drop : undefined);
     return true;
+}
+/**
+ * Puts a kept turn back over a story that came out half written in a line begun for it, and drops that line. There is
+ * nothing to go back to here: when it fails, pending.json stays and it is done at the next start.
+ */
+export function returnTo(ws: string, turn: WorldTurn, line: string, drop: string): void {
+    let from = turn;
+    // Its record tells which files the attempt added.
+    try { from = writeTurn(ws, readStoryFiles(ws), turn.id, turn.mod); } catch { /* Then those stay, unused. */ }
+    const pending: PendingSwitch = { from: from.id, to: turn.id, line, drop };
+    writeAtomic(dir(ws, 'pending.json'), JSON.stringify(pending));
+    finishPending(ws);
+}
+
+// ── A prompt that was copied for a GM outside ──
+// Nobody waits for its reply, and the reply does not say which story it is for. So the line it was copied in is remembered.
+const promptFile = (ws: string): string => dir(ws, 'prompt.json');
+export function notePrompt(ws: string): void { try { writeAtomic(promptFile(ws), '{}'); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
+/** It was answered, or another request took its place. */
+export function forgetPrompt(ws: string): void { try { fs.rmSync(promptFile(ws), { force: true }); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
+const promptLine = (ws: string): unknown => { try { return JSON.parse(fs.readFileSync(promptFile(ws), 'utf8'))?.line ?? ''; } catch { return undefined; } };
+/** Before a line is left. */
+export function bindPrompt(ws: string, line: string): void { if (promptLine(ws) === '') writeAtomic(promptFile(ws), JSON.stringify({ line })); }
+/** The reply that is coming in now was asked for in another line. */
+export function isStrayReply(ws: string): boolean {
+    const line = promptLine(ws);
+    try { return isWorldLineId(line) && loadIndex(ws)?.current !== line; } catch { return false; }
 }
 
 /** Takes a hidden line away for good, with every turn and content that no other line needs. */

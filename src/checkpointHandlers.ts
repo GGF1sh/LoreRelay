@@ -406,22 +406,23 @@ export async function handleUndoLastTurn(): Promise<void> {
     });
 }
 
-export async function handleRestoreToTurn(entryId: string): Promise<void> {
+/** False when the story was not taken back, or only in part. */
+export async function handleRestoreToTurn(entryId: string): Promise<boolean> {
     const ws = getWorkspacePath();
     if (!ws) {
         vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
-        return;
+        return false;
     }
     if (!isValidEntryId(entryId)) {
         vscode.window.showWarningMessage(t('extension.warning.rewindNotFound'));
-        return;
+        return false;
     }
     const result = truncateHistoryToGmEntry(getGameEntryHistory(), entryId);
     if (!result) {
         vscode.window.showWarningMessage(t('extension.warning.rewindNotFound'));
-        return;
+        return false;
     }
-    await runTimelineRestore(ws, 'restore-to-turn', async () => {
+    return runTimelineRestore(ws, 'restore-to-turn', async () => {
         setGameEntryHistoryWithSeenIds(result.history, result.seenIds);
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();

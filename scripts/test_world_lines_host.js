@@ -20,6 +20,7 @@ const load = Module._load;
 Module._load = function (name, ...rest) { return name === 'vscode' ? vscode : load.call(this, name, ...rest); };
 const out = (name) => require(path.join(__dirname, '..', 'out', name));
 const sync = out('gameStateSync.js'), host = out('worldLineHost.js'), store = out('worldLineStoreCore.js'), checkpoints = out('checkpointHandlers.js'), guard = out('acceptedTurnReplayGuard.js');
+const mods = out('mods/modActivationGateHost.js');
 const { buildGmPromptContext } = out('gmPromptBuilder.js');
 const bridge = out('gmBridgeRunner.js'), { createDeterministicWorkspaceMutationGate } = out('deterministicWorkspaceMutationGate.js');
 Module._load = load;
@@ -61,7 +62,11 @@ const current = () => store.loadIndex(ws).current;
     await turn(1, '港を歩く', '朝の港。');
     await turn(2, '王国に残る', '城門が閉じる。');
     extra = { narrativeMemory: { format: 1, records: [] } };
+    // A trade the player is being asked to confirm holds an authorization. Keeping a turn must not make it stale.
+    const trade = await mods.acquireModCanonicalAuthorization(ws);
     await turn(3, '城へ行く', '城の中。');
+    assert.ok(mods.isModCanonicalAuthorizationCurrent(trade), 'keeping a turn asks for no new authorization');
+    assert.equal(store.lastReply(store.messagesOf(store.turnReader(ws, store.readTurn(ws, store.loadIndex(ws).lines[0].tip)))).id, 'g3', 'and it was kept');
     const origin = current();
     assert.equal(store.loadIndex(ws).lines.length, 1);
 
@@ -119,8 +124,10 @@ const current = () => store.loadIndex(ws).current;
     assert.equal(seen.lines.find(l => l.id === away).from, origin);
 
     // ── Names, notes, putting away, deleting ──
+    const quote = await mods.acquireModCanonicalAuthorization(ws);
     await act('name', { line: away, name: ' <b>船\nの</b> ', note: 'x'.repeat(500) });
     let line = last('worldLinesView').lines.find(l => l.id === away);
+    assert.ok(mods.isModCanonicalAuthorizationCurrent(quote));
     assert.equal(line.name, '<b>船 の</b>'); assert.equal(line.note.length, 200);
     await act('forkName', { turn: 1, entryId: 'g1', name: '裏切りの夜' });
     assert.equal(last('worldLinesView').forks.find(f => f.entryId === 'g1').name, '裏切りの夜');
@@ -167,13 +174,53 @@ const current = () => store.loadIndex(ws).current;
     assert.deepEqual(entries(), before); assert.equal(current(), rebel);
     assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, 'no repair is asked for when nothing is broken');
 
+    // The last reply still fits its replay epoch, so the next one is accepted.
+    const result = (id, words) => write('turn_result.json', { schemaVersion: 1, turnId: id, narration: words, entries: [{ id, role: 'gm', sender: 'GM', content: words }], options: [] });
+    const answered = async () => { const r = await sync.processTurnResultFileAtForTests(file('turn_result.json')); await sync.sendCurrentState(); await recording; return r; };
+    const lock = (blocked) => { fs.renameSync = (from, to) => { if (path.basename(String(to)) === 'game_state.json' && blocked(from)) throw Object.assign(new Error('locked'), { code: 'EISDIR' }); return rename(from, to); }; };
+    result('r1', '鐘が鳴る。');
+    let outcome = await answered();
+    assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '鐘が鳴る。');
+    lock(from => fs.readFileSync(from, 'utf8').includes('城の中'));
+    try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; }
+    result('r2', '鐘がやむ。');
+    outcome = await answered();
+    assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '鐘がやむ。');
+
+    // ── Not even the old story could be put back: the change is finished at the next start, past its own mark ──
+    lock(() => true); const remove = fs.rmSync;
+    fs.rmSync = (name, ...rest) => { if (path.basename(String(name)) === 'pending.json') throw new Error('locked'); return remove(name, ...rest); };
+    try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; fs.rmSync = remove; }
+    assert.ok(store.readPending(ws)); assert.ok(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), 'no reply is accepted meanwhile');
+    assert.equal(await host.finishWorldLineChange(), true, logged.join('\n'));
+    assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined); assert.equal(store.readPending(ws), undefined);
+    assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の中。');
+
+    // ── A prompt was copied for a GM outside, and the line was left before its reply came ──
+    await act('switch', { line: rebel });
+    store.notePrompt(ws);
+    await act('switch', { line: origin });
+    const before2 = fs.readFileSync(file('game_state.json'), 'utf8');
+    result('r3', '地下の扉が開く。');
+    outcome = await answered();
+    assert.equal(outcome.accepted, false); assert.equal(fs.readFileSync(file('game_state.json'), 'utf8'), before2, 'it does not enter this story');
+    assert.ok(!fs.existsSync(file('turn_result.json'))); assert.ok(said.at(-1).startsWith('warn'));
+    // Back in the line it was asked for in, it is welcome.
+    store.notePrompt(ws);
+    await act('switch', { line: rebel }); await act('switch', { line: origin });
+    result('r4', '城の鐘。');
+    outcome = await answered();
+    assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '城の鐘。');
+    assert.equal(store.isStrayReply(ws), false); assert.ok(!fs.existsSync(file('.text-adventure/worldlines/prompt.json')), 'answered');
+    await act('switch', { line: rebel });
+
     // ── Cut off half way: finished at the next start ──
     const now = store.recordNow(ws, store.loadIndex(ws).lines[0].campaign), target = store.loadIndex(ws).lines.find(l => l.id === origin);
     write('.text-adventure/worldlines/pending.json', { from: now.turn.id, to: target.tip, line: origin });
     write('game_history.json', '[]');
     assert.ok(await act('fork', { entryId: 'g1' }), 'nothing else until then');
     assert.equal(await host.finishWorldLineChange(), true, logged.join('\n'));
-    assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の中。'); assert.equal(read('game_history.json').length, 6);
+    assert.equal(current(), origin); assert.equal(entries().at(-1).content, '城の鐘。'); assert.equal(read('game_history.json').length, 7);
     assert.equal(await host.finishWorldLineChange(), true);
 
     // ── A line played with other MODs is not opened ──
@@ -184,15 +231,22 @@ const current = () => store.loadIndex(ws).current;
     // ── Turns from before world lines ──
     fs.renameSync(file('.text-adventure/worldlines'), file('old-lines'));
     await act('view');
+    // The words could be taken back only in part: the whole story is put back, and no half line is left over.
+    const whole = entries(), first = current();
+    lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
+    try { assert.ok(await act('fork', { entryId: 'g1' })); } finally { fs.renameSync = rename; }
+    assert.deepEqual(entries(), whole); assert.equal(read('game_history.json').length, 7); assert.equal(sync.getGameEntryHistory().length, 7);
+    assert.equal(current(), first); assert.equal(store.loadIndex(ws).lines.length, 1);
+    assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, logged.join('\n'));
     assert.equal(await act('fork', { entryId: 'g1' }), undefined, logged.join('\n') + said.join('\n'));
     assert.deepEqual(ids(), ['u1', 'g1']); assert.equal(store.loadIndex(ws).lines.length, 2);
     await act('switch', { line: store.loadIndex(ws).lines[0].id });
-    assert.equal(entries().length, 6);
+    assert.equal(entries().length, 7);
     // A simulated world cannot be taken back without a record: refused, nothing changed, no line left over.
     write('world_state.json', { day: 4 });
     const lines = store.loadIndex(ws).lines.length;
     assert.ok(await act('fork', { entryId: 'g1' }));
-    assert.equal(entries().length, 6); assert.equal(store.loadIndex(ws).lines.length, lines);
+    assert.equal(entries().length, 7); assert.equal(store.loadIndex(ws).lines.length, lines);
     await act('read', { line: current(), entryId: 'g1' }); assert.equal(last('worldLineTalk').canFork, false);
 
     // ── What Git Timeline had is taken over once, and named after where it parts ──
@@ -218,7 +272,7 @@ const current = () => store.loadIndex(ws).current;
     for (const bad of [{ action: 'switch', line: '../x' }, { action: 'fork', entryId: '../../x' }, { action: 'read', line: 'w_a_00000000', entryId: 'g1' }, { action: 'format' }, { action: 'compare', line: current() }]) {
         await host.handleWorldLines({ type: 'worldLines', ...bad });
     }
-    assert.equal(entries().length, 6);
+    assert.equal(entries().length, 7);
     console.log('World lines host: all passed');
     fs.rmSync(ws, { recursive: true, force: true, maxRetries: 5 });
     process.exit(0);

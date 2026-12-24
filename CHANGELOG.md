@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [1.94.0] - 2026-12-24
+
 ### Added
 - **The world moves on with time** (game rule `worldMovesOn`, on in new adventures, off in existing ones). The host counts the days and remembers the towns, also in adventures without a simulation or a map. Public events reach other towns as talk after twice the journey, and less exactly the farther they went. A place the protagonist left for three days or more has changed a little when they return, and stays changed. Whispers, thoughts, hidden acts and anything someone asked to keep quiet never become talk. Named people do not die, marry or move away because of it. No extra AI call; days, talk and changes are undone with their turn. Design: `docs/RUMORS_AND_RETURN_1_94_DESIGN.md`.
 

@@ -1,7 +1,7 @@
 # 1.94 設計 — 日数をかけて広まる噂と、久しぶりに戻った場所の変化
 
 Date: 2026-12-24 JST
-Status: IMPLEMENTED（Grok 4.7 / High の独立レビューの指摘2件を反映）
+Status: IMPLEMENTED（1.94.0、PR #162。Grok 4.7 / High の独立レビューの指摘2件を反映）
 調査した版: main `ffd6671`（1.93.0）
 
 ## 1. 目指す体験

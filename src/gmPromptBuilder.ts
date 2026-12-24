@@ -43,6 +43,8 @@ import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
 import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { formatKeepsakePrompt } from './narrativeKeepsakesCore';
+import { formatTiePrompt } from './narrativeTiesCore';
+import { peopleContext } from './narrativePeopleHost';
 import { formatWorldOffer, formatWorldTime, offerWorld, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
@@ -1072,10 +1074,16 @@ function buildKeepsakePromptText(playerAction: string): string {
     return formatKeepsakePrompt(state ?? {}, playerAction, { on, history: historyForSecrets() as InitiativeContext['history'] });
 }
 
+/** What to report about people, and the known ties of those who matter now. */
+function buildTiePromptText(playerAction: string): string {
+    if (loadGameRules().tieReports !== true) { return ''; }
+    return formatTiePrompt(readGameStateForPrompt() ?? {}, playerAction, { on: true, history: historyForSecrets() as InitiativeContext['history'], people: peopleContext() });
+}
+
 function buildNarrativeTimePromptContext(playerAction: string): string {
     const rules = loadGameRules();
     const block = buildNarrativeTimePromptBlock({ emergentSimulation: rules.enableEmergentSimulation });
-    return [block, buildWorldTimePromptText(), buildKeepsakePromptText(playerAction)].filter(Boolean).join('\n\n');
+    return [block, buildWorldTimePromptText(), buildKeepsakePromptText(playerAction), buildTiePromptText(playerAction)].filter(Boolean).join('\n\n');
 }
 
 function buildDomainPromptContextForGm(playerAction: string): string {

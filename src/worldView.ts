@@ -26,6 +26,8 @@ import { buildTileOvermap, resolveOvermapThemeKey } from './tileOvermapCore';
 import { buildWorldTerrainView } from './worldTerrainViewCore';
 import { buildMapOverlayFromContext } from './mapOverlayBridge';
 import { deriveKnownNpcIds } from './mapOverlayCore';
+import { knownNpcs } from './narrativePeopleCore';
+import { peopleContext } from './narrativePeopleHost';
 import { loadDiscoveryLedger } from './discoveryLedger';
 import { buildWorkspaceSettlementDiorama, resolveDioramaThemeFromOvermap, settlementDioramaEnabled } from './settlementDioramaBridge';
 import {
@@ -412,12 +414,20 @@ interface WorldViewNpcBond {
     milestone?: string;
 }
 
-/** LW3: notable bonds between named NPCs (labels only, no numbers). */
+/** Registered people the player has met or read of. The rest must not reach the screen, not even as a name. */
+function knownNpcIds(registry: ReturnType<typeof loadNpcRegistry>): Set<string> {
+    const known = deriveKnownNpcIds(registry);
+    for (const id of knownNpcs((loadGameStateSnapshotFromDisk() ?? {}) as Record<string, unknown>, peopleContext()).keys()) { known.add(id); }
+    return known;
+}
+
+/** LW3: notable bonds between named NPCs the player knows of (labels only, no numbers). */
 function buildNpcBondsPayload(
     registry: ReturnType<typeof loadNpcRegistry>,
     worldState: { npcRelationships?: Record<string, number>; npcMilestones?: Record<string, string[]> } | undefined,
     relationshipsEnabled: boolean,
-    maxNamedNpcCount: number
+    maxNamedNpcCount: number,
+    known: ReadonlySet<string>
 ): WorldViewNpcBond[] {
     if (!relationshipsEnabled || !worldState?.npcRelationships) { return []; }
     const registryLike: Record<string, { name: string; locationId?: string; factionId?: string }> = {};
@@ -425,7 +435,9 @@ function buildNpcBondsPayload(
         registryLike[id] = { name: npc.name, locationId: npc.locationId, factionId: npc.factionId };
     }
     const milestones = worldState.npcMilestones ?? {};
-    return listNotableRelationships(worldState.npcRelationships, registryLike, 8, maxNamedNpcCount)
+    return listNotableRelationships(worldState.npcRelationships, registryLike, Number.MAX_SAFE_INTEGER, maxNamedNpcCount)
+        .filter((n) => known.has(n.a) && known.has(n.b))
+        .slice(0, 8)
         .map((n) => ({
             nameA: n.nameA,
             nameB: n.nameB,
@@ -439,8 +451,9 @@ function buildNpcWhereaboutsPayload(
     registry: ReturnType<typeof loadNpcRegistry>,
     worldState: ReturnType<typeof loadWorldState> | undefined,
     agencyEnabled: boolean,
-    relationshipsEnabled = false,
-    maxNamedNpcCount = 10
+    relationshipsEnabled: boolean,
+    maxNamedNpcCount: number,
+    known: ReadonlySet<string>
 ): WorldViewNpcWhereabouts {
     const npcEntries = Object.entries(registry.npcs);
     let registryLike: Record<string, {
@@ -494,7 +507,7 @@ function buildNpcWhereaboutsPayload(
     );
 
     return {
-        entries: presence.map((npc) => {
+        entries: presence.filter((npc) => known.has(npc.npcId)).map((npc) => {
             const trust = readNpcPlayerTrust(registryLike[npc.npcId]?.playerTrust);
             const formatted = formatWhereaboutsForDisplay(
                 resolveWhereaboutsPrecision(trust),
@@ -515,12 +528,12 @@ function buildNpcWhereaboutsPayload(
                 agenda: formatted.showAgenda ? npc.agenda : undefined,
                 reason: formatted.showReason ? npc.reason : undefined,
                 // LW3-W: 紹介で見えている場合は紹介者名(unknown 時は出さない)
-                introducedByName: formatted.precision !== 'unknown' && introducerId
+                introducedByName: formatted.precision !== 'unknown' && introducerId && known.has(introducerId)
                     ? registryLike[introducerId]?.name
                     : undefined,
             };
         }),
-        clamped: npcEntries.length > presence.length,
+        clamped: known.size > presence.filter((npc) => known.has(npc.npcId)).length,
     };
 }
 
@@ -632,20 +645,23 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const npcTtsCatalog = buildNpcTtsCatalog(registry);
     const npcVoiceCount = countNpcVoices(registry);
     const maxNamedNpcCount = gameRules.maxNamedNpcCount ?? 10;
+    const known = knownNpcIds(registry);
     const npcWhereabouts = buildNpcWhereaboutsPayload(
         forge,
         registry,
         worldState,
         gameRules.enableNpcAgency === true && gameRules.enableNpcRegistry === true,
         npcRelationshipsEnabled(gameRules),
-        maxNamedNpcCount
+        maxNamedNpcCount,
+        known
     );
     // LW3: notable NPC-to-NPC bonds. Labels only — raw affinity numbers stay host-side (v1.27.1 leak policy).
     const npcBonds = buildNpcBondsPayload(
         registry,
         worldState as { npcRelationships?: Record<string, number> } | undefined,
         npcRelationshipsEnabled(gameRules),
-        maxNamedNpcCount
+        maxNamedNpcCount,
+        known
     );
     // LW3-P: プレイヤー自身の絆(kind ラベルのみ。数値は送らない)。
     const playerBonds = npcRelationshipsEnabled(gameRules) && worldState

@@ -30,6 +30,8 @@ import { appendNarrativeProposals } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
 import { recordKeepsakeReport } from './narrativeKeepsakesCore';
+import { recordTieReport, type TieContext } from './narrativeTiesCore';
+import { peopleContext } from './narrativePeopleHost';
 import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
@@ -127,6 +129,16 @@ function keepsakeContextForTurn(report: unknown): Parameters<typeof recordKeepsa
         return report && loadGameRules().keepsakeOffers ? { on: true, history: messageLogForTurn() } : { on: false };
     } catch (e) {
         console.error('[statePatch] Keepsake skipped', e);
+        return { on: false };
+    }
+}
+
+/** The same for ties: without the log or the people's names, none is recorded. */
+function tieContextForTurn(report: unknown): TieContext {
+    try {
+        return report && loadGameRules().tieReports ? { on: true, history: messageLogForTurn(), people: peopleContext() } : { on: false };
+    } catch (e) {
+        console.error('[statePatch] Ties skipped', e);
         return { on: false };
     }
 }
@@ -780,7 +792,7 @@ export function processTurnResult(
             ? state.narrativeKnowledge
             : undefined;
         // The offer was made from these. Later steps replace or extend them.
-        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, narrativeTies: state.narrativeTies, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
             narrativeKnowledge: state.narrativeKnowledge, world: state.world,
             entries: Array.isArray(state.entries) ? [...state.entries] : [] };
         const initiativeContext = initiativeContextForTurn();
@@ -932,6 +944,9 @@ export function processTurnResult(
         const keepsakes = recordKeepsakeReport(beforeInitiative, commitState, turnResult.keepsake, turnResult.turnId, keepsakeContextForTurn(turnResult.keepsake));
         if (keepsakes) commitState.narrativeKeepsakes = keepsakes;
         else delete commitState.narrativeKeepsakes;
+        const ties = recordTieReport(beforeInitiative, commitState, turnResult.ties, turnResult.turnId, tieContextForTurn(turnResult.ties));
+        if (ties) commitState.narrativeTies = ties;
+        else delete commitState.narrativeTies;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

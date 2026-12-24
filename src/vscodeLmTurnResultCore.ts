@@ -18,9 +18,11 @@ export interface VscodeLmGmJson {
     narrativeWorld?: unknown;
     initiative?: unknown;
     narrativeKeepsakes?: unknown;
+    narrativeTies?: unknown;
     area?: unknown;
     news?: unknown;
     keepsake?: unknown;
+    ties?: unknown;
     entries?: Array<{ id?: string; role?: string; sender?: string; content?: string; imagePrompt?: string; image?: string }>;
     status?: Record<string, unknown>;
     options?: string[];
@@ -45,6 +47,7 @@ export interface VscodeLmGmJson {
         area?: unknown;
         news?: unknown;
         keepsake?: unknown;
+        ties?: unknown;
         elapsedWorldTurns?: unknown;
         tradeOps?: unknown;
         resolvedQuests?: unknown;
@@ -137,7 +140,8 @@ export function mergeVscodeLmGameState(
         const { entries: _e, profileUpdates: _p, narrativeMemoryProposals: _nm, narrativeMemory: _ignoredMemory, narrativeKnowledge: _ignoredKnowledge, narrativeKnowledgeProposals: _ignoredKnowledgeProposals,
             narrativeInitiative: _ignoredInitiative, initiative: _reportedInitiative,
             narrativeWorld: _ignoredWorld, area: _reportedArea, news: _reportedNews,
-            narrativeKeepsakes: _ignoredKeepsakes, keepsake: _reportedKeepsake, encounterOps: _encounterOps,
+            narrativeKeepsakes: _ignoredKeepsakes, keepsake: _reportedKeepsake,
+            narrativeTies: _ignoredTies, ties: _reportedTies, encounterOps: _encounterOps,
             elapsedWorldTurns: _elapsed, tradeOps: _trade, resolvedQuests: _quests,
             reputationOps: _reputation, turn_result: _turnResult, ...rest } = llmJson;
         Object.assign(merged, rest);
@@ -273,5 +277,7 @@ export function buildVscodeLmTurnResult(params: {
     if (news && typeof news === 'object') turnResult.news = news;
     const keepsake = params.llmJson?.turn_result?.keepsake ?? params.llmJson?.keepsake;
     if (keepsake && typeof keepsake === 'object') turnResult.keepsake = keepsake;
+    const ties = params.llmJson?.turn_result?.ties ?? params.llmJson?.ties;
+    if (Array.isArray(ties)) turnResult.ties = ties;
     return attachTurnResultPromptReceipt(turnResult, params.promptReceipt);
 }

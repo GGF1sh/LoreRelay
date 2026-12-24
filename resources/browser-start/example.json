@@ -47,7 +47,8 @@
     "narrativeChapterSummary": "off",
     "npcInitiative": "subtle",
     "worldMovesOn": true,
-    "keepsakeOffers": true
+    "keepsakeOffers": true,
+    "tieReports": true
   },
   "settings": {
     "textAdventure.promptBudget.mode": "compact",

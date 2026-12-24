@@ -136,6 +136,7 @@ export interface GameState {
     narrativeInitiative?: import('../narrativeInitiativeCore').NarrativeInitiative;
     narrativeWorld?: import('../narrativeWorldCore').NarrativeWorld;
     narrativeKeepsakes?: import('../narrativeKeepsakesCore').NarrativeKeepsakes;
+    narrativeTies?: import('../narrativeTiesCore').NarrativeTies;
     entries: GameEntry[];
     status?: GameStatus;
     options?: string[];

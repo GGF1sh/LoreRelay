@@ -225,6 +225,9 @@ function activateStatusPane(targetId) {
   if (targetId === 'pane-character') {
     vscode.postMessage({ type: 'loadCharacters' });
   }
+  if (targetId === 'pane-memory') {
+    window.loadAdventureRecap?.();
+  }
   if (targetId === 'pane-world') {
     vscode.postMessage({ type: 'loadWorld' });
   }

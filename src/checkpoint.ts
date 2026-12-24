@@ -172,6 +172,21 @@ export function truncateHistoryToGmEntry(
     return { history: truncated, seenIds };
 }
 
+/**
+ * Messages of the save that are older than the log. A chapter takes them out of the log only: memories and
+ * promises still point at them, so they are neither undone nor new.
+ */
+export function entriesBeforeHistory<T extends { id?: unknown; content?: unknown; editedAt?: unknown }>(
+    entries: readonly T[], history: readonly { id: string }[], archivedTest: () => (entry: T) => boolean,
+): T[] {
+    if (history.length === 0) {
+        const archived = archivedTest();
+        return entries.filter((e) => e && archived(e));
+    }
+    const live = new Set(history.map((e) => e.id));
+    return entries.slice(0, Math.max(0, entries.findIndex((e) => live.has(String(e?.id)))));
+}
+
 export function truncateHistoryOneTurn(history: GameEntry[]): GameEntry[] {
     const copy = [...history];
     const last = copy[copy.length - 1];

@@ -400,6 +400,13 @@ function renderMessage(entry) {
     memoryBtn.onclick = () => window.narrativeMemoryEntry?.(entry.id);
     actionsBar.appendChild(memoryBtn);
 
+    const keepBtn = document.createElement('button');
+    keepBtn.className = 'msg-action-btn';
+    keepBtn.title = T('webview.keepsakes.add');
+    keepBtn.textContent = '🎐';
+    keepBtn.onclick = () => window.keepAsKeepsake?.(entry.id);
+    actionsBar.appendChild(keepBtn);
+
     // 🚩 チェックポイント
     const cpBtn = document.createElement('button');
     cpBtn.className = 'msg-action-btn';

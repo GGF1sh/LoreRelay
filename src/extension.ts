@@ -1,6 +1,7 @@
 import { handleWaterNavigation } from './waterNavigationHost';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
+import { handleKeepsakes } from './narrativeKeepsakesHost';
 import { handleNarrativeMemory } from './narrativeMemoryHost';
 import { handleWorldMapAsset } from './cartographyAssetHost';
 import { handleWorldMapModels } from './imageGenRunner';
@@ -411,6 +412,10 @@ async function requireModCanonicalMutationAllowed(showError = true): Promise<boo
 async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promise<void> {
     if (message.type === 'narrativeMemory') {
         await handleNarrativeMemory(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed);
+        return;
+    }
+    if (message.type === 'keepsakes') {
+        await handleKeepsakes(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed);
         return;
     }
     if (message.type === 'waterNavigation') {

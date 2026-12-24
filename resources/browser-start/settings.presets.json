@@ -16,7 +16,8 @@
       "narrativeChoices": "on",
       "narrativeChapterSummary": "off",
       "npcInitiative": "subtle",
-      "worldMovesOn": true
+      "worldMovesOn": true,
+      "keepsakeOffers": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "compact",
@@ -43,7 +44,8 @@
       "narrativeChoices": "on",
       "narrativeChapterSummary": "off",
       "npcInitiative": "subtle",
-      "worldMovesOn": true
+      "worldMovesOn": true,
+      "keepsakeOffers": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "balanced"
@@ -66,7 +68,8 @@
       "narrativeChoices": "on",
       "narrativeChapterSummary": "off",
       "npcInitiative": "subtle",
-      "worldMovesOn": true
+      "worldMovesOn": true,
+      "keepsakeOffers": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto",
@@ -90,7 +93,8 @@
       "narrativeChoices": "on",
       "narrativeChapterSummary": "off",
       "npcInitiative": "subtle",
-      "worldMovesOn": true
+      "worldMovesOn": true,
+      "keepsakeOffers": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto"

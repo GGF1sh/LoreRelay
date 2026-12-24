@@ -15,7 +15,6 @@
         }
         return root;
     }
-    function focusSource(id) { document.getElementById('msg-' + id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     function draw() {
         if (!view) return;
         const root = shell(), body = root.querySelector('#narrative-memory-body');
@@ -68,7 +67,7 @@
                 item.append(node('strong', L(r.kind) + ' · ' + L(r.approval === 'pending' ? 'pending' : r.status)));
                 item.append(node('p', r.content));
                 if (r.due) item.append(node('p', L('deadline') + ': ' + r.due.value + (overdue ? ' · ' + L('overdue') : '')));
-                item.append(button(L('source'), () => focusSource(r.sourceId)));
+                item.append(button(L('source'), () => window.openAdventureTalk?.(r.sourceId)));
                 if (r.approval === 'pending') item.append(button(L('accept'), () => send('accept', { id: r.id })));
                 item.append(button(L('link'), () => send('link', { id: r.id })), button(L('edit'), () => send('edit', { id: r.id })),
                     button(L('reject'), () => send('reject', { id: r.id })));
@@ -111,6 +110,7 @@
         if (msg.refreshFailed) parts.push(L('refreshWarning'));
         status(parts.join(' / '));
     }
+    window.showNarrativeStatus = status;
     window.narrativeMemoryEntry = id => send('entry', { entryId: id });
     window.addEventListener('message', e => {
         const msg = e.data || {};

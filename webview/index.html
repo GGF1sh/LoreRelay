@@ -756,6 +756,9 @@
 
       <!-- ページ: Memory Bank -->
       <div id="pane-memory" class="tab-pane">
+        <p id="keepsake-status" role="status"></p>
+        <section id="keepsake-shelf"></section>
+        <section id="adventure-recap"></section>
         <div class="memory-toolbar">
           <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
           <select id="memory-backend-select">
@@ -1447,6 +1450,12 @@
         <input type="checkbox" id="gr-world-moves-on" data-field="worldMovesOn" />
       </div>
       <p class="img-gen-hint" data-i18n="webview.gameRules.worldMovesOnHint">Word of what you did reaches other towns after some days, and a place you left for a while has changed a little. Nothing happens while no days pass.</p>
+
+      <div class="img-gen-row" style="align-items: center;">
+        <label for="gr-keepsake-offers" data-i18n="webview.gameRules.keepsakeOffers">Let the GM point out keepsakes</label>
+        <input type="checkbox" id="gr-keepsake-offers" data-field="keepsakeOffers" />
+      </div>
+      <p class="img-gen-hint" data-i18n="webview.gameRules.keepsakeOffersHint">When you get something meaningful, you are asked whether to keep it. You can keep things from any message by hand even when this is off.</p>
 
       <div class="img-gen-row" style="align-items: center;">
         <label for="gr-enable-rpg" data-i18n="webview.gameRules.enableRpg">Enable RPG Mechanics (HP/MP)</label>

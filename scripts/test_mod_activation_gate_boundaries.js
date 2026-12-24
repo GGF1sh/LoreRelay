@@ -457,6 +457,7 @@ async function main() {
             vscode,
             './workspacePaths': { writeJsonAtomic: (file, value) => { if (file.endsWith('game_history.json')) savedHistory.push(JSON.parse(JSON.stringify(value))); } },
             './mods/modActivationGateHost': activation,
+            './checkpoint': checkpoint,
             './entryId': { isValidEntryId: value => typeof value === 'string' && value.length > 0 },
             './validateGameState': { validateGameState: () => [] },
             './migrateGameState': { migrateGameState: value => ({ state: value, migrated: false }), CURRENT_SCHEMA_VERSION: 2 },

@@ -17,8 +17,10 @@ export interface VscodeLmGmJson {
     narrativeInitiative?: unknown;
     narrativeWorld?: unknown;
     initiative?: unknown;
+    narrativeKeepsakes?: unknown;
     area?: unknown;
     news?: unknown;
+    keepsake?: unknown;
     entries?: Array<{ id?: string; role?: string; sender?: string; content?: string; imagePrompt?: string; image?: string }>;
     status?: Record<string, unknown>;
     options?: string[];
@@ -42,6 +44,7 @@ export interface VscodeLmGmJson {
         initiative?: unknown;
         area?: unknown;
         news?: unknown;
+        keepsake?: unknown;
         elapsedWorldTurns?: unknown;
         tradeOps?: unknown;
         resolvedQuests?: unknown;
@@ -133,7 +136,8 @@ export function mergeVscodeLmGameState(
     if (llmJson) {
         const { entries: _e, profileUpdates: _p, narrativeMemoryProposals: _nm, narrativeMemory: _ignoredMemory, narrativeKnowledge: _ignoredKnowledge, narrativeKnowledgeProposals: _ignoredKnowledgeProposals,
             narrativeInitiative: _ignoredInitiative, initiative: _reportedInitiative,
-            narrativeWorld: _ignoredWorld, area: _reportedArea, news: _reportedNews, encounterOps: _encounterOps,
+            narrativeWorld: _ignoredWorld, area: _reportedArea, news: _reportedNews,
+            narrativeKeepsakes: _ignoredKeepsakes, keepsake: _reportedKeepsake, encounterOps: _encounterOps,
             elapsedWorldTurns: _elapsed, tradeOps: _trade, resolvedQuests: _quests,
             reputationOps: _reputation, turn_result: _turnResult, ...rest } = llmJson;
         Object.assign(merged, rest);
@@ -267,5 +271,7 @@ export function buildVscodeLmTurnResult(params: {
     if (typeof area === 'string') turnResult.area = area;
     const news = params.llmJson?.turn_result?.news ?? params.llmJson?.news;
     if (news && typeof news === 'object') turnResult.news = news;
+    const keepsake = params.llmJson?.turn_result?.keepsake ?? params.llmJson?.keepsake;
+    if (keepsake && typeof keepsake === 'object') turnResult.keepsake = keepsake;
     return attachTurnResultPromptReceipt(turnResult, params.promptReceipt);
 }

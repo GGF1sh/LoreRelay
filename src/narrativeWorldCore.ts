@@ -249,16 +249,15 @@ function acceptNews(after: State, report: WorldTurnReport, turnId: string, day: 
 }
 
 /** Nothing about the exchange was whispered, thought or done in secret, neither in the save nor in the message log. */
-function openExchanges(state: State, history: InitiativeContext['history']): (turnId: string) => boolean {
+export function openExchanges(state: State, history: InitiativeContext['history']): (turnId: string) => boolean {
     const logs = [narrativeEntries(state), narrativeEntries({ entries: history })].map(entries => ({ entries,
         uttered: new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u])) }));
     const own = logs[0].entries;
     return (turnId) => {
         // The log may not have the reply yet, so the line it answers is looked up too.
-        let at = own.findIndex(e => e.id === turnId) - 1;
-        while (at >= 0 && own[at].role !== 'user' && own[at].role !== 'gm') at -= 1;
-        const asked = at >= 0 && own[at].role === 'user' ? own[at].id : '';
-        return logs.every(({ entries, uttered }) => [exchangeUtterance(entries, uttered, turnId), uttered.get(asked)]
+        const asked: string[] = [];
+        for (let at = own.findIndex(e => e.id === turnId) - 1; at >= 0 && own[at].role !== 'gm'; at -= 1) asked.push(own[at].id);
+        return logs.every(({ entries, uttered }) => [exchangeUtterance(entries, uttered, turnId), ...asked.map(id => uttered.get(id))]
             .every(u => !u || u.scope === 'public' || u.scope === 'direction'));
     };
 }

@@ -583,6 +583,11 @@
           "type": "boolean",
           "default": false,
           "description": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨"
+        },
+        "keepsakeOffers": {
+          "type": "boolean",
+          "default": false,
+          "description": "物語の中で意味のある品を手に入れたとき、GMが候補にし、プレイヤーが残すかを選ぶ。新しい冒険ではtrueを推奨"
         }
       },
       "required": []

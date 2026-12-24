@@ -246,6 +246,16 @@ function writeRestoreRepairLatch(workspacePath: string, reason: string, phase: s
     writeJsonAtomic(getAcceptedTurnRestoreRepairLatchPath(workspacePath), latch, true);
 }
 
+/** From here on no reply is accepted until the repair has cleared it. Takes the place of an earlier latch. */
+export function requireAcceptedTurnRestoreRepair(workspacePath: string, reason: string): void {
+    try {
+        writeRestoreRepairLatch(workspacePath, reason, 'repair-in-progress');
+        processLocalRestoreRepairLatches.delete(processLocalLatchKey(workspacePath));
+    } catch {
+        installProcessLocalRestoreRepairLatch(workspacePath, reason, 'repair-in-progress-emergency');
+    }
+}
+
 export function clearAcceptedTurnRestoreRepairLatchForRepair(workspacePath: string): boolean {
     const processLocalDeleted = processLocalRestoreRepairLatches.delete(processLocalLatchKey(workspacePath));
     const latchPath = getAcceptedTurnRestoreRepairLatchPath(workspacePath);
@@ -327,6 +337,17 @@ export function rotateAcceptedTurnTimelineEpoch(workspacePath: string): Accepted
     };
     writeJsonAtomic(getAcceptedTurnScopePath(workspacePath), next, true);
     return next;
+}
+
+/** For a change that did not happen: the same story goes on, and its last reply belongs to the epoch it was accepted in. */
+export function keepAcceptedTurnTimelineEpoch(workspacePath: string, prior: AcceptedTurnScope): void {
+    writeJsonAtomic(getAcceptedTurnScopePath(workspacePath), prior, true);
+}
+
+/** Only for a repair, which works behind the latch that stops rotateAcceptedTurnTimelineEpoch(). */
+export function renewAcceptedTurnTimelineEpochForRepair(workspacePath: string): void {
+    const prior = loadExistingAcceptedTurnScope(workspacePath);
+    if (prior) keepAcceptedTurnTimelineEpoch(workspacePath, { ...prior, timelineEpochId: crypto.randomUUID(), updatedAt: new Date().toISOString() });
 }
 
 export function rebindAcceptedTurnCampaignInstance(workspacePath: string): AcceptedTurnScope {
@@ -1241,10 +1262,11 @@ export function ensureAcceptedTurnWriterLease(
         : { kind: 'writerConflict', accepted: false, reason: 'writer lease lock is held' };
 }
 
-export function quarantineRetainedTurnResult(workspacePath: string, reason: string): void {
+/** Where it was put, if there was one. */
+export function quarantineRetainedTurnResult(workspacePath: string, reason: string): string | undefined {
     const turnResultPath = path.join(workspacePath, 'turn_result.json');
     if (!fs.existsSync(turnResultPath)) {
-        return;
+        return undefined;
     }
     const quarantinePath = path.join(
         getAcceptedTurnRuntimeDir(workspacePath),
@@ -1255,6 +1277,7 @@ export function quarantineRetainedTurnResult(workspacePath: string, reason: stri
     if (fs.existsSync(turnResultPath)) {
         throw new Error('retained turn_result.json quarantine did not remove root file');
     }
+    return quarantinePath;
 }
 
 export async function prepareAcceptedTurnTimelineRestore(
@@ -1271,15 +1294,16 @@ export async function prepareAcceptedTurnTimelineRestore(
 export async function runAcceptedTurnTimelineRestoreTransaction<T>(
     workspacePath: string,
     reason: string,
-    restoreMutation: (scope: AcceptedTurnScope) => Promise<T> | T
+    restoreMutation: (scope: AcceptedTurnScope, quarantinedTurnResult?: string) => Promise<T> | T
 ): Promise<{ ok: true; scope: AcceptedTurnScope; value: T } | TurnResultFileOutcome> {
     return runAcceptedTurnSingleFlight(async () => {
         const leaseConflict = ensureAcceptedTurnWriterLease(workspacePath, reason);
         if (leaseConflict) {
             return leaseConflict;
         }
+        let quarantined: string | undefined;
         try {
-            quarantineRetainedTurnResult(workspacePath, reason);
+            quarantined = quarantineRetainedTurnResult(workspacePath, reason);
         } catch (e) {
             return {
                 kind: 'repairRequired',
@@ -1298,7 +1322,7 @@ export async function runAcceptedTurnTimelineRestoreTransaction<T>(
             };
         }
         try {
-            const value = await restoreMutation(scope);
+            const value = await restoreMutation(scope, quarantined);
             return { ok: true, scope, value };
         } catch (e) {
             const reason = `timeline restore failed after epoch rotation; manual repair required before accepting new TurnResult: ${e instanceof Error ? e.message : String(e)}`;

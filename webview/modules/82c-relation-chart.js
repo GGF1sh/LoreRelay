@@ -222,6 +222,7 @@
         }
         if (msg.type === 'chartError') { say(msg.error); window.showNarrativeStatus?.(msg.error); redraw(); }
         if (msg.type === 'gameStateUpdate') { clearTimeout(timer); timer = setTimeout(() => { if (wanted()) send('view'); }, 200); }
-        if (msg.type === 'localeBundle') { panel(); if (!editing) redraw(); }
+        // The words are put in place by a listener that may come after this one.
+        if (msg.type === 'localeBundle') setTimeout(() => { panel(); if (!editing) redraw(); }, 0);
     });
 })();

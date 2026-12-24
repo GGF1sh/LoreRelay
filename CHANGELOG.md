@@ -9,9 +9,21 @@
 
 ## [Unreleased]
 
+### Added
+- **World lines**: start another story from an earlier reply (⎇ on a message, or a point on the map) and go back to the first one at any time. The present story is kept before every change; if it cannot be kept, nothing is changed. A map in the Memory tab shows where the stories part, with towns, meetings, promises, keepsakes and chapters. Two lines can be compared side by side. A new line is named after the first words said in it; names, notes and names for forks can be set by hand. Works without Git and with every GM connection, makes no AI call, and sends nothing to the GM.
+- A checkpoint remembers its world line. One from another line starts a new line instead of writing over the present story.
+- With the clipboard connection, a reply that arrives after changing world lines is set aside with a notice instead of entering the wrong story.
+
+### Changed
+- World lines replace Git Timeline. What its branches ended with is taken over once, when the map is first opened; the Git repository is only read. Its section in the Inspector is gone.
+- `textAdventure.gitAutoCommitInterval` is 0 (off) by default, and the question about Git after the first reply no longer appears. Set it to keep an extra copy in Git.
+
 ### Fixed
 - The GM no longer forgets what was said a turn ago. The last few exchanges are now sent in a place of their own, and conversations found by the memory search are no longer pushed out by the notes. Whispers, private thoughts, hidden acts, and hidden or corrected messages follow the same rules as before, and there is no extra AI call.
 - A reply to a whisper that first got no answer is now kept from people who were not there, also when something said aloud came in between.
+- After branching, the original story could no longer be reached from the screen.
+- Turns played through the clipboard connection were never kept for branching.
+- The Memory tab could show internal text names instead of words until the first update arrived.
 
 ## [1.96.0] - 2026-12-25
 

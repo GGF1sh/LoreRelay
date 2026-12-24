@@ -82,7 +82,7 @@
   "config.textAdventure.remotePlay.defaultRole.description": "デフォルトロール（player または spectator）。",
   "config.textAdventure.remotePlay.mediaUrlTtlSec.description": "リモートクライアントへ配信する /media HMAC 署名 URL の有効秒数（60〜3600）。短いほどリファラ漏洩リスクを抑えます。",
   "config.textAdventure.workspaceFolder.description": "game_state.json を置くワークスペース内のフォルダ名。空の場合は最初のフォルダが使用されます。",
-  "config.textAdventure.gitAutoCommitInterval.description": "ゲーム履歴を自動的にGitにコミットするターンの間隔。0で無効化。",
+  "config.textAdventure.gitAutoCommitInterval.description": "Gitを使う人向けの追加の控え: 何ターンごとに物語のファイルをコミットするか。0でオフ。世界線の機能にGitは要りません。",
   "config.textAdventure.gmBridge.grokEffort.description": "Grok GM が返事の前に考える深さ（gmBridge.provider=grok-acp の場合）。low が最も速く、high が最も遅くなります。次の送信から反映されます。",
   "config.textAdventure.gmBridge.provider.description": "プレイヤー入力をどのようにGM（AI）に送信して応答を処理するかを設定します。",
   "config.textAdventure.gmBridge.python.description": "GMブリッジスクリプトを実行するための Python 実行可能ファイルのパス。",

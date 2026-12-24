@@ -25,6 +25,8 @@ export interface GameStateSyncDeps {
     processProfileUpdates(updates: ProfileUpdate[], entryId?: string): void;
     maybeSuggestArchive(): void;
     appendGmBridgeLog(line: string): void;
+    /** New messages are in the log and on disk. */
+    onHistoryGrown?(): void;
     onRelayRequestSettled?(requestId: string, outcome: 'accepted' | 'failed'): void;
 }
 
@@ -86,6 +88,7 @@ import {
     ensureAcceptedTurnWriterLease,
     ensureAcceptedTurnScopeForVerifiedRelayResult,
     preflightAcceptedTurn,
+    quarantineRetainedTurnResult,
     runAcceptedTurnSingleFlight,
 } from './acceptedTurnReplayGuard';
 import type { TurnResultFileOutcome } from './acceptedTurnReplayGuardCore';
@@ -93,7 +96,8 @@ import { queueAutoLocationImageSilent } from './autoLocationImageRunner';
 import { markTurnResultHandled } from './turnResultFallback';
 import { getActiveModContributions } from './mods/modActivationGateHost';
 import { localizeModLoreLabels } from './mods/contributions/modLocalizationCore';
-import { getConfiguredLocale } from './i18n';
+import { getConfiguredLocale, t } from './i18n';
+import { currentLineId, forgetPrompt, isStrayReply } from './worldLineStoreCore';
 import { handleGameStateMedia, handleTurnResultMedia } from './mediaAgent';
 import { pushGameStateToRemoteClients } from './remotePlayServer';
 import { pushScenarioDirectorToWebview } from './scenarioDirector';
@@ -266,6 +270,14 @@ export function saveHistoryToDisk(): boolean {
         console.error('Error saving game_history.json:', e);
         return false;
     }
+}
+
+/** The folder now holds another story. Nothing of the one before may be shown or written again. */
+export function forgetStoryInMemory(): void {
+    lastGoodGameState = undefined;
+    trustedAcceptedModContextByEntryId.clear();
+    knownStateEntryIds.clear();
+    replaceHistoryFromDisk();
 }
 
 /** Saga アーカイブ後に game_history.json の変更をメモリ上の履歴へ反映する */
@@ -536,7 +548,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
                 });
             }
             if (historyUpdated) {
-                saveHistoryToDisk();
+                if (saveHistoryToDisk()) d.onHistoryGrown?.();
                 d.maybeSuggestArchive();
                 // Rendering/persisting history is not elapsed world time. World
                 // days are committed by Accepted Turn elapsedWorldTurns or the
@@ -703,7 +715,11 @@ function sleep(ms: number): Promise<void> {
  * cannot collapse into the same fallback behavior as a missing file.
  */
 async function processTurnResultFileAt(fsPath: string, retryCount = 0): Promise<TurnResultFileOutcome> {
-    return runAcceptedTurnSingleFlight(() => processTurnResultFileAtSerialized(fsPath, retryCount));
+    return runAcceptedTurnSingleFlight(async () => {
+        const outcome = await processTurnResultFileAtSerialized(fsPath, retryCount);
+        if (outcome.accepted) forgetPrompt(path.dirname(fsPath));
+        return outcome;
+    });
 }
 
 /** Host-only entrypoint; callers own the shared workspace gate until this resolves. */
@@ -714,6 +730,17 @@ export async function submitGmTurnCandidate(
     return runAcceptedTurnSingleFlight(() => processTurnResultFileAtSerialized(
         path.join(workspacePath, 'turn_result.json'), 0, { content, isCurrent }
     ));
+}
+
+/** Only the player knows whether the reply was meant for this story after all, such as one from a GM who was told so directly. */
+async function offerStrayReply(workspacePath: string, kept: string): Promise<void> {
+    const line = currentLineId(workspacePath), use = t('webview.worldLines.strayReplyUse');
+    if (await vscode.window.showWarningMessage(t('webview.worldLines.strayReply'), use) !== use) return;
+    const root = path.join(workspacePath, 'turn_result.json');
+    if (getActiveWorkspaceFolder()?.uri.fsPath !== workspacePath || currentLineId(workspacePath) !== line || fs.existsSync(root) || !fs.existsSync(kept)) return;
+    forgetPrompt(workspacePath);
+    fs.renameSync(kept, root);
+    await processTurnResultFileAt(root);
 }
 
 async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
@@ -784,6 +811,12 @@ async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
             notifyRelayImportFailure(leaseConflict.reason ?? 'writer lease blocked Antigravity Relay result import');
         }
         return leaseConflict;
+    }
+
+    if (!submission && !pendingRelayRequest && isStrayReply(workspacePath)) {
+        const kept = quarantineRetainedTurnResult(workspacePath, 'other-world-line');
+        if (kept) void offerStrayReply(workspacePath, kept).catch(e => console.error('[LoreRelay] World lines:', e));
+        return { kind: 'rejected', accepted: false, reason: 'the reply was asked for in another world line' };
     }
 
     const preflight = preflightAcceptedTurn(workspacePath, turnResult, hash, submission ? 'gm_candidate' : 'turn_result_file');

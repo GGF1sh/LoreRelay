@@ -65,9 +65,10 @@ export interface WebviewHandlerDeps {
     summarizeHistory(): Promise<void>;
     archiveSaga(): Promise<void>;
     handleUndoLastTurn(): Promise<void>;
-    handleRestoreToTurn(entryId: string): Promise<void>;
+    handleRestoreToTurn(entryId: string): Promise<boolean>;
     handleSaveCheckpoint(label?: string): Promise<void>;
     handleRestoreCheckpoint(checkpointId: string): Promise<void>;
+    checkpointFromOtherLine?(checkpointId: string): boolean;
     handleDeleteCheckpoint(checkpointId: string): Promise<void>;
     handleRegenerateLastTurn(): Promise<void>;
     updateSummary(summary: unknown): void;
@@ -107,10 +108,7 @@ export interface WebviewHandlerDeps {
     handleGenerateLocationImage(locationId: string): Promise<void>;
     handleSavePartyDirector(director: unknown): Promise<void>;
     handleCopyRemotePlayUrl(url: unknown, role?: unknown): Promise<void>;
-    handleBranchTimeline(turnId: string): Promise<void>;
-    sendGitTimelineStatus(): Promise<void>;
     sendChronicle(): Promise<void>;
-    handleSwitchGitBranch(branchName: string): Promise<void>;
     handleRequestForceSpeak(): Promise<void>;
     handleExportHtml(): Promise<void>;
     handleExportReplay(raw: unknown): Promise<void>;
@@ -189,7 +187,7 @@ const SAFE_MODE_READ_OR_ABORT_WEBVIEW_MESSAGES = new Set([
     'requestCombatAbilityWorkshop', 'requestCombatLab', 'requestImageGenConfig',
     'requestImageGenModelSuggestions',
     'requestParlorSettings', 'requestState', 'requestWorldGenesisSetup',
-    'requestGitTimeline', 'requestChronicle',
+    'requestChronicle',
 ]);
 
 /**
@@ -572,7 +570,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
         }
         case 'restoreCheckpoint':
             if (typeof message.checkpointId === 'string' && isValidCheckpointId(message.checkpointId)) {
-                if (await confirmDestructive(t('webview.narrative.restoreScope'), t('extension.confirm.rewindButton'))) await deps.handleRestoreCheckpoint(message.checkpointId);
+                if (await confirmDestructive(t(deps.checkpointFromOtherLine?.(message.checkpointId) ? 'webview.worldLines.checkpointElsewhere' : 'webview.narrative.restoreScope'), t('extension.confirm.rewindButton'))) await deps.handleRestoreCheckpoint(message.checkpointId);
             }
             break;
         case 'deleteCheckpoint':
@@ -617,23 +615,8 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
                 }
             }
             break;
-        case 'branchTimeline':
-            if (typeof message.turnId === 'string' && isValidEntryId(message.turnId)) {
-                if (await confirmDestructive(t('extension.confirm.gitBranch'), t('extension.confirm.gitBranchButton'))) {
-                    await deps.handleBranchTimeline(message.turnId);
-                }
-            }
-            break;
-        case 'requestGitTimeline':
-            await deps.sendGitTimelineStatus();
-            break;
         case 'requestChronicle':
             await deps.sendChronicle();
-            break;
-        case 'switchGitBranch':
-            if (typeof message.branchName === 'string') {
-                await deps.handleSwitchGitBranch(message.branchName);
-            }
             break;
         case 'loadScenario':
             await deps.loadScenarioPack();

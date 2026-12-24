@@ -32,7 +32,9 @@
 | Emergent Simulation | OFF | **beta** | Needs `world_state.json` |
 | NPC Registry | OFF | **beta** | Needs `npc_registry.json` |
 | Quest Board | with sim | **stable** | Event/NPC hooks |
-| Git Timeline / checkpoints | ON | **stable** | Branch / rewind |
+| World lines | ON | **beta** | Branch from any kept reply, go back, compare; no Git needed (`WORLD_LINES_DESIGN.md`) |
+| Checkpoints | ON | **stable** | Rewind |
+| Git copy of the save | OFF | **stable** | `gitAutoCommitInterval`; only an extra backup |
 | Chronicle (`[Previously]`) | setting | **stable** | `chronicleCore` deterministic |
 | Pacing Director | setting | **beta** | Prompt hint |
 | Faction Reputation | OFF | **experimental** | `enableFactionReputation` |
@@ -70,7 +72,7 @@
 | Living World | [`LIVING_WORLD_QUICKSTART.md`](LIVING_WORLD_QUICKSTART.md) + `sample-scenarios/trade-routes` |
 | Scavenger / Campaign Kit | [`CAMPAIGN_KIT_QUICKSTART.md`](CAMPAIGN_KIT_QUICKSTART.md) + `sample-scenarios/scrapbound-settlement` |
 | Map / FoW | Cartography + `lost-catacombs` or generated world |
-| Long campaign | Chronicle + Git Timeline + Replay Export |
+| Long campaign | Chronicle + World lines + Replay Export |
 
 ## Prompt budget (Gemini review note)
 

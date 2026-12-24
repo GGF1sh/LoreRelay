@@ -34,6 +34,7 @@ import {
     postPromptContextToWebview,
 } from './gmPromptBuilder';
 import { getCachedGameState } from './gameStateSync';
+import { forgetPrompt, notePrompt } from './worldLineStoreCore';
 import { enqueueVlmAnalysis, buildVlmMetaFromGameState, isVlmEnabled } from './vlmQueue';
 import {
     attachTurnResultPromptReceipt,
@@ -1268,6 +1269,7 @@ export async function invokeGmBridge(playerAction: string, diceLedger?: DiceLedg
         vscode.window.showErrorMessage('LoreRelay: Workspace not found.');
         return false;
     }
+    forgetPrompt(workspacePath);
     const restoreLatch = getAcceptedTurnRestoreRepairLatchOutcome(workspacePath);
     if (restoreLatch) {
         vscode.window.showErrorMessage(`LoreRelay: ${restoreLatch.reason ?? 'Timeline restore requires repair.'}`);
@@ -1361,6 +1363,8 @@ export async function fallbackToClipboard(text: string, provider = getGmProvider
         return;
     }
     await vscode.env.clipboard.writeText(text);
+    const ws = getWorkspacePath();
+    if (ws) notePrompt(ws);
     vscode.window.showInformationMessage(t('extension.info.clipboard', { text }));
 }
 

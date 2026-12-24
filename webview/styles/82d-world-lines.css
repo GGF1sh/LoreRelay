@@ -1,0 +1,39 @@
+#world-lines-panel { margin-bottom: 18px; }
+.lines-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); }
+.lines-map { overflow: auto; max-height: 62vh; border: 1px solid var(--vscode-panel-border, #7777); border-radius: 10px; }
+.lines-picture { display: block; }
+.lines-picture text { fill: var(--vscode-editor-foreground, #ddd); font-size: 13px; }
+.now { --line: #e7a75c; }
+.line-0 { --line: #7fb0e8; }
+.line-1 { --line: #7cc79a; }
+.line-2 { --line: #b79ae6; }
+.line-3 { --line: #e58aa8; }
+.line-4 { --line: #63c1c6; }
+.line-5 { --line: #c3c069; }
+.lines-way { fill: none; stroke: var(--line); stroke-width: 4; stroke-linecap: round; opacity: .8; }
+.lines-way.now { stroke-width: 8; opacity: 1; }
+.lines-way.rest { stroke-width: 2; stroke-dasharray: 2 7; opacity: .6; }
+.lines-picture text.lines-gap { text-anchor: middle; font-size: 12px; opacity: .75; }
+.lines-place, .lines-card { cursor: pointer; outline: none; }
+.lines-place circle { fill: var(--line); stroke: var(--vscode-editor-background, #1e1e1e); stroke-width: 3; }
+.lines-place.fork circle { fill: var(--vscode-editor-foreground, #ddd); }
+.lines-place text { text-anchor: middle; paint-order: stroke; stroke: var(--vscode-editor-background, #1e1e1e); stroke-width: 5px; stroke-linejoin: round; }
+.lines-place.fork text.lines-words, .lines-card text.lines-name { font-weight: 700; }
+.lines-hit { fill: transparent; }
+.lines-place:is(:hover, :focus-visible, .picked) circle { stroke: var(--vscode-focusBorder, #4a9eff); stroke-width: 4; }
+.lines-card rect { fill: var(--vscode-input-background, #2b2b2b); stroke: var(--line); stroke-width: 1.5; }
+.lines-card.now rect { stroke-width: 3; }
+.lines-card:is(:hover, :focus-visible, .picked) rect { stroke: var(--vscode-focusBorder, #4a9eff); stroke-width: 3; }
+.lines-card text.lines-name { font-size: 15px; }
+.lines-card text.lines-state { opacity: .8; }
+.lines-note { white-space: pre-wrap; }
+.lines-compare { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.lines-compare th { padding: 10px 4px 2px; text-align: left; overflow-wrap: anywhere; }
+.lines-compare td { width: 50%; padding: 2px 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+.lines-compare td + td { border-left: 1px solid var(--vscode-panel-border, #7777); }
+.lines-compare td p { margin: 4px 0; }
+.lines-tone { border-bottom: 3px solid var(--line); }
+@media (max-width: 760px) {
+    .lines-body { grid-template-columns: minmax(0, 1fr); }
+    .lines-map { display: none; }
+}

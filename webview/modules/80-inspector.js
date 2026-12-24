@@ -22,9 +22,6 @@ window.addEventListener('DOMContentLoaded', () => {
                 renderHiddenState(message.state.hiddenState);
             }
         }
-        if (message.type === 'gitTimelineStatus') {
-            renderGitTimeline(message);
-        }
         if (message.type === 'chronicleData') {
             renderChronicle(message.chapters);
         }
@@ -33,10 +30,6 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const refreshBtn = document.getElementById('inspector-git-refresh-btn');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', requestGitTimeline);
-    }
     const chronicleRefreshBtn = document.getElementById('inspector-chronicle-refresh-btn');
     if (chronicleRefreshBtn) {
         chronicleRefreshBtn.addEventListener('click', requestChronicle);
@@ -46,7 +39,6 @@ window.addEventListener('DOMContentLoaded', () => {
         replayExportBtn.addEventListener('click', requestReplayExport);
     }
 
-    requestGitTimeline();
     requestChronicle();
 });
 
@@ -141,65 +133,6 @@ function renderChronicle(chapters) {
         }
         details.appendChild(body);
         listEl.appendChild(details);
-    }
-}
-
-function requestGitTimeline() {
-    vscode.postMessage({ type: 'requestGitTimeline' });
-}
-
-function renderGitTimeline(status) {
-    const currentEl = document.getElementById('inspector-git-current-branch');
-    const listEl = document.getElementById('inspector-git-branch-list');
-    if (!currentEl || !listEl) { return; }
-
-    if (!status.enabled) {
-        currentEl.textContent = typeof T === 'function'
-            ? T('webview.inspector.gitTimelineDisabled')
-            : 'Git Timeline is not enabled for this workspace yet. Play a turn to be prompted.';
-        currentEl.classList.add('empty-text');
-        listEl.innerHTML = '';
-        return;
-    }
-
-    currentEl.classList.remove('empty-text');
-    currentEl.textContent = typeof T === 'function'
-        ? T('webview.inspector.gitCurrentBranch', { branch: status.currentBranch || '(unknown)' })
-        : `Current branch: ${status.currentBranch || '(unknown)'}`;
-
-    listEl.innerHTML = '';
-    const branches = Array.isArray(status.branches) ? status.branches : [];
-    if (branches.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty-text';
-        empty.textContent = typeof T === 'function'
-            ? T('webview.inspector.gitNoBranches')
-            : 'No timeline branches yet. Use "Branch from here" on a past turn to create one.';
-        listEl.appendChild(empty);
-        return;
-    }
-
-    for (const b of branches) {
-        if (!b || typeof b.name !== 'string') { continue; }
-        const row = document.createElement('div');
-        row.className = 'inspector-item';
-
-        const label = document.createElement('span');
-        label.textContent = b.name + (b.isCurrent ? ' (current)' : '');
-        row.appendChild(label);
-
-        if (!b.isCurrent) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'small-btn';
-            btn.textContent = typeof T === 'function' ? T('webview.inspector.gitSwitch') : 'Switch';
-            btn.addEventListener('click', () => {
-                vscode.postMessage({ type: 'switchGitBranch', branchName: b.name });
-            });
-            row.appendChild(btn);
-        }
-
-        listEl.appendChild(row);
     }
 }
 
@@ -484,13 +417,8 @@ function renderTurnResult(turnResult) {
             branchBtn.style.marginLeft = '1rem';
             branchBtn.style.padding = '2px 6px';
             branchBtn.style.fontSize = '12px';
-            branchBtn.textContent = '⎇ Branch Timeline';
-            branchBtn.title = 'Branch timeline from this turn';
-            branchBtn.onclick = () => {
-                // Confirmation happens extension-side (native modal); webview confirm()
-                // is silently blocked by the VS Code webview iframe sandbox.
-                vscode.postMessage({ type: 'branchTimeline', turnId: turnResult.turnId });
-            };
+            branchBtn.textContent = '⎇ ' + T('webview.worldLines.fork');
+            branchBtn.onclick = () => window.startWorldLine(turnResult.turnId);
             turnIdDiv.appendChild(branchBtn);
         }
     }

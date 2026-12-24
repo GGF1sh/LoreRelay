@@ -114,7 +114,8 @@ import {
 } from './utteranceScopeCore';
 import { tryExecuteDebugScenarioCommand } from './debugScenarioRunner';
 import { initOocSidekick, generateOocCommentary } from './oocSidekick';
-import { commitTurn, latestGmTurnId, waitForSavedTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
+import { commitTurn, latestGmTurnId, waitForSavedTurn } from './gitManager';
+import { checkpointFromOtherLine, finishWorldLineChange, handleWorldLines, initWorldLines, recordReply, restoreCheckpointInItsLine } from './worldLineHost';
 import {
     disposeGameStateWatcher,
     initGameStateSync,
@@ -300,7 +301,6 @@ import {
     handleUndoLastTurn,
     handleRestoreToTurn,
     handleSaveCheckpoint,
-    handleRestoreCheckpoint,
     handleDeleteCheckpoint,
     handleRegenerateLastTurn
 } from './checkpointHandlers';
@@ -423,6 +423,10 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
         await handleChart(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed);
         return;
     }
+    if (message.type === 'worldLines') {
+        await handleWorldLines(message);
+        return;
+    }
     if (message.type === 'waterNavigation') {
         const workspace = getWorkspacePath();
         if (workspace && panel && await requireModCanonicalMutationAllowed()) {
@@ -516,6 +520,8 @@ export function activate(context: vscode.ExtensionContext) {
     resetChronicleSessionPending();
     initOocSidekick(() => panel);
     initCheckpointHandlers({ getPanel, isGameOverActive, mutationGate: deterministicWorkspaceMutationGate });
+    initWorldLines({ gate: deterministicWorkspaceMutationGate, post: value => { void panel?.webview.postMessage(value); },
+        log: line => getGmBridgeOutputChannel().appendLine(line) });
     initGmBridgeRunner({
         getPanel,
         buildGrokPrompt,
@@ -555,6 +561,7 @@ export function activate(context: vscode.ExtensionContext) {
         processProfileUpdates,
         maybeSuggestArchive,
         appendGmBridgeLog: (line) => getGmBridgeOutputChannel().appendLine(line),
+        onHistoryGrown: () => { void recordReply(); },
         onRelayRequestSettled: (requestId) => releaseRetainedRelayGameplayLease(requestId),
     });
     initScenarioDirector({ getPanel: () => panel });
@@ -590,6 +597,8 @@ export function activate(context: vscode.ExtensionContext) {
             }
         }
 
+        // Before the story is read: a change of world lines that was cut off left files of two stories.
+        await finishWorldLineChange();
         const skillDir = getSkillDir();
         const resourceRoots = [
             vscode.Uri.file(path.join(context.extensionPath, 'webview')),
@@ -662,6 +671,7 @@ export function activate(context: vscode.ExtensionContext) {
 
         setDebugTraceHostUpdateListener(() => sendDebugTraceUpdate());
         startWatchingGameState();
+        void recordReply();
         sendLocaleBundle();
         sendDebugCapabilities();
         sendExperienceProfileToWebview();
@@ -1593,7 +1603,7 @@ async function handleAcceptedPlayerInput(
                     await fallbackToClipboard(actionForGm, provider);
                     return;
                 }
-                const commitInterval = config.get<number>('gitAutoCommitInterval') ?? 1;
+                const commitInterval = config.get<number>('gitAutoCommitInterval') ?? 0;
                 const turn = commitInterval > 0 ? await waitForSavedTurn(turnBefore) : undefined;
                 if (turn && turn.index % commitInterval === 0) {
                     await commitTurn(turn.index, turn.id);
@@ -1670,43 +1680,6 @@ async function handleExportReplay(raw: unknown): Promise<void> {
     }
 }
 
-/** Not while a reply is awaited or the world changes: that would end up in the other timeline. */
-async function changeTimelineExclusively(change: () => Promise<boolean>): Promise<boolean> {
-    const workspace = getWorkspacePath();
-    if (!workspace) return false;
-    const result = await deterministicWorkspaceMutationGate.run(
-        workspace, { actionKind: 'timeline_restore', requestId: `git-timeline-${Date.now()}` }, change);
-    if (result.status === 'completed') return result.value;
-    if (result.status === 'busy') {
-        vscode.window.showWarningMessage(t('extension.warning.timelineBusy'));
-    } else {
-        vscode.window.showErrorMessage(`LoreRelay: ${result.error instanceof Error ? result.error.message : String(result.error)}`);
-    }
-    return false;
-}
-
-async function handleBranchTimeline(turnId: string): Promise<void> {
-    if (!turnId) return;
-    const ok = await changeTimelineExclusively(() => branchFromTurn(turnId));
-    if (ok) {
-        const picked = await vscode.window.showInformationMessage(
-            t('extension.info.branchCreated', { turnId }) || `Branched timeline at turn. Reloading workspace to apply.`,
-            'Reload Window'
-        );
-        if (picked === 'Reload Window') {
-            await vscode.commands.executeCommand('workbench.action.reloadWindow');
-        }
-    }
-}
-
-async function sendGitTimelineStatus(): Promise<void> {
-    if (!panel) {
-        return;
-    }
-    const status = await getGitTimelineStatus();
-    panel.webview.postMessage({ type: 'gitTimelineStatus', ...status });
-}
-
 async function sendChronicle(): Promise<void> {
     if (!panel) {
         return;
@@ -1718,18 +1691,6 @@ async function sendChronicle(): Promise<void> {
     }
     const chapters = buildChronicleForWorkspace(ws);
     panel.webview.postMessage({ type: 'chronicleData', chapters });
-}
-
-async function handleSwitchGitBranch(branchName: string): Promise<void> {
-    if (!(await changeTimelineExclusively(() => switchToBranch(branchName)))) return;
-    void sendGitTimelineStatus();
-    const picked = await vscode.window.showInformationMessage(
-        `LoreRelay: Switched to ${branchName}. Reload the window to load its game state.`,
-        'Reload Window'
-    );
-    if (picked === 'Reload Window') {
-        await vscode.commands.executeCommand('workbench.action.reloadWindow');
-    }
 }
 
 function startWatchingGameState() {
@@ -3080,7 +3041,8 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         handleUndoLastTurn,
         handleRestoreToTurn,
         handleSaveCheckpoint: async label => { await handleSaveCheckpoint(label); },
-        handleRestoreCheckpoint: async id => { await handleRestoreCheckpoint(id); },
+        handleRestoreCheckpoint: async id => { await restoreCheckpointInItsLine(id); },
+        checkpointFromOtherLine,
         handleDeleteCheckpoint,
         handleRegenerateLastTurn,
         updateSummary,
@@ -3131,10 +3093,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         handleStepCombatCommandPlaytest,
         handleSetCombatCommandPlaytestRunning,
         handleOpenBattleView,
-        handleBranchTimeline,
-        sendGitTimelineStatus,
         sendChronicle,
-        handleSwitchGitBranch,
         handleRequestForceSpeak,
         handleExportHtml,
         handleExportReplay,

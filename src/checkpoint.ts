@@ -1,3 +1,4 @@
+import { loadIndex } from './worldLineStoreCore';
 import * as fs from 'fs';
 import * as path from 'path';
 import { writeJsonAtomic } from './workspacePaths';
@@ -37,6 +38,8 @@ export interface CheckpointMeta {
     createdAt: string;
     turnId: string;
     turnLabel: string;
+    /** The world line it was saved in (1.97). */
+    worldLine?: string;
 }
 
 export interface CheckpointFile {
@@ -255,8 +258,11 @@ export function saveCheckpointFile(
     }
     const id = `cp-${Date.now()}`;
     const turnNum = history.filter((e) => e.role === 'gm').length;
+    let worldLine: string | undefined;
+    try { worldLine = loadIndex(ws)?.current; } catch { /* The list of lines is damaged. The checkpoint is good without it. */ }
     const meta: CheckpointMeta = {
         id,
+        ...(worldLine ? { worldLine } : {}),
         label: (label || '').trim() || `Turn ${turnNum}`,
         createdAt: new Date().toISOString(),
         turnId: gm.id,

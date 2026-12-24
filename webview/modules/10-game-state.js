@@ -436,17 +436,13 @@ function renderMessage(entry) {
     };
     actionsBar.appendChild(branchBtn);
 
-    // ⎇ Gitブランチ（このターンから別世界線を作る）
-    const gitBranchBtn = document.createElement('button');
-    gitBranchBtn.className = 'msg-action-btn';
-    gitBranchBtn.title = T('webview.msg.gitBranch') || 'Create alternate timeline (Git Branch) from this turn';
-    gitBranchBtn.textContent = '⎇';
-    gitBranchBtn.onclick = () => {
-      // Confirmation happens extension-side (native modal); webview confirm()
-      // is silently blocked by the VS Code webview iframe sandbox.
-      vscode.postMessage({ type: 'branchTimeline', turnId: entry.id });
-    };
-    actionsBar.appendChild(gitBranchBtn);
+    // ⎇ ここから別の話を始める（今の話は世界線として残る）
+    const worldLineBtn = document.createElement('button');
+    worldLineBtn.className = 'msg-action-btn';
+    worldLineBtn.title = T('webview.worldLines.fork');
+    worldLineBtn.textContent = '⎇';
+    worldLineBtn.onclick = () => window.startWorldLine(entry.id);
+    actionsBar.appendChild(worldLineBtn);
 
     // ✏️ 編集
     const editBtn = document.createElement('button');

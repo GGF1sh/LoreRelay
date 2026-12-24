@@ -961,16 +961,16 @@ async function run() {
         assert(competingStarted, 'competing TurnResult work runs only after restore mutation completes');
 
         const checkpointSource = fs.readFileSync(path.join(root, 'src', 'checkpointHandlers.ts'), 'utf8');
-        const gitSource = fs.readFileSync(path.join(root, 'src', 'gitManager.ts'), 'utf8');
+        const lineSource = fs.readFileSync(path.join(root, 'src', 'worldLineHost.ts'), 'utf8');
         assert(
             ['undo-last-turn', 'restore-to-turn', 'restore-checkpoint', 'regenerate-last-turn'].every((reason) => checkpointSource.includes(`runTimelineRestore(ws, '${reason}'`)),
             'Undo, rewind, checkpoint restore, and regenerate use full restore transaction wrapper'
         );
         assert(
-            ['git-branch-from-turn', 'git-switch-timeline-branch'].every((reason) => gitSource.includes(`changeTimeline(cwd, '${reason}'`))
-                && gitSource.includes('await runTimelineGitRestore(cwd, reason, async () => {')
-                && gitSource.split("runGit(['checkout', ...checkoutArgs]").length === 2,
-            'Git branch-from-turn and branch switch use full restore transaction wrapper'
+            lineSource.split("runAcceptedTurnTimelineRestoreTransaction(ws, 'world-line-change'").length === 2
+                && lineSource.split(/\bchangeTo\(/).length === 2 && /requireAcceptedTurnRestoreRepair\([^;]*;\s*quarantineRetainedTurnResult\([^;]*;\s*renewAcceptedTurnTimelineEpochForRepair\([^;]*;\s*finishPending\([^;]*;\s*clearCanonicalAcceptedTurnWitness\([^;]*;\s*forgetFiles\(\);\s*clearAcceptedTurnRestoreRepairLatchForRepair\(/.test(lineSource)
+                && lineSource.split(/\bfinishPending\(/).length === 2,
+            'Changing world lines uses the full restore transaction wrapper; finishing a cut-off change stays behind the latch until it is done'
         );
 
         const wsLatch = tempWorkspace();

@@ -189,7 +189,6 @@ async function main() {
         const adapter = fixture.modules.createWebview(fixture.gate, value => messages.push(value), async () => {});
         const deps = { authorizeCanonicalMutation: async () => { throw new Error('outer authorization invalidates the preview runtime'); } };
         deps.sendChronicle = async () => fixture.modules.readChronicle(fixture.workspace);
-        deps.sendGitTimelineStatus = async () => fixture.modules.readGitTimeline();
         for (const [action, prefix, previewType, executeType] of [
             [trade, 'Shopkeeper', 'shopkeeperTradePreview', 'shopkeeperDirectTrade'],
             [travel, 'MarketTravel', 'marketTravelPreview', 'marketTravelCommit'],
@@ -200,7 +199,6 @@ async function main() {
             await fixture.modules.routeWebview({ type: previewType, ...(action === trade ? { previewId: nextId() } : {}), ...action.parameters }, deps);
             const quote = messages.pop(); assert.equal(quote.ok, true, JSON.stringify(quote));
             const stateBeforeReads = fs.readFileSync(path.join(fixture.workspace, 'game_state.json'), 'utf8');
-            await fixture.modules.routeWebview({ type: 'requestGitTimeline' }, deps);
             await fixture.modules.routeWebview({ type: 'requestChronicle' }, deps);
             assert.equal(fs.readFileSync(path.join(fixture.workspace, 'game_state.json'), 'utf8'), stateBeforeReads);
             await fixture.modules.routeWebview({ type: executeType, requestId: nextId(), confirmationToken: quote.confirmationToken, ...action.parameters }, deps);

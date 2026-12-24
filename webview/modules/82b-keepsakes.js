@@ -158,7 +158,8 @@
         if (msg.type === 'keepsakesError') { window.showNarrativeStatus?.(msg.error); const s = document.getElementById('keepsake-status'); if (s) s.textContent = msg.error; }
         else if (msg.type === 'keepsakesView') { const s = document.getElementById('keepsake-status'); if (s) s.textContent = ''; }
         if (msg.type === 'gameStateUpdate') { clearTimeout(timer); timer = setTimeout(() => send('view'), 150); }
-        if (msg.type === 'localeBundle') { drawOffers(); drawShelf(); drawRecap(); }
+        // The words are put in place by a listener that may come after this one.
+        if (msg.type === 'localeBundle') setTimeout(() => { drawOffers(); drawShelf(); drawRecap(); }, 0);
     });
     window.addEventListener('DOMContentLoaded', () => send('view'));
 })();

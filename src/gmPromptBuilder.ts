@@ -6,7 +6,7 @@ import {
     type NarrativeSelectionOptions,
     type NarrativeSelectionResult,
 } from './narrativeMemoryCore';
-import { readNarrativeKnowledge, reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import * as fs from 'fs';
 import { recordProfileMemoChanges } from './profileMemoJournal';
 import { CHARACTER_NOTE_PRIVACY } from './memoryBank';
@@ -615,7 +615,8 @@ export function selectPromptNarrativeContext(
 
 /** Characters who have notes or were whispered to. Party members and guests are not in the NPC registry. */
 function collectNotedCharacterNames(state: Record<string, unknown>): Record<string, string> {
-    const whispered = readNarrativeKnowledge(state.narrativeKnowledge).knowledge.utterances
+    // The history also holds whispers for which the GM proposed no knowledge.
+    const whispered = reconcileNarrativeKnowledge(state.narrativeKnowledge, historyForSecrets()).utterances
         .flatMap((utterance) => utterance.scope === 'whisper' ? [utterance.targetId, utterance.speakerId] : [])
         .filter((id): id is string => typeof id === 'string' && id !== '' && id !== 'player' && !id.startsWith('npc:'));
     return Object.fromEntries([...new Set([...Object.keys(loadDynamicProfilesReadOnly()), ...whispered])]
@@ -623,12 +624,25 @@ function collectNotedCharacterNames(state: Record<string, unknown>): Record<stri
         .filter(([, name]) => name));
 }
 
+/** The searched history comes from disk. In memory it can be empty or older, and a whisper missing here would be sent. */
+function historyForSecrets(): ReturnType<typeof getGameEntryHistory> {
+    const inMemory = getGameEntryHistory();
+    const ws = getWorkspacePath();
+    try {
+        const onDisk: unknown = ws ? JSON.parse(fs.readFileSync(path.join(ws, 'game_history.json'), 'utf8')) : [];
+        const known = new Set(inMemory.map((entry) => entry.id));
+        return Array.isArray(onDisk) ? [...(onDisk as typeof inMemory).filter((entry) => entry?.id && !known.has(entry.id)), ...inMemory] : inMemory;
+    } catch {
+        return inMemory;
+    }
+}
+
 /** Memories without the secrets shared with someone who is not at the scene, and without that person's own notes. */
 function withoutAbsentSecrets(chunks: MemoryChunk[], playerAction: string, hint: string): MemoryChunk[] {
     if (chunks.length === 0) { return chunks; }
     const state = readGameStateForPrompt() ?? {};
     const { isPresent } = selectPromptNarrativeContext(state, { playerAction, hint, maxChars: 0, surface: 'gm' });
-    const history = getGameEntryHistory();
+    const history = historyForSecrets();
     const withheld = absentWhisperEntryIds(history, reconcileNarrativeKnowledge(state.narrativeKnowledge, history).utterances, isPresent);
     return chunks.filter((chunk) => chunk.source === 'dynamic_profile' ? isPresent(chunk.id.replace(/^dynamic:/, ''))
         : ![chunk.id, chunk.pairedReplyId].some((id) => id && withheld.has(id.replace(/^history:/, ''))))

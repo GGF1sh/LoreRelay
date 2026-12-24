@@ -90,6 +90,7 @@
   "extension.worldMap.pickProfilePlaceholder": "ChatGPT / Gemini / Grok / Claude, or ComfyUI",
   "extension.info.applyVehicleMigrationSuccess": "Vehicle state migration applied. Backup: {backup}",
   "extension.info.archiveSuggest": "Adventure log has {count} turns (archive suggested at {threshold}). Archive a chapter?",
+  "extension.warning.timelineBusy": "A reply or another change is still in progress. Change timelines after it has finished.",
   "extension.info.branchCreated": "Branched timeline to {turnId}. Reloading workspace...",
   "extension.info.bulkWorldSimDone": "World simulation advanced: turn {start} → {end} ({events} events emitted).",
   "extension.info.characterDeleted": "Character deleted.",

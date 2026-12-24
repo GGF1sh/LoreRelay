@@ -101,6 +101,46 @@ assert.match(sent('ミナ、レンには手紙のことを話してないよね�
 adventure({ places: {}, last: 'ミナとレンが並んで灯台の扉の前に立ち、こちらに手を振っている。海からの風が二人の襟を揺らしていた' });
 assert.match(sent('手紙の話をする'), LEAK);
 
+// ミナ is not in スタミナ or ミナト, and カレン is not レン.
+adventure({ places: { npc_ren: 'lighthouse' } });
+for (const action of ['スタミナが切れたので休む', 'ミナトの町について尋ねる']) { assert.doesNotMatch(sent(action), LEAK, action); }
+adventure({ places: { npc_ren: 'lighthouse' }, last: 'レンは言葉を切った。スタミナの尽きた足で、長い階段をゆっくり上っていく。風が強く吹いていた' });
+assert.doesNotMatch(sent('星を見る'), LEAK);
+npcNames.npc_karen = 'カレン';
+adventure({ target: 'npc:npc_karen', reply: 'カレンは頷いた。「手紙のことは誰にも言わないよ」', places: { npc_ren: 'lighthouse', npc_karen: 'cafe' } });
+assert.match(sent('カレンに手紙の話をする'), LEAK);
+delete npcNames.npc_karen;
+const named = memoryCore.mentionsName;
+assert.deepEqual([named('ミナー！', 'ミナ'), named('ミナさん', 'ミナ'), named('葵井に聞く', '葵', ['葵', '葵井']), named('葵井と葵に聞く', '葵', ['葵', '葵井']), named('Annabel', 'Anna'), named('ask Anna.', 'Anna')], [true, true, false, true, false, true]);
+
+// A companion who comes along is not the one being asked. Asking the companion about her is something else.
+const notes = { npc_mina: '手紙をなくした秘密を預かっている', ally: 'ノートを持ち歩く' };
+adventure({ party: ['ally'] }); write('characters/dynamic_profiles.json', notes);
+assert.match(sent('アオとミナの店へ行き、ミナに手紙の話をする'), LEAK);
+assert.doesNotMatch(sent('アオにミナのことを聞く'), LEAK);
+// Writing advice before the words and companions' remarks after them do not change who is meant.
+adventure({ places: { npc_ren: 'lighthouse' } });
+assert.match(sent("[Author's Note: 静かな調子で]\nミナ、レンには手紙のことを話してないよね？"), LEAK);
+assert.doesNotMatch(sent('星を見る\n\n(AI Companions React):\n[アオ]: "ミナにも見せたいね"'), LEAK);
+// Two people with one name: the one who is here is not the one who was told.
+npcNames.npc_mina2 = 'ミナ';
+adventure({ places: { npc_ren: 'lighthouse', npc_mina2: 'lighthouse' } });
+assert.doesNotMatch(sent('ミナに手紙の話をする'), LEAK);
+delete npcNames.npc_mina2;
+
+// A whisper for which the GM proposed nothing, and one that only the history on disk holds.
+for (const [party, empty] of [[['ally'], false], [[], false], [[], true]]) {
+    const state = adventure({ target: 'ally', party, reply: 'アオはゆっくり頷いてから、ノートを閉じた。「手紙のことは誰にも言わないよ。約束するから、今日はもう休もう」' });
+    delete state.narrativeKnowledge; delete state.narrativeMemory;
+    // Recent turns go out by another way. This is about the search in older ones.
+    for (let i = 4; i < 16; i++) { state.entries.push({ id: `user-${i}`, role: 'user', sender: 'P', content: `岬の道を歩き、灯台の周りの景色を眺めて過ごす ${i}` }, { id: `turn-${i}`, role: 'gm', sender: 'GM', content: `レンは望遠鏡を磨いている。海の色が少しずつ変わり、雲が東へ流れていった ${i}` }); }
+    write('game_history.json', state.entries);
+    write('game_state.json', { ...state, entries: state.entries.slice(-2) });
+    sync.setGameEntryHistory(empty ? [] : state.entries);
+    const text = sent('手紙のことは誰にも言わないと頷いた話を思い出す');
+    if (party.length) { assert.match(text, LEAK, 'the search finds it'); } else { assert.doesNotMatch(text, LEAK, `memory empty: ${empty}`); }
+}
+
 // A private thought concerns the protagonist, who is always there.
 const ids = memoryCore.absentWhisperEntryIds([{ id: 'a', role: 'user' }, { id: 'b', role: 'gm' }, { id: 'c', role: 'user' }, { id: 'd', role: 'gm' }, { id: 'e', role: 'user' }, { id: 'f', role: 'gm' }],
     [{ entryId: 'a', scope: 'thought', speakerId: 'player', participantIds: [] }, { entryId: 'c', scope: 'whisper', speakerId: 'player', targetId: 'npc:x', participantIds: [] }], () => false);

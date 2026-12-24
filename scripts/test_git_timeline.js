@@ -24,7 +24,13 @@ const load = Module._load;
 Module._load = function (name, ...rest) { return name === 'vscode' ? vscode : load.call(this, name, ...rest); };
 const out = path.join(__dirname, '..', 'out');
 const sync = require(path.join(out, 'gameStateSync.js'));
+const bridge = require(path.join(out, 'gmBridgeRunner.js'));
 const timeline = require(path.join(out, 'gitManager.js'));
+let resets = 0;
+const reset = bridge.resetGmBridgeSessions;
+bridge.resetGmBridgeSessions = () => { resets++; reset(); };
+const posted = [];
+const panel = { webview: { postMessage: (m) => { posted.push(m); }, asWebviewUri: (u) => u } };
 Module._load = load;
 
 const git = (...args) => execFileSync('git', args, { cwd: ws, encoding: 'utf8' });
@@ -33,9 +39,10 @@ const write = (name, value) => fs.writeFileSync(file(name), typeof value === 'st
 const read = (name) => JSON.parse(fs.readFileSync(file(name), 'utf8'));
 let history = [];
 sync.initGameStateSync({
-    getPanel: () => ({ webview: { postMessage() {}, asWebviewUri: (u) => u } }), getGameStatePath: () => file('game_state.json'), getWorkspacePath: () => ws,
+    getPanel: () => panel, getGameStatePath: () => file('game_state.json'), getWorkspacePath: () => ws,
     getSkillDir: () => undefined, getHistoryPath: () => file('game_history.json'), processProfileUpdates() {}, maybeSuggestArchive() {}, appendGmBridgeLog() {},
 });
+require(path.join(out, 'checkpointHandlers.js')).initCheckpointHandlers({ getPanel: () => panel });
 function turn(k) {
     history.push({ id: `u${k}`, role: 'user', sender: 'P', content: `go ${k}` }, { id: `g${k}`, role: 'gm', sender: 'GM', content: `返事 ${k}` });
     write('game_state.json', { schemaVersion: 2, entries: history.slice(-4) });
@@ -47,10 +54,19 @@ function turn(k) {
 }
 const lastId = () => read('game_state.json').entries.at(-1).id;
 
+// The two buttons wait their turn: during a reply or another change nothing moves to another timeline.
+const extensionSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.ts'), 'utf8');
+for (const call of ['branchFromTurn(turnId)', 'switchToBranch(branchName)']) {
+    assert.equal(extensionSource.split(call).length, 2);
+    assert.ok(extensionSource.includes(`changeTimelineExclusively(() => ${call})`), call);
+}
+
 (async () => {
     // Someone's own files, one of them being edited, stay out of the timeline.
     write('notes.txt', 'mine');
     for (let k = 1; k <= 3; k++) { turn(k); assert.equal(await timeline.commitTurn(k, `g${k}`), true); }
+    assert.doesNotMatch(git('ls-files'), /notes|last_good/, 'the rest of the folder is not added');
+    assert.equal(git('diff', '--cached', '--name-only').trim(), '');
     write('notes.txt', 'mine, edited');
     write('new-notes.txt', 'mine');
     git('add', 'new-notes.txt');
@@ -67,6 +83,9 @@ const lastId = () => read('game_state.json').entries.at(-1).id;
     assert.match(git('diff', '--cached', '--name-only'), /new-notes/, 'what the player staged stays staged');
     assert.deepEqual(JSON.parse(git('show', `${main}:settlement_state.json`)), { day: 3, sold: true });
     assert.deepEqual(sync.getGameEntryHistory().map((e) => e.id), ['u1', 'g1', 'u2', 'g2'], 'memory no longer holds the other timeline');
+    assert.equal(resets, 1, 'the GM does not continue the session of the other timeline');
+    const shown = posted.filter((m) => m.type === 'gameStateUpdate' && m.fullHistory).at(-1);
+    assert.deepEqual(shown?.state.entries.map((e) => e.id), ['u1', 'g1', 'u2', 'g2'], 'the open screen shows the new timeline');
 
     // A different third turn here, then back to the first branch of it. Numbers repeat; the entries do not.
     history = history.slice(0, 4);
@@ -80,6 +99,26 @@ const lastId = () => read('game_state.json').entries.at(-1).id;
     assert.equal(await timeline.branchFromTurn('g3b'), true, 'the latest turn');
     assert.equal(await timeline.branchFromTurn('nobody'), false);
 
+    // After an undo the next reply has the same ID. Its own text decides which commit is meant.
+    history = read('game_history.json').slice(0, 2);
+    turn(2); history.at(-1).content = '新しい返事 2'; write('game_history.json', history); write('game_state.json', { schemaVersion: 2, entries: history.slice(-4) }); sync.setGameEntryHistory(history.slice());
+    await timeline.commitTurn(2, 'g2');
+    turn(3); await timeline.commitTurn(3, 'g3');
+    assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
+    assert.equal(read('game_state.json').entries.at(-1).content, '新しい返事 2');
+
+    // Staged, then changed back in the folder: refused before anything is touched, and play can go on.
+    const base = git('rev-parse', 'HEAD').trim();
+    const c = (...args) => git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', ...args);
+    write('map.txt', 'A'); git('add', 'map.txt'); c('m', '--', 'map.txt');
+    const here = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    git('checkout', '-q', '-b', 'timeline/map'); write('map.txt', 'B'); git('add', 'map.txt'); c('n', '--', 'map.txt');
+    git('checkout', '-q', here); write('map.txt', 'C'); git('add', 'map.txt'); write('map.txt', 'A');
+    assert.equal(await timeline.switchToBranch('timeline/map'), false);
+    assert.match(said.at(-1), /map\.txt/);
+    assert.equal(fs.existsSync(file('.text-adventure/runtime/accepted_turn_restore_repair_latch.json')), false);
+    git('reset', '-q', base, '--', 'map.txt'); fs.rmSync(file('map.txt')); c('o', '--', 'map.txt');
+
     // A timeline from before 1.93: numbers one behind, fewer files, no entry IDs.
     git('checkout', '-q', '-f', '--orphan', 'timeline/old');
     git('rm', '-rq', '--cached', '.');
@@ -91,10 +130,13 @@ const lastId = () => read('game_state.json').entries.at(-1).id;
         git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', `Turn ${number}`);
         write('game_history.json', history);
     };
-    old(1, 1); old(2, 1); old(3, 2);
+    old(1, 1); write('npc_registry.json', { npcs: {} }); git('add', 'npc_registry.json'); old(2, 1); old(3, 2);
     assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
+    assert.deepEqual(sync.getGameEntryHistory().map((e) => e.id), ['u1', 'g1', 'u2', 'g2'], 'the reply the old history file lacks is there');
     assert.equal(lastId(), 'g2');
     assert.deepEqual(read('settlement_state.json'), { day: 3 }, 'a file the old commit never held is kept');
+    assert.equal(await timeline.branchFromTurn('g1'), true, said.join('\n'));
+    assert.equal(fs.existsSync(file('npc_registry.json')), false, 'old commits did hold this one: it did not exist yet');
 
     // The commit waits for the reply to reach the history.
     history = read('game_state.json').entries;

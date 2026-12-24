@@ -968,7 +968,7 @@ async function run() {
         );
         assert(
             ['git-branch-from-turn', 'git-switch-timeline-branch'].every((reason) => gitSource.includes(`changeTimeline(cwd, '${reason}'`))
-                && gitSource.includes('return runTimelineGitRestore(cwd, reason, async () => {')
+                && gitSource.includes('await runTimelineGitRestore(cwd, reason, async () => {')
                 && gitSource.split("runGit(['checkout', ...checkoutArgs]").length === 2,
             'Git branch-from-turn and branch switch use full restore transaction wrapper'
         );

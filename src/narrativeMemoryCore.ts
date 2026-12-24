@@ -258,6 +258,31 @@ function isAbsentWhisper(utterance: KnowledgeUtterance | undefined, isPresent: (
 }
 
 /** Entries (the whisper and its reply) that the GM does not need for this scene and is not given. */
+const KATAKANA = /[ァ-ヺー]/;
+const LATIN = /[A-Za-z0-9\u00C0-\u024F]/;
+
+/** Whether text names this person, not a word or a longer known name around it: ミナ is not in スタミナ or ミナト. */
+export function mentionsName(where: string, name: string, knownNames: readonly string[] = []): boolean {
+    if (!name) return false;
+    const longer = knownNames.filter(other => other.length > name.length && other.includes(name));
+    const joined = (a: string | undefined, b: string | undefined): boolean => Boolean(a && b)
+        && [KATAKANA, LATIN].some(script => script.test(a!) && script.test(b!));
+    for (let at = where.indexOf(name); at >= 0; at = where.indexOf(name, at + 1)) {
+        const end = at + name.length;
+        // A drawn-out call ("ミナー！") is still the name.
+        const after = where[end] === 'ー' && !KATAKANA.test(where[end + 1] ?? '') ? undefined : where[end];
+        if (joined(where[at - 1], name[0]) || joined(name[name.length - 1], after)) continue;
+        const inLonger = longer.some(other => {
+            for (let i = other.indexOf(name); i >= 0; i = other.indexOf(name, i + 1)) {
+                if (at >= i && where.startsWith(other, at - i)) return true;
+            }
+            return false;
+        });
+        if (!inLonger) return true;
+    }
+    return false;
+}
+
 export function absentWhisperEntryIds(
     entries: readonly { id: string; role: string }[], utterances: readonly KnowledgeUtterance[], isPresent: (personId: string) => boolean,
 ): Set<string> {
@@ -296,6 +321,10 @@ export function selectNarrativeContext(
         knowledge.utterances.map(u => [u.entryId, u]),
     );
 
+    const knownNames = [...Object.values(options.npcNames ?? {}), ...Object.values(options.characterNames ?? {}),
+        ...allActiveRecords.map(record => record.person.name)].filter(Boolean);
+    const mentions = (where: string, name: string): boolean => mentionsName(where, name, knownNames);
+
     // 1. Authorization BEFORE ranking (zero leakage of unauthorized items or counts).
     const authorizedRecords = allActiveRecords.filter(record =>
         isUtteranceAuthorized(exchangeUtterance(entries, utteranceByEntryId, record.sourceId), surface, viewerId),
@@ -325,6 +354,8 @@ export function selectNarrativeContext(
     // 2. Target resolution (explicit target -> unique name -> location/participant disambiguation -> same-scene last speaker).
     const query = (text(options.playerAction, 2000) || text(options.hint, 2000)).trim();
     const queryTokens = extractQueryTokens(query);
+    // Who is meant is up to the player's words, not to the writing advice before them or the companions' remarks after them.
+    const said = query.replace(/^\[Author's Note: [\s\S]*?\]\n/, '').replace(/\n\n\(AI Companions React\):\n[\s\S]*$/, '').trim();
     const sceneParticipants = (options.sceneParticipantIds ?? []).map(id => text(id, 120)).filter(Boolean);
     const explicitTargetId = text(options.targetId, 120) || /(?:^|\n)\[whisper:([^\]\n]{1,120})\]/.exec(query)?.[1] || undefined;
     let resolvedTargetIds: string[] = [];
@@ -341,8 +372,13 @@ export function selectNarrativeContext(
         targetResolution = 'explicit_target';
     } else {
         const mentionedIds = [...personNames.entries()]
-            .filter(([, name]) => Boolean(name) && query.includes(name))
+            .filter(([, name]) => mentions(said, name))
             .map(([id]) => id);
+        if (mentionedIds.length === 0) {
+            // Someone who was only whispered to has no record yet.
+            mentionedIds.push(...Object.entries(options.characterNames ?? {})
+                .filter(([id, name]) => !personNames.has('npc:' + id) && mentions(said, name)).map(([id]) => id));
+        }
         if (mentionedIds.length === 1) {
             resolvedTargetIds = mentionedIds;
             targetResolution = 'unique_name';
@@ -379,7 +415,7 @@ export function selectNarrativeContext(
                     targetResolution = 'last_speaker';
                 } else if (lastGm) {
                     const lastGmMatches = [...personNames.entries()]
-                        .filter(([id, name]) => Boolean(name) && lastGm.content.includes(name) && locationCompatible(id))
+                        .filter(([id, name]) => mentions(lastGm.content, name) && locationCompatible(id))
                         .map(([id]) => id);
                     if (lastGmMatches.length === 1) {
                         resolvedTargetIds = lastGmMatches;
@@ -399,8 +435,16 @@ export function selectNarrativeContext(
     const latestReply = ([...entries].reverse().find(e => e.role === 'gm' && !e.excludedFromPrompt)?.content ?? '')
         .replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g, ' ');
     const callsOut = (name: string): boolean => {
-        const said = query.replace(/^[\s「『“"]+/, '');
-        return said.startsWith(name) && /^\s*[、，,!！?？:：…]/.test(said.slice(name.length));
+        const words = said.replace(/^[\s「『“"]+/, '');
+        return Boolean(name) && words.startsWith(name) && /^\s*[、，,!！?？:：…]/.test(words.slice(name.length));
+    };
+    // "To Mina" or "to Mina's shop", unlike "about Mina".
+    const goesTo = (name: string): boolean => {
+        for (let at = said.indexOf(name); name && at >= 0; at = said.indexOf(name, at + 1)) {
+            if (/^(?:さん|ちゃん|くん|君|様|さま)?(?:(?:の(?:店|家|所|ところ|もと|元))?(?:に(?!つい|関|よる|よれ|よっ|とって)|へ)|と(?:話|相談|喋))/.test(said.slice(at + name.length))
+                || /(?:\b(?:to|ask|tell|visit)\s+|[对對向问問找])$/i.test(said.slice(0, at))) return true;
+        }
+        return false;
     };
     const isPresent = (personId: string): boolean => {
         const id = bareId(personId);
@@ -413,16 +457,20 @@ export function selectNarrativeContext(
         const here = placed(id);
         const name = personNames.get(personId) ?? personNames.get('npc:' + id) ?? personNames.get(id)
             ?? (text(options.npcNames?.[id], 100) || text(options.characterNames?.[id], 100));
-        const inLatestReply = Boolean(name) && latestReply.includes(name);
+        const inLatestReply = mentions(latestReply, name);
         // "Ren, did Mina tell you?" names Mina, but speaks to Ren, who is here.
         const asksSomeoneHere = targetResolution !== 'explicit_target' && here !== true && !callsOut(name)
             && Object.entries({ ...options.characterNames, ...options.npcNames }).some(([other, otherName]) =>
-                other !== id && Boolean(otherName) && otherName !== name && query.includes(otherName)
-                && (callsOut(otherName) || ((here === false || !inLatestReply)
-                    && (party.has(other) || (placed(other) ?? latestReply.includes(otherName))))));
+                other !== id && otherName !== name && mentions(said, otherName)
+                && (callsOut(otherName) || ((here === false || !inLatestReply) && (goesTo(otherName) || !goesTo(name))
+                    && (party.has(other) || (placed(other) ?? mentions(latestReply, otherName))))));
         if (asksSomeoneHere) return false;
+        // Of two people with one name, the one who is here is meant.
+        if (targetResolution !== 'explicit_target' && here !== true && name
+            && Object.entries({ ...options.characterNames, ...options.npcNames }).some(([other, otherName]) =>
+                other !== id && otherName === name && (party.has(other) || placed(other) === true))) return false;
         if (resolvedTargetIds.some(target => bareId(target) === id)) return true;
-        return here ?? (!name || query.includes(name) || inLatestReply);
+        return here ?? (!name || mentions(said, name) || inLatestReply);
     };
     const absentWhisper = (entryId: string): boolean => surface === 'gm'
         && isAbsentWhisper(exchangeUtterance(entries, utteranceByEntryId, entryId), isPresent);
@@ -430,7 +478,7 @@ export function selectNarrativeContext(
     const isTargetPerson = (personId: string, personName: string): boolean => {
         if (resolvedTargetIds.length > 0) return resolvedTargetIds.includes(personId);
         if (targetResolution === 'ambiguous') return false;
-        return Boolean(personName && query.includes(personName));
+        return mentions(said, personName);
     };
 
     // 3. Build scored candidate list from authorized records & beliefs.

@@ -105,6 +105,8 @@ export interface TurnResult {
     news?: unknown;
     /** An object the protagonist came to own: {name, from, quote}. The player decides whether it is kept. */
     keepsake?: unknown;
+    /** What two people are to each other, as this reply shows it: [{a, b, tie, quote}]. */
+    ties?: unknown;
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];

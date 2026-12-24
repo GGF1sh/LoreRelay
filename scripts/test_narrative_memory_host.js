@@ -24,6 +24,7 @@ Module._load = function(name, parent, isMain) {
             './chronicleLoader': { buildChronicleForWorkspace: () => [{ events: [
                 { gmTurn: 1, kind: 'travel', text: 'arrived' }, { gmTurn: 2, kind: 'milestone', text: 'SECRET scene' },
                 { gmTurn: 999, kind: 'travel', text: 'undone' }] }] },
+            './narrativePeopleHost': { peopleContext: () => ({}) },
             './i18n': { t: key => key },
         };
         if (Object.hasOwn(mocks, name)) return mocks[name];

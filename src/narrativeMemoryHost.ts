@@ -21,6 +21,8 @@ import {
     type NarrativeRecord,
 } from './narrativeMemoryCore';
 import { evidenceText } from './narrativeKnowledgeCore';
+import { knownNpcs } from './narrativePeopleCore';
+import { peopleContext } from './narrativePeopleHost';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 import { loadExistingAcceptedTurnScope, getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 
@@ -44,6 +46,8 @@ export function narrativeMemoryView(
     const canAuthorView = authorViewAllowed();
     const authorView = Boolean(canAuthorView && options?.authorView && options?.authorAuthorized);
     const projected = projectProtagonistView(state, { authorView, npcNames });
+    // Someone the protagonist has not heard of is not sent at all. The GM's notes on people are for the author.
+    const known = knownNpcs(state, peopleContext());
     const world = readWorldStateSnapshotReadOnly().state;
     const currentIds = new Set(entries.map(e => e.id));
     // Chronicle source can retain undone events; recap only current-source events.
@@ -60,10 +64,10 @@ export function narrativeMemoryView(
         canAuthorView,
         ...(authorView && projected.authorKnowledge ? { authorKnowledge: projected.authorKnowledge } : {}),
         worldTurn: world?.worldTurn,
-        npcs: Object.entries(npcs).map(([id, n]) => ({
+        npcs: Object.entries(npcs).filter(([id]) => authorView || known.has(id)).map(([id, n]) => ({
             id,
-            name: n.name,
-            memories: n.memories
+            name: authorView ? n.name : known.get(id)!.name,
+            memories: !authorView ? [] : n.memories
                 .filter(m => !projected.records.some(r => r.person.npcId === id && r.content === m.content))
                 .map(m => m.content),
         })),
@@ -131,7 +135,8 @@ export async function handleNarrativeMemory(message: Record<string, any>, gate: 
             if (message.action === 'reject') { record.approval = 'rejected'; delete record.demoted; }
             else if (message.action === 'link') {
                 const persons = [...new Map(memory.records.filter(r => !r.needsIdentity).map(r => [r.person.id, r.person])).values()];
-                const npcs = Object.entries(loadNpcRegistry().npcs).map(([id, n]) => ({ id: 'npc:' + id, name: n.name, npcId: id }));
+                const known = authorViewAllowed() ? undefined : knownNpcs(state, peopleContext());
+                const npcs = Object.entries(loadNpcRegistry().npcs).filter(([id]) => !known || known.has(id)).map(([id, n]) => ({ id: 'npc:' + id, name: n.name, npcId: id }));
                 const chosen = await vscode.window.showQuickPick([{ label: label('newPerson'), person: record.person }, ...[...npcs, ...persons].map(person => ({ label: person.name + ' · ' + person.id, person }))]);
                 if (!chosen) return;
                 record.person = chosen.person; delete record.needsIdentity;

@@ -588,6 +588,11 @@
           "type": "boolean",
           "default": false,
           "description": "物語の中で意味のある品を手に入れたとき、GMが候補にし、プレイヤーが残すかを選ぶ。新しい冒険ではtrueを推奨"
+        },
+        "tieReports": {
+          "type": "boolean",
+          "default": false,
+          "description": "GMが返事の中で示した人と人の間柄を記録し、人物相関図に出す。新しい冒険ではtrueを推奨"
         }
       },
       "required": []

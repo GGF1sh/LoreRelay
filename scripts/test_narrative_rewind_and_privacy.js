@@ -90,9 +90,11 @@ const beliefs = state => knowledgeCore.activeBeliefs(knowledgeCore.reconcileNarr
 async function main() {
     // 1. Undo keeps earlier memories, promises and whispered knowledge, also after the next accepted turn.
     {
-        const h = harness(threeTurns());
+        const before = threeTurns(), tie = (id) => ({ a: { id: 'name:a', name: 'a' }, b: { id: 'name:b', name: 'b' }, tie: id, quote: before.entries.find(e => e.id === id).content, turnId: id });
+        const h = harness({ ...before, narrativeTies: { version: 1, told: [tie('turn-1'), tie('turn-3')], own: [], hidden: [] } });
         await h.handlers.handleUndoLastTurn();
         const state = h.read();
+        assert.deepEqual(state.narrativeTies.told.map(t => t.tie), ['turn-1'], 'a tie goes with the reply that told of it');
         assert.deepEqual(state.entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2'], 'the undone player line goes with its reply');
         assert.equal(state.entries[2].utterance.text, SECRET, 'the envelope of an earlier whisper survives');
         assert.equal('options' in state.entries[1], false, 'history snapshots stay out of state entries');
@@ -236,6 +238,20 @@ async function main() {
         await w.handlers.handleUndoLastTurn();
         assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3', 'turn-3'], 'a failed send does not cost an answered turn');
         w.done();
+    }
+    // 1f. An empty characters folder, which opening the game leaves behind, does not stop a regeneration. A character does.
+    {
+        const h = harness(threeTurns());
+        fs.mkdirSync(path.join(h.root, 'characters'));
+        fs.writeFileSync(path.join(h.root, 'characters', 'x.json'), '{}');
+        await h.handlers.handleRegenerateLastTurn();
+        assert.equal(h.sent.length, 0);
+        assert.equal(h.read().entries.some(e => e.id === 'turn-3'), true);
+        fs.unlinkSync(path.join(h.root, 'characters', 'x.json'));
+        await h.handlers.handleRegenerateLastTurn();
+        assert.equal(h.sent.length, 1);
+        assert.equal(h.read().entries.some(e => e.id === 'turn-3'), false);
+        h.done();
     }
     // 1e. The note the GM keeps about a character goes back with the turn that wrote it.
     {

@@ -146,6 +146,7 @@
         }
         if (left < 0 || picked.reduce((n, s) => n + Math.max(1, s.rows.length), 0) > shown) root.append(button(L('more'), () => { shown += PAGE; drawRecap(); }));
     }
+    window.adventureUi = { node, button, lock, openDialog, rowText, icon: ICON };
     const visible = () => document.getElementById('pane-memory')?.classList.contains('active');
     window.loadAdventureRecap = () => send('recap');
     window.keepAsKeepsake = (entryId) => send('add', { entryId });

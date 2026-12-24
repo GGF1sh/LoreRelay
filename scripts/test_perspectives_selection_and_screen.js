@@ -310,6 +310,7 @@ function makeRecord(overrides) {
                 './lorebookLoader': { loadLorebookForUi: () => ({ entries: [] }), saveLorebookFromUi: () => ({ ok: true }) },
                 './worldState': { readWorldStateSnapshotReadOnly: () => ({ state: { worldTurn: 1 } }) },
                 './chronicleLoader': { buildChronicleForWorkspace: () => [] },
+                './narrativePeopleHost': { peopleContext: () => ({ npcNames }) },
                 './i18n': { t: key => key },
             };
             if (Object.hasOwn(mocks, name)) return mocks[name];

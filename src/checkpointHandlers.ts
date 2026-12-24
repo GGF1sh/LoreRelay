@@ -4,6 +4,7 @@ import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
+import { reconcileNarrativeTies } from './narrativeTiesCore';
 import { archivedEntryTest } from './memoryBank';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
@@ -352,6 +353,7 @@ async function writeRestoredGameState(
     if (current.narrativeInitiative) newState.narrativeInitiative = reconcileNarrativeInitiative(current.narrativeInitiative, surviving);
     if (current.narrativeWorld) newState.narrativeWorld = reconcileNarrativeWorld(current.narrativeWorld, surviving);
     if (current.narrativeKeepsakes) newState.narrativeKeepsakes = reconcileNarrativeKeepsakes(current.narrativeKeepsakes, surviving);
+    if (current.narrativeTies) newState.narrativeTies = reconcileNarrativeTies(current.narrativeTies, surviving);
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -528,6 +530,12 @@ export async function handleDeleteCheckpoint(checkpointId: string): Promise<void
     }
 }
 
+/** Opening a game creates the characters folder, so an empty one says nothing. One that cannot be read counts as in use. */
+function holdsFiles(dir: string): boolean {
+    try { return fs.readdirSync(dir).length > 0; }
+    catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
+}
+
 export async function handleRegenerateLastTurn(): Promise<void> {
     const { isGameOverActive } = requireDeps();
     const ws = getWorkspacePath();
@@ -547,10 +555,10 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     const current = statePath ? readGameStateFromDisk(statePath) : null;
     const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
         'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes']);
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies']);
     if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
         || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
-        || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {
+        || ['characters', 'settlements'].some(dir => holdsFiles(path.join(ws, dir)))) {
         vscode.window.showWarningMessage(t('extension.warning.regenerateRequiresCheckpoint'));
         return;
     }

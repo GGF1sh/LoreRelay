@@ -33,6 +33,8 @@ export interface GameRules {
     worldMovesOn?: boolean;
     /** The GM points out objects worth keeping. The player can always keep one by hand. Off when absent. */
     keepsakeOffers?: boolean;
+    /** The GM reports what people are to each other, for the relationship chart. Off when absent. */
+    tieReports?: boolean;
     protagonistControl?: ControlPreset;
     controlDialogue?: ControlChoice;
     controlThought?: ControlChoice;
@@ -129,6 +131,7 @@ export const DEFAULT_GAME_RULES: GameRules = {
     npcInitiative: 'off',
     worldMovesOn: false,
     keepsakeOffers: false,
+    tieReports: false,
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
     controlThought: 'inherit',
@@ -353,6 +356,7 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
         npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
         worldMovesOn: asBool(src.worldMovesOn, base.worldMovesOn ?? false),
         keepsakeOffers: asBool(src.keepsakeOffers, base.keepsakeOffers ?? false),
+        tieReports: asBool(src.tieReports, base.tieReports ?? false),
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),

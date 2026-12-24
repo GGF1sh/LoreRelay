@@ -5,6 +5,7 @@ import { evidenceText } from './narrativeKnowledgeCore';
 import { looseText, reconcileNarrativeInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { openExchanges, reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
+import { isMeeting } from './narrativePeopleCore';
 
 export type RecapKind = 'meeting' | 'promise' | 'memory' | 'contact' | 'rumor' | 'change' | 'keepsake';
 export interface RecapRow {
@@ -13,6 +14,8 @@ export interface RecapRow {
     entryId: string;
     texts: string[];
     people: string[];
+    /** Who they are, in the same order. Absent when only the name is known. */
+    ids?: string[];
     status?: NarrativeRecord['status'];
     private?: true;
     gone?: true;
@@ -51,28 +54,28 @@ export function buildRecap(state: Record<string, any>, options: RecapOptions = {
     for (const now of live) {
         const first = root(now);
         if (now.kind === 'promise') {
-            rows.push({ kind: 'promise', entryId: first.sourceId, texts: [now.content], people: [now.person.name], status: 'open' });
-            if (now.status !== 'open') rows.push({ kind: 'promise', entryId: now.anchorId, texts: [now.content], people: [now.person.name], status: now.status });
+            rows.push({ kind: 'promise', entryId: first.sourceId, texts: [now.content], people: [now.person.name], ids: [now.person.id], status: 'open' });
+            if (now.status !== 'open') rows.push({ kind: 'promise', entryId: now.anchorId, texts: [now.content], people: [now.person.name], ids: [now.person.id], status: now.status });
         } else if (now.kind === 'memory') {
             const same = rows.find(r => r.kind === 'memory' && r.entryId === first.sourceId);
             if (same) {
                 if (!same.texts.includes(now.content)) same.texts.push(now.content);
-                if (!same.people.includes(now.person.name)) same.people.push(now.person.name);
-            } else rows.push({ kind: 'memory', entryId: first.sourceId, texts: [now.content], people: [now.person.name] });
+                if (!same.ids!.includes(now.person.id)) { same.people.push(now.person.name); same.ids!.push(now.person.id); }
+            } else rows.push({ kind: 'memory', entryId: first.sourceId, texts: [now.content], people: [now.person.name], ids: [now.person.id] });
         }
     }
     // Someone the player noted by hand may be a place, so a meeting needs the GM's word or a registered person.
     const met = new Map<string, NarrativeRecord>();
     for (const r of records) {
-        if (r.kind === 'correction' || r.person.id === 'player' || (r.origin !== 'gm' && !r.person.npcId)) continue;
+        if (!isMeeting(r)) continue;
         const known = met.get(r.person.name);
         if (!known || at.get(r.sourceId)! < at.get(known.sourceId)!) met.set(r.person.name, r);
     }
-    for (const [name, r] of met) rows.push({ kind: 'meeting', entryId: r.sourceId, texts: [], people: [name] });
+    for (const [name, r] of met) rows.push({ kind: 'meeting', entryId: r.sourceId, texts: [], people: [name], ids: [r.person.id] });
     for (const e of reconcileNarrativeInitiative(state.narrativeInitiative, entries).events) {
         if (e.kind === 'talk') continue;
         const person = e.personId ? names[e.personId.replace(/^npc:/, '')] ?? all.find(r => r.person.id === e.personId)?.person.name : undefined;
-        rows.push({ kind: e.kind, entryId: e.turnId, texts: [e.quote], people: person ? [person] : [] });
+        rows.push({ kind: e.kind, entryId: e.turnId, texts: [e.quote], people: person ? [person] : [], ids: person ? [e.personId!] : [] });
     }
     for (const k of reconcileNarrativeKeepsakes(state.narrativeKeepsakes, entries).items) {
         if (k.state === 'kept') rows.push({ kind: 'keepsake', entryId: k.turnId, texts: [k.name], people: k.from ? [k.from] : [], ...(k.gone ? { gone: true as const } : {}) });

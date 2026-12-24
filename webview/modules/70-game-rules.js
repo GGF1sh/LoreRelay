@@ -56,7 +56,8 @@
         narrativeChapterSummary: document.getElementById('gr-narrative-chapter'),
         npcInitiative: document.getElementById('gr-npc-initiative'),
         worldMovesOn: document.getElementById('gr-world-moves-on'),
-        keepsakeOffers: document.getElementById('gr-keepsake-offers')
+        keepsakeOffers: document.getElementById('gr-keepsake-offers'),
+        tieReports: document.getElementById('gr-tie-reports')
     };
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
@@ -71,6 +72,7 @@
         }
         if (inputs.worldMovesOn) inputs.worldMovesOn.checked = rules?.worldMovesOn === true;
         if (inputs.keepsakeOffers) inputs.keepsakeOffers.checked = rules?.keepsakeOffers === true;
+        if (inputs.tieReports) inputs.tieReports.checked = rules?.tieReports === true;
         controlReady = true;
     }
 
@@ -168,6 +170,7 @@
             for (const key of controlKeys) if (inputs[key] && inputs[key].value) rules[key] = inputs[key].value;
             if (inputs.worldMovesOn) rules.worldMovesOn = inputs.worldMovesOn.checked;
             if (inputs.keepsakeOffers) rules.keepsakeOffers = inputs.keepsakeOffers.checked;
+            if (inputs.tieReports) rules.tieReports = inputs.tieReports.checked;
         }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();

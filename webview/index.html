@@ -758,6 +758,7 @@
       <div id="pane-memory" class="tab-pane">
         <p id="keepsake-status" role="status"></p>
         <section id="keepsake-shelf"></section>
+        <section id="people-panel"></section>
         <section id="adventure-recap"></section>
         <div class="memory-toolbar">
           <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
@@ -1456,6 +1457,12 @@
         <input type="checkbox" id="gr-keepsake-offers" data-field="keepsakeOffers" />
       </div>
       <p class="img-gen-hint" data-i18n="webview.gameRules.keepsakeOffersHint">When you get something meaningful, you are asked whether to keep it. You can keep things from any message by hand even when this is off.</p>
+
+      <div class="img-gen-row" style="align-items: center;">
+        <label for="gr-tie-reports" data-i18n="webview.gameRules.tieReports">Let the GM report how people are related</label>
+        <input type="checkbox" id="gr-tie-reports" data-field="tieReports" />
+      </div>
+      <p class="img-gen-hint" data-i18n="webview.gameRules.tieReportsHint">What the story shows two people to be to each other goes on the relationship chart. The chart works without this, from your records and your own words. Each message to the GM gets about 700 characters longer.</p>
 
       <div class="img-gen-row" style="align-items: center;">
         <label for="gr-enable-rpg" data-i18n="webview.gameRules.enableRpg">Enable RPG Mechanics (HP/MP)</label>

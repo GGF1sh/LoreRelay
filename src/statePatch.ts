@@ -28,12 +28,14 @@ import { t } from './i18n';
 import { commitGameState } from './stateManager';
 import { appendNarrativeProposals } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
+import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { loadGameRules } from './gameRules';
 import {
     beginWorldStateWriteDeferral,
     commitWorldStateWriteDeferral,
+    isWorldStateEnabled,
     loadWorldState,
     rollbackWorldStateWriteDeferral,
     saveWorldState,
@@ -76,6 +78,7 @@ import { buildGuildDriftConfig, guildModeEnabled, readGuildFromGameState } from 
 import { tryApplyDiscoveryTurnOps } from './discoveryTurnOps';
 import { tryApplyEncounterTurnOps } from './combatEncounterTurnOps';
 import { getActiveCharacterId, getPartyMemberIds, loadCharacterById } from './characterManager';
+import { loadPartyDirector } from './partyDirector';
 
 /** A missing or unreadable party file must not block a declared encounter. */
 function safePartyMemberIds(): string[] {
@@ -83,6 +86,29 @@ function safePartyMemberIds(): string[] {
         return getPartyMemberIds();
     } catch {
         return [];
+    }
+}
+
+/**
+ * The conditions under which the prompt offered its events, so read before the turn changes anything.
+ * An unreadable file costs the record of the event, never the turn.
+ */
+function initiativeContextForTurn(): InitiativeContext {
+    const off: InitiativeContext = { level: 'off', npcNames: {}, companions: {}, playerIds: [] };
+    try {
+        const level = loadGameRules().npcInitiative ?? 'off';
+        if (level === 'off') return off;
+        return {
+            level,
+            npcNames: loadGameRules().enableNpcRegistry
+                ? Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, npc]) => [id, npc.name])) : {},
+            ...initiativeParty(getPartyMemberIds().map((id) => ({ id, char: loadCharacterById(id) })), getActiveCharacterId()),
+            ...initiativeTalk(loadPartyDirector()),
+            worldDay: isWorldStateEnabled() ? loadWorldState()?.worldTurn : undefined,
+        };
+    } catch (e) {
+        console.error('[statePatch] People-acting record skipped', e);
+        return off;
     }
 }
 
@@ -722,6 +748,11 @@ export function processTurnResult(
         const hostKnowledge = Object.prototype.hasOwnProperty.call(state, 'narrativeKnowledge')
             ? state.narrativeKnowledge
             : undefined;
+        // The offer was made from these. Later steps replace or extend them.
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeMemory: state.narrativeMemory,
+            narrativeKnowledge: state.narrativeKnowledge, world: state.world,
+            entries: Array.isArray(state.entries) ? [...state.entries] : [] };
+        const initiativeContext = initiativeContextForTurn();
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
 
@@ -854,6 +885,9 @@ export function processTurnResult(
         );
         if (knowledge) commitState.narrativeKnowledge = knowledge;
         else delete commitState.narrativeKnowledge;
+        const initiative = applyInitiativeReport(beforeInitiative, commitState, turnResult.initiative, turnResult.turnId, initiativeContext);
+        if (initiative) commitState.narrativeInitiative = initiative;
+        else delete commitState.narrativeInitiative;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

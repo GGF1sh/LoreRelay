@@ -46,7 +46,8 @@
     "narrativePace": "steady",
     "narrativeRepetition": "on",
     "narrativeChoices": "on",
-    "narrativeChapterSummary": "off"
+    "narrativeChapterSummary": "off",
+    "npcInitiative": "subtle"
   },
   "settings": {
     "textAdventure.promptBudget.mode": "compact",

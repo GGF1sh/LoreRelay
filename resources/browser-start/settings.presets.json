@@ -14,7 +14,8 @@
       "narrativePace": "steady",
       "narrativeRepetition": "on",
       "narrativeChoices": "on",
-      "narrativeChapterSummary": "off"
+      "narrativeChapterSummary": "off",
+      "npcInitiative": "subtle"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "compact",
@@ -39,7 +40,8 @@
       "narrativePace": "steady",
       "narrativeRepetition": "on",
       "narrativeChoices": "on",
-      "narrativeChapterSummary": "off"
+      "narrativeChapterSummary": "off",
+      "npcInitiative": "subtle"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "balanced"
@@ -60,7 +62,8 @@
       "narrativePace": "steady",
       "narrativeRepetition": "on",
       "narrativeChoices": "on",
-      "narrativeChapterSummary": "off"
+      "narrativeChapterSummary": "off",
+      "npcInitiative": "subtle"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto",
@@ -82,7 +85,8 @@
       "narrativePace": "steady",
       "narrativeRepetition": "on",
       "narrativeChoices": "on",
-      "narrativeChapterSummary": "off"
+      "narrativeChapterSummary": "off",
+      "npcInitiative": "subtle"
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto"

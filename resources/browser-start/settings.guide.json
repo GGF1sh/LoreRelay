@@ -53,7 +53,8 @@
     "narrativePace": "進行速度。inherit、slow、steady、fast。",
     "narrativeRepetition": "反復抑制。inherit、on、off。",
     "narrativeChoices": "選択肢を出すか。inherit、on、off。",
-    "narrativeChapterSummary": "章末要約。inherit、on、off。"
+    "narrativeChapterSummary": "章末要約。inherit、on、off。",
+    "npcInitiative": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。"
   },
   "settings": {
     "textAdventure.bgm.enabled": "BGMの再生。素材がなければ音は鳴らない。",
@@ -80,7 +81,8 @@
         "narrativePace": "steady",
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
-        "narrativeChapterSummary": "off"
+        "narrativeChapterSummary": "off",
+        "npcInitiative": "subtle"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "compact",
@@ -105,7 +107,8 @@
         "narrativePace": "steady",
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
-        "narrativeChapterSummary": "off"
+        "narrativeChapterSummary": "off",
+        "npcInitiative": "subtle"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "balanced"
@@ -126,7 +129,8 @@
         "narrativePace": "steady",
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
-        "narrativeChapterSummary": "off"
+        "narrativeChapterSummary": "off",
+        "npcInitiative": "subtle"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto",
@@ -148,7 +152,8 @@
         "narrativePace": "steady",
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
-        "narrativeChapterSummary": "off"
+        "narrativeChapterSummary": "off",
+        "npcInitiative": "subtle"
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto"

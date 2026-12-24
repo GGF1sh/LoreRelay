@@ -30,6 +30,7 @@ export const GUILD_TURN_AUTHORITATIVE_ROOT_KEYS = [
 export const TURN_AUTHORITATIVE_ROOT_KEYS = [
     'narrativeMemory',
     'narrativeKnowledge',
+    'narrativeInitiative',
     'status',
     'options',
     'theme',

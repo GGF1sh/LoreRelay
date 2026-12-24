@@ -5132,10 +5132,11 @@ window.addEventListener('message', (event) => {
         narrativePace: document.getElementById('gr-narrative-pace'),
         narrativeRepetition: document.getElementById('gr-narrative-repetition'),
         narrativeChoices: document.getElementById('gr-narrative-choices'),
-        narrativeChapterSummary: document.getElementById('gr-narrative-chapter')
+        narrativeChapterSummary: document.getElementById('gr-narrative-chapter'),
+        npcInitiative: document.getElementById('gr-npc-initiative')
     };
-    const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary'];
-    const controlFallback = { protagonistControl: 'legacy' };
+    const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
+    const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
     let controlReady = false;
     function showControl(rules) {
         for (const key of controlKeys) {

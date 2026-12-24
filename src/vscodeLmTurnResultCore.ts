@@ -14,6 +14,8 @@ export interface VscodeLmGmJson {
     narrativeMemoryProposals?: unknown[];
     narrativeKnowledge?: unknown;
     narrativeKnowledgeProposals?: unknown[];
+    narrativeInitiative?: unknown;
+    initiative?: unknown;
     entries?: Array<{ id?: string; role?: string; sender?: string; content?: string; imagePrompt?: string; image?: string }>;
     status?: Record<string, unknown>;
     options?: string[];
@@ -34,6 +36,7 @@ export interface VscodeLmGmJson {
     turn_result?: {
         narrativeMemoryProposals?: unknown[];
         narrativeKnowledgeProposals?: unknown[];
+        initiative?: unknown;
         elapsedWorldTurns?: unknown;
         tradeOps?: unknown;
         resolvedQuests?: unknown;
@@ -123,7 +126,8 @@ export function mergeVscodeLmGameState(
     const merged: Record<string, unknown> = {};
 
     if (llmJson) {
-        const { entries: _e, profileUpdates: _p, narrativeMemoryProposals: _nm, narrativeMemory: _ignoredMemory, narrativeKnowledge: _ignoredKnowledge, narrativeKnowledgeProposals: _ignoredKnowledgeProposals, encounterOps: _encounterOps,
+        const { entries: _e, profileUpdates: _p, narrativeMemoryProposals: _nm, narrativeMemory: _ignoredMemory, narrativeKnowledge: _ignoredKnowledge, narrativeKnowledgeProposals: _ignoredKnowledgeProposals,
+            narrativeInitiative: _ignoredInitiative, initiative: _reportedInitiative, encounterOps: _encounterOps,
             elapsedWorldTurns: _elapsed, tradeOps: _trade, resolvedQuests: _quests,
             reputationOps: _reputation, turn_result: _turnResult, ...rest } = llmJson;
         Object.assign(merged, rest);
@@ -251,5 +255,7 @@ export function buildVscodeLmTurnResult(params: {
     if (Array.isArray(proposals)) turnResult.narrativeMemoryProposals = proposals.slice(0, 8);
     const knowledgeProposals = params.llmJson?.turn_result?.narrativeKnowledgeProposals ?? params.llmJson?.narrativeKnowledgeProposals;
     if (Array.isArray(knowledgeProposals)) turnResult.narrativeKnowledgeProposals = knowledgeProposals.slice(0, 8);
+    const initiative = params.llmJson?.turn_result?.initiative ?? params.llmJson?.initiative;
+    if (initiative && typeof initiative === 'object') turnResult.initiative = initiative;
     return attachTurnResultPromptReceipt(turnResult, params.promptReceipt);
 }

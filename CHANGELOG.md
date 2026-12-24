@@ -17,6 +17,7 @@
 - Twelve existing tests that the runner never ran are now in its list. Two of them expected old line endings or an old panel width and were corrected.
 
 ### Added
+- People act on their own (`npcInitiative`: off, subtle, normal, frequent): someone with an open promise or a shared memory may write or drop by, and companions talk while the player rests, eats or travels. The host offers what the records and the spacing allow, the GM uses one or none, and the host records it only when the reply shows it. Whispered matters are never offered. No extra AI call. Off in existing adventures, `subtle` in new ones.
 - World map (tile mode): two new looks beside the character map, a painted 2D map with pointer notes and a 3D model (prototype). Both follow the 3D town's eight styles and leave undiscovered land out of the data they are drawn from. Display only: saves and GM prompts are unchanged. Map markers of regions without coordinates now stand at their region instead of the top left corner.
 - Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.
 - Settlement view: buildings no longer vanish when a market or workshop is next to them or two places share a cell; plural names such as Quarters and Barracks are recognised. Inns, towers and same-named places are kept too, markers follow the place they name, and `hidden_` structures and markers are no longer sent to the view. Saved layouts are unchanged.

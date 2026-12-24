@@ -11,6 +11,7 @@ const config = pkg.contributes.configuration.properties;
 const choice = ['inherit', 'allow', 'forbid'];
 const enums = {
     narrativeMemoryMode: ['auto', 'review'],
+    npcInitiative: ['off', 'subtle', 'normal', 'frequent'],
     protagonistControl: ['legacy', 'manual', 'standard', 'novel'],
     controlDialogue: choice, controlThought: choice, controlBody: choice, controlDaily: choice, controlRomance: choice, controlDecision: choice,
     narrativeLength: ['inherit', 'short', 'medium', 'long'],

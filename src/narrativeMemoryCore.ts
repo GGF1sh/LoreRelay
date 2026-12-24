@@ -245,7 +245,7 @@ function isUtteranceAuthorized(
 }
 
 /** Says who shares a private exchange. It stands before the content, so cutting the text short can never keep the secret without it. */
-function privacyNote(utterance: KnowledgeUtterance | undefined, nameOf: (id: string) => string): string {
+export function privacyNote(utterance: KnowledgeUtterance | undefined, nameOf: (id: string) => string): string {
     if (utterance?.scope === 'whisper') {
         const people = [utterance.speakerId, utterance.targetId ?? ''].filter(Boolean)
             .map(id => id === 'player' ? 'the protagonist' : nameOf(id));
@@ -304,7 +304,8 @@ export function absentWhisperEntryIds(
         if (entry.role !== 'user' && entry.role !== 'gm') continue;
         const own = byEntryId.get(entry.id);
         if (own ? isAbsentWhisper(own, isPresent) : entry.role === 'gm' && answers) withheld.add(entry.id);
-        answers = entry.role === 'user' && withheld.has(entry.id);
+        // More than one line can wait for the same reply. If any of them is withheld, the reply is.
+        answers = entry.role === 'user' && (answers || withheld.has(entry.id));
     }
     return withheld;
 }

@@ -19,6 +19,8 @@
 - `textAdventure.gitAutoCommitInterval` is 0 (off) by default, and the question about Git after the first reply no longer appears. Set it to keep an extra copy in Git.
 
 ### Fixed
+- The GM no longer forgets what was said a turn ago. The last few exchanges are now sent in a place of their own, and conversations found by the memory search are no longer pushed out by the notes. Whispers, private thoughts, hidden acts, and hidden or corrected messages follow the same rules as before, and there is no extra AI call.
+- A reply to a whisper that first got no answer is now kept from people who were not there, also when something said aloud came in between.
 - After branching, the original story could no longer be reached from the screen.
 - Turns played through the clipboard connection were never kept for branching.
 - The Memory tab could show internal text names instead of words until the first update arrived.

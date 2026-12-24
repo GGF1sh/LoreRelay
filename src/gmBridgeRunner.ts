@@ -65,6 +65,8 @@ let grokOutputChannel: vscode.OutputChannel | undefined;
 let grokProcess: ChildProcess | undefined;
 let gmProcess: ChildProcess | undefined;
 let grokSessionActive = false;
+/** What the Grok session was told and what it replied. Anything else is unknown to it. */
+let grokSessionEntryIds: ReadonlySet<string> = new Set();
 let localGmSessionActive = false;
 let agenticBridgeBusy = false;
 let parlorLmBusy = false;
@@ -223,6 +225,7 @@ function disposeTrackedCancellationSource(source: vscode.CancellationTokenSource
 
 export function resetGmBridgeSessions(): void {
     grokSessionActive = false;
+    grokSessionEntryIds = new Set();
     localGmSessionActive = false;
 }
 
@@ -527,7 +530,7 @@ function resolvePromptReceiptProvider(provider: string): PromptReceiptProvider {
 export function createPromptAcceptedCallbackForTests(
     receipt: PromptDeliveryReceipt,
     channel: vscode.OutputChannel,
-    onAccepted?: () => void
+    onAccepted?: (acceptedTurn?: TurnResult) => void
 ): (acceptedTurn?: TurnResult) => void {
     return (acceptedTurn?: TurnResult) => {
         const ack = acknowledgePromptReceiptAfterAccepted(receipt, acceptedTurn);
@@ -538,7 +541,7 @@ export function createPromptAcceptedCallbackForTests(
                 `[PROMPT-001C] ACK partial failure receipt=${receipt.receiptId} failed=${ack.failedTokenIds.join(',')}`
             );
         }
-        onAccepted?.();
+        onAccepted?.(acceptedTurn);
     };
 }
 
@@ -558,7 +561,8 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
     const grokCmd = resolveGrokCommand(config.get<string>('grokBridge.command', 'grok') || 'grok');
     const autoApprove = config.get<boolean>('grokBridge.autoApprove', false);
     const isContinuation = grokSessionActive;
-    const promptAssembly = buildProductionPromptAssembly(playerAction, 'grok');
+    const promptOptions = isContinuation ? { seenEntryIds: grokSessionEntryIds } : undefined;
+    const promptAssembly = buildProductionPromptAssembly(playerAction, 'grok', promptOptions);
     const prompt = buildGrokPromptFromContext(playerAction, isContinuation, promptAssembly.promptText);
     const promptFile = writePromptFile(cwd, prompt);
 
@@ -576,7 +580,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
     channel.appendLine(`Player action: ${formatRedactedAction(playerAction)}\n`);
 
     getPanel()?.webview.postMessage({ type: 'gmStart' });
-    postPromptContextToWebview(playerAction);
+    postPromptContextToWebview(playerAction, promptOptions);
     notifyRemoteGmBusy(true);
     vscode.window.setStatusBarMessage(t('extension.status.gmProcessing'), 0);
 
@@ -587,7 +591,10 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
             transportPayloadHash: hashPromptReceiptText(prompt),
         }),
         channel,
-        () => { grokSessionActive = true; }
+        (turn) => {
+            grokSessionActive = true;
+            grokSessionEntryIds = new Set([...(promptOptions?.seenEntryIds ?? []), ...promptAssembly.toldEntryIds, ...(turn?.turnId ? [turn.turnId] : [])]);
+        }
     ));
 
     return new Promise((resolve) => {

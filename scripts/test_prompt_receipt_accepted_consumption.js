@@ -267,6 +267,8 @@ try {
 
     const originalHistory = gameStateSync.getGameEntryHistory;
     const historyFile = path.join(WS_PATH, 'game_history.json');
+    // The last exchanges are sent as they are. These stand between them and the older conversation the search must find.
+    const between = [1, 2, 3, 4].flatMap(i => [{ id: `between-user-${i}`, role: 'user', content: `Walk on ${i}` }, { id: `between-gm-${i}`, role: 'gm', content: `The road goes on ${i}.` }]);
     try {
         const recent = [
             { id: 'recent-user', role: 'user', content: '中央辻のマーカスに鋼材の価格を報告します。エルダに次の収穫量と街道の危険について聞きます。' },
@@ -275,6 +277,7 @@ try {
         fs.writeFileSync(historyFile, JSON.stringify([
             { id: 'older-promise', role: 'gm', editedAt: '2026-09-20T00:00:00Z', content: '農場主は麦わら帽子を持ち上げた。「私はトーマスだ。港から戻ったらネリの様子を知らせてくれ。約束だよ」' },
             { id: 'excluded-secret', role: 'gm', excludedFromPrompt: true, content: 'HIDDEN_PROMISE_SECRET 港から戻ったらネリとの約束を知らせる農場主の名前' },
+            ...between,
             ...recent,
         ]));
         gameStateSync.getGameEntryHistory = () => recent;
@@ -322,6 +325,7 @@ try {
             {id:'correct-orchard',role:'user',content:'Correction: AUTHORED_TRUE_NAME is the person we meant. This replaces the previous answer.'},
             {id:'ack-orchard',role:'gm',content:'Acknowledged that correction.'},
             {id:'distractor',role:'gm',content:'The orchard caretaker identification has been requested again in the orchard.'},
+            ...between,
         ];
         fs.writeFileSync(historyFile, JSON.stringify(correctionHistory));
         const corrected = buildProductionPromptAssembly('orchard caretaker identification', 'codex-app-server').promptText;

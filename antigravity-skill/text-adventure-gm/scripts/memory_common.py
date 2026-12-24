@@ -93,43 +93,89 @@ def _is_private_line(entry: dict[str, Any]) -> bool:
     return isinstance(utterance, dict) and utterance.get("scope") in PRIVATE_SCOPES
 
 
-def open_entries(entries: list[Any]) -> list[dict[str, Any]]:
+def ends_in_private(entries: list[Any], before: bool = False) -> bool:
+    """Whether a reply that comes next would answer a private line. More than one line can wait for the same reply."""
+    state = (before, False)
+    for entry in entries:
+        state = _follow(state, entry)
+    return state[0]
+
+
+def _follow(state: tuple[bool, bool], entry: Any) -> tuple[bool, bool]:
+    """(a private line was said, it has been answered)"""
+    private, answered = state
+    role = entry.get("role") if isinstance(entry, dict) else None
+    if role == "gm":
+        return private, True
+    return (_is_private_line(entry) or (private and not answered), False) if role == "user" else state
+
+
+def open_entries(entries: list[Any], before: bool = False) -> list[dict[str, Any]]:
     """Log entries that may be retold. A whisper, a thought, a covert act and the reply to each stay out,
-    because a chapter or synopsis is sent to the GM no matter who is at the scene. So do hidden messages."""
+    because a chapter or synopsis is sent to the GM no matter who is at the scene. So do hidden messages.
+    `before` tells that the line which the first reply answers was private."""
     out: list[dict[str, Any]] = []
-    asked_in_private = False
+    state = (before, False)
     for entry in entries:
         if not isinstance(entry, dict):
             continue
-        role = entry.get("role")
-        private = _is_private_line(entry) or (role == "gm" and asked_in_private)
-        if role in ("user", "gm"):
-            asked_in_private = role == "user" and private
-        if not private and entry.get("excludedFromPrompt") is not True:
+        state = _follow(state, entry)
+        hidden = entry.get("excludedFromPrompt") is True or _is_private_line(entry)
+        if not hidden and not (entry.get("role") == "gm" and state[0]):
             out.append(entry)
     return out
 
 
-def holds_private_exchange(cwd: Path, chapter: dict[str, Any]) -> bool:
-    """Chapters written before 1.95 may retell a secret. Their source log tells."""
-    if chapter.get("openOnly") is True:
-        return False
-    path = sagas_dir(cwd) / "verbatim" / f"{Path(str(chapter.get('id') or '')).name}.json"
+def _chapter_log(cwd: Path, chapter_id: str) -> list[Any] | None:
     try:
-        log = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return False
-    return isinstance(log, list) and any(isinstance(e, dict) and _is_private_line(e) for e in log)
+        log = json.loads((sagas_dir(cwd) / "verbatim" / f"{Path(chapter_id).name}.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        return None
+    return log if isinstance(log, list) else None
+
+
+def live_chapters(cwd: Path) -> list[tuple[dict[str, Any], list[Any] | None]]:
+    """Chapters of the present adventure with their source logs. When a new adventure starts in the same folder, or an
+    earlier point is restored, message IDs come up again: what was made into chapters from there on is no longer part of it."""
+    live: list[tuple[set[str], dict[str, Any], list[Any] | None]] = []
+
+    def forget_from(ids: set[str]) -> None:
+        for at, (known, _, _) in enumerate(live):
+            if known & ids:
+                del live[at:]
+                return
+
+    for cid in load_saga_index(cwd).get("chapters", []):
+        chapter = load_saga_chapter(cwd, str(cid))
+        if chapter:
+            source = chapter.get("sourceTurnIds")
+            ids = {str(i) for i in source if i} if isinstance(source, list) else set()
+            forget_from(ids)
+            live.append((ids, chapter, _chapter_log(cwd, str(cid))))
+    try:
+        history = json.loads((cwd / "game_history.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+        history = []
+    forget_from({str(e["id"]) for e in history if isinstance(e, dict) and e.get("id")} if isinstance(history, list) else set())
+    return [(chapter, log) for _, chapter, log in live]
+
+
+def log_follows_private(cwd: Path) -> bool:
+    """Whether the first reply in the message log answers a private line that went into the last chapter."""
+    live = live_chapters(cwd)
+    return bool(live) and ends_in_private(live[-1][1] or [])
 
 
 def list_saga_chapters(cwd: Path) -> list[dict[str, Any]]:
-    """Chapters that may be sent to the GM."""
-    index = load_saga_index(cwd)
+    """Chapters that may be sent to the GM. Those written before 1.95 may retell a secret, which their source log tells."""
     out: list[dict[str, Any]] = []
-    for cid in index.get("chapters", []):
-        ch = load_saga_chapter(cwd, str(cid))
-        if ch and not holds_private_exchange(cwd, ch):
-            out.append(ch)
+    before = False
+    for chapter, log in live_chapters(cwd):
+        unknown = log is None and bool(chapter.get("sourceTurnIds"))
+        secret = before or any(isinstance(e, dict) and _is_private_line(e) for e in log or [])
+        if chapter.get("openOnly") is True or not (unknown or secret):
+            out.append(chapter)
+        before = ends_in_private(log or [])
     return out
 
 

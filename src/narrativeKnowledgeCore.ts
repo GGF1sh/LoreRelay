@@ -132,8 +132,15 @@ export function exchangeUtterance(
     if (own) return own;
     let index = entries.findIndex(entry => entry.id === entryId);
     if (index < 0 || entries[index].role !== 'gm') return undefined;
-    do index -= 1; while (index >= 0 && entries[index].role !== 'user' && entries[index].role !== 'gm');
-    const answered = index >= 0 && entries[index].role === 'user' ? byEntryId.get(entries[index].id) : undefined;
+    // More than one line can wait for the same reply. If any of them was private, the reply is.
+    let answered: KnowledgeUtterance | undefined, nearest = true;
+    for (index -= 1; index >= 0 && entries[index].role !== 'gm'; index -= 1) {
+        if (entries[index].role !== 'user') continue;
+        const line = byEntryId.get(entries[index].id);
+        if (nearest || (line && line.scope !== 'public' && line.scope !== 'direction')) answered = line;
+        nearest = false;
+        if (answered && answered.scope !== 'public' && answered.scope !== 'direction') break;
+    }
     return answered?.scope === 'direction' ? undefined : answered;
 }
 

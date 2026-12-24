@@ -4,7 +4,7 @@ import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
-import { archivedEntryIds } from './memoryBank';
+import { archivedEntryTest } from './memoryBank';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
@@ -342,7 +342,7 @@ async function writeRestoredGameState(
     Object.assign(newState, attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory));
     // Memories, promises and knowledge point at their source messages. Keep every surviving message, not only the last reply.
     const older = entriesBeforeHistory((Array.isArray(current.entries) ? current.entries : []) as GameEntry[], getGameEntryHistory(),
-        () => archivedEntryIds(path.dirname(statePath)));
+        () => archivedEntryTest(path.dirname(statePath)));
     const surviving = [...older, ...getGameEntryHistory()];
     if (surviving.length > 0) {
         newState.entries = surviving.filter(e => e.role === 'gm' || e.role === 'user').map(toStateEntry);

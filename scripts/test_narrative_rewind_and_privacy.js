@@ -118,6 +118,12 @@ async function main() {
         assert.deepEqual(early.read().entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2']);
         assert.deepEqual(active(early.read()), ['風鈴を返す']);
         early.done();
+        // Chapters of an earlier adventure in this folder use the same IDs. The new messages are not theirs.
+        const other = threeTurns(), fresh = harness({ entries: other.entries.slice(0, 2) }, 0);
+        writeChapter(fresh.root, other.entries.slice(0, 4).map(e => ({ ...e, content: '前の冒険の' + e.content })));
+        await fresh.handlers.handleUndoLastTurn();
+        assert.deepEqual([fresh.history(), fresh.read().entries.map(e => e.id)], [[], []], 'the undone turn is gone');
+        fresh.done();
     }
     // 1--. Messages of a chapter do not come back into the log as new ones, and a chapter that retells a whisper is not sent.
     {
@@ -158,6 +164,21 @@ async function main() {
         assert.match(buildSagaPromptContext(root), /港で朝を迎えた/, 'made without the whisper');
         writeChapter(root, state.entries.slice(0, 2));
         assert.match(buildSagaPromptContext(root), /港で朝を迎えた/, 'nothing private in it');
+        const { archivedMessages, archivedEntryTest } = require(path.join(out, 'memoryBank'));
+        assert.deepEqual(archivedMessages(root).map(e => e.id), ['user-1', 'turn-1']);
+        assert.deepEqual([state.entries[1], { ...state.entries[1], content: '別の話' }, state.entries[5]].map(archivedEntryTest(root)), [true, false, false]);
+        const log = path.join(root, 'game_history.json');
+        fs.writeFileSync(log, JSON.stringify([{ ...state.entries[1], content: '新しい冒険' }]));
+        assert.equal(buildSagaPromptContext(root), '', 'a chapter of another adventure');
+        assert.deepEqual(archivedMessages(root), []);
+        fs.unlinkSync(log);
+        fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-001.json'), '{broken');
+        assert.equal(buildSagaPromptContext(root), '', 'nobody can tell what it retells');
+        fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-001.json'), JSON.stringify([state.entries[2], { ...state.entries[0], id: 'later' }]));
+        fs.writeFileSync(path.join(root, 'sagas', 'chapter-002.json'), JSON.stringify({ id: 'chapter-002', title: '返事', content: '返事の章', sourceTurnIds: ['turn-9'] }));
+        fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-002.json'), JSON.stringify([{ ...state.entries[3], id: 'turn-9' }]));
+        fs.writeFileSync(path.join(root, 'sagas', 'index.json'), JSON.stringify({ chapters: ['chapter-001', 'chapter-002'] }));
+        assert.equal(buildSagaPromptContext(root), '', 'its first reply answers a whisper of the chapter before');
         fs.rmSync(root, { recursive: true, force: true });
     }
     // 1a. A visit or a letter is forgotten with the turn that told of it, and only then.

@@ -118,6 +118,8 @@ const empty = { entries: [] };
         assert.equal(p.narrativeKeepsakes.items[0].private, true, scope);
         p = act(p, { action: 'keep', id: p.narrativeKeepsakes.items[0].id });
         assert.equal(core.formatKeepsakePrompt(p, 'クレヨンの絵を見せる', off), '');
+        const waiting = { entries: [user(1, `[${scope}]`, envelope(scope, '絵をちょうだい'))] };
+        assert.equal(turn(waiting, 2, '歩く', REPLY, REPORT).narrativeKeepsakes.items[0].private, true, 'an unanswered line before it was private');
         const byHand = act({ entries: p.entries }, { action: 'add', id: 'k', entryId: 'u-1', name: 'クレヨンの絵' });
         assert.equal(byHand.narrativeKeepsakes.items[0].private, true, 'kept by hand from ' + scope);
         // The save lost both the mark and the flag; the message log still knows.

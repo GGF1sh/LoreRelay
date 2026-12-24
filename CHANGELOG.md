@@ -17,6 +17,9 @@
 - Undo, rewind and regenerate no longer erase the memories, promises, knowledge, events and days of conversations that were made into a chapter.
 - Conversations made into a chapter no longer return to the end of the message log.
 - Chapters and the synopsis are written without whispers, thoughts, hidden acts and the replies to them. Older chapters that contain such an exchange stay on disk but are no longer sent to the GM.
+- Chapters of an earlier adventure in the same folder, or from after a restored point, are no longer sent to the GM or mixed into the present one.
+- A line that still waits for its reply stays in the message log when a chapter is made.
+- When a whisper and an open line wait for the same reply, the reply counts as private.
 
 ## [1.94.0] - 2026-12-24
 

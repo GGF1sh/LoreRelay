@@ -255,10 +255,9 @@ export function openExchanges(state: State, history: InitiativeContext['history'
     const own = logs[0].entries;
     return (turnId) => {
         // The log may not have the reply yet, so the line it answers is looked up too.
-        let at = own.findIndex(e => e.id === turnId) - 1;
-        while (at >= 0 && own[at].role !== 'user' && own[at].role !== 'gm') at -= 1;
-        const asked = at >= 0 && own[at].role === 'user' ? own[at].id : '';
-        return logs.every(({ entries, uttered }) => [exchangeUtterance(entries, uttered, turnId), uttered.get(asked)]
+        const asked: string[] = [];
+        for (let at = own.findIndex(e => e.id === turnId) - 1; at >= 0 && own[at].role !== 'gm'; at -= 1) asked.push(own[at].id);
+        return logs.every(({ entries, uttered }) => [exchangeUtterance(entries, uttered, turnId), ...asked.map(id => uttered.get(id))]
             .every(u => !u || u.scope === 'public' || u.scope === 'direction'));
     };
 }

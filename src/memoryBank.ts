@@ -201,40 +201,70 @@ function readJsonFile<T>(filePath: string): T | undefined {
 
 interface SagaChapter { id?: string; title?: string; content?: string; sourceTurnIds?: string[]; openOnly?: boolean }
 
-/** sagas/index.json から、GMに送ってよい章の一覧を読み込む */
-function listSagaChapters(ws: string): SagaChapter[] {
-    const indexPath = path.join(ws, 'sagas', 'index.json');
-    const index = readJsonFile<{ chapters?: string[] }>(indexPath);
-    if (!index?.chapters?.length) { return []; }
-    const out: SagaChapter[] = [];
-    for (const cid of index.chapters) {
-        const ch = readJsonFile<SagaChapter>(path.join(ws, 'sagas', `${cid}.json`));
-        if (ch?.content && !holdsPrivateExchange(ws, String(cid), ch)) { out.push(ch); }
+type LogEntry = Record<string, unknown> & { utterance?: { scope?: string } };
+interface LiveChapter { chapter: SagaChapter; ids: Set<string>; log?: LogEntry[] }
+
+/**
+ * Chapters of the present adventure with their source logs, oldest first. When a new adventure starts in the same
+ * folder, or an earlier point is restored, message IDs come up again: what was made into chapters from there on is no
+ * longer part of it. Only reads, and only from the chapters' own folder. Same rule as live_chapters in memory_common.py.
+ */
+function liveChapters(ws: string): LiveChapter[] {
+    const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
+    let live: LiveChapter[] = [];
+    const forgetFrom = (ids: ReadonlySet<string>): void => {
+        const at = live.findIndex((c) => [...c.ids].some((id) => ids.has(id)));
+        if (at >= 0) { live = live.slice(0, at); }
+    };
+    for (const raw of Array.isArray(index?.chapters) ? index.chapters : []) {
+        const name = `${path.basename(String(raw))}.json`;
+        const chapter = readJsonFile<SagaChapter>(path.join(ws, 'sagas', name));
+        if (!chapter || typeof chapter !== 'object') { continue; }
+        const ids = new Set((Array.isArray(chapter.sourceTurnIds) ? chapter.sourceTurnIds : []).map(String));
+        const log = readJsonFile<LogEntry[]>(path.join(ws, 'sagas', 'verbatim', name));
+        forgetFrom(ids);
+        live.push({ chapter, ids, ...(Array.isArray(log) ? { log: log.filter((e) => e && typeof e === 'object') } : {}) });
     }
-    return out;
+    const history = readJsonFile<LogEntry[]>(path.join(ws, 'game_history.json'));
+    forgetFrom(new Set((Array.isArray(history) ? history : []).map((e) => String(e?.id ?? '')).filter(Boolean)));
+    return live;
 }
 
-/** Chapters written before 1.95 may retell a whisper, and a chapter is sent no matter who is at the scene. */
-function holdsPrivateExchange(ws: string, id: string, chapter: SagaChapter): boolean {
-    if (chapter.openOnly === true) { return false; }
-    const log = readJsonFile<Array<{ utterance?: { scope?: string } } | null>>(path.join(ws, 'sagas', 'verbatim', `${path.basename(id)}.json`));
-    return Array.isArray(log) && log.some((entry) => ['whisper', 'thought', 'covert'].includes(entry?.utterance?.scope ?? ''));
+const isPrivateLine = (entry: LogEntry): boolean => ['whisper', 'thought', 'covert'].includes(entry.utterance?.scope ?? '');
+
+/** Whether the reply that comes next would answer a private line. More than one line can wait for the same reply. */
+function endsInPrivate(log: readonly LogEntry[]): boolean {
+    let at = log.length - 1;
+    while (at >= 0 && log[at].role !== 'user') { at -= 1; }
+    for (; at >= 0 && log[at].role !== 'gm'; at -= 1) {
+        if (isPrivateLine(log[at])) { return true; }
+    }
+    return false;
 }
 
-/** What was really said before it became chapters, oldest first. Read-only, and only from the chapters' own folder. */
+/**
+ * GMに送ってよい章の一覧。Chapters written before 1.95 may retell a whisper, and a chapter is sent no matter who is
+ * at the scene. Their source log tells; without it nobody can know.
+ */
+function listSagaChapters(ws: string): SagaChapter[] {
+    let before = false;
+    return liveChapters(ws).filter(({ chapter, ids, log }) => {
+        const secret = before || (log ? log.some(isPrivateLine) : ids.size > 0);
+        before = endsInPrivate(log ?? []);
+        return Boolean(chapter.content) && (chapter.openOnly === true || !secret);
+    }).map((c) => c.chapter);
+}
+
+/** What was really said before it became chapters, oldest first. */
 export function archivedMessages(ws: string): Record<string, unknown>[] {
-    const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
-    return (Array.isArray(index?.chapters) ? index.chapters : []).flatMap((id) => {
-        const log = readJsonFile<Record<string, unknown>[]>(path.join(ws, 'sagas', 'verbatim', `${path.basename(String(id))}.json`));
-        return Array.isArray(log) ? log : [];
-    });
+    return liveChapters(ws).flatMap((c) => c.log ?? []);
 }
 
-/** Messages that were moved from the log into a chapter. */
-export function archivedEntryIds(ws: string): Set<string> {
-    const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
-    return new Set((Array.isArray(index?.chapters) ? index.chapters : [])
-        .flatMap((id) => readJsonFile<SagaChapter>(path.join(ws, 'sagas', `${path.basename(String(id))}.json`))?.sourceTurnIds ?? []));
+/** Tells the messages that were moved from the log into a chapter from new ones that only took up an old ID. */
+export function archivedEntryTest(ws: string): (entry: { id?: unknown; content?: unknown }) => boolean {
+    const live = liveChapters(ws);
+    const said = new Map(live.flatMap((c) => c.log ?? []).map((e) => [String(e.id), e.content]));
+    return ({ id, content }) => said.has(String(id)) ? said.get(String(id)) === content : live.some((c) => c.ids.has(String(id)));
 }
 
 // ── 公開 API ──────────────────────────────────────────────────

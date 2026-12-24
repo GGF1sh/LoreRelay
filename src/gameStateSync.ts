@@ -9,7 +9,7 @@ import { loadGameRules } from './gameRules';
 import { findConsistencyWarnings } from './protagonistControlCore';
 import { isValidEntryId } from './entryId';
 import { entriesBeforeHistory } from './checkpoint';
-import { archivedEntryIds } from './memoryBank';
+import { archivedEntryTest } from './memoryBank';
 import { filterValidCharacterIds, resolveCharacterJsonPath } from './characterId';
 import { validateGameState } from './validateGameState';
 import { salvageGameStateFromUnknown } from './gameStateSanitize';
@@ -450,7 +450,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
             let historyUpdated = false;
             // Messages that became a chapter are still in the save. They must not come back as new ones.
             const older = new Set((Array.isArray(activeState.entries)
-                ? entriesBeforeHistory(activeState.entries as GameEntry[], gameEntryHistory, () => archivedEntryIds(path.dirname(statePath)))
+                ? entriesBeforeHistory(activeState.entries as GameEntry[], gameEntryHistory, () => archivedEntryTest(path.dirname(statePath)))
                 : []).map(e => e?.id));
             if (!hadSchemaErrors && state.entries && Array.isArray(state.entries)) {
                 state.entries.forEach((rawEntry: unknown) => {

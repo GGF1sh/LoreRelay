@@ -239,6 +239,20 @@ async function main() {
         assert.deepEqual(w.history().map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2', 'user-3', 'turn-3'], 'a failed send does not cost an answered turn');
         w.done();
     }
+    // 1f. An empty characters folder, which opening the game leaves behind, does not stop a regeneration. A character does.
+    {
+        const h = harness(threeTurns());
+        fs.mkdirSync(path.join(h.root, 'characters'));
+        fs.writeFileSync(path.join(h.root, 'characters', 'x.json'), '{}');
+        await h.handlers.handleRegenerateLastTurn();
+        assert.equal(h.sent.length, 0);
+        assert.equal(h.read().entries.some(e => e.id === 'turn-3'), true);
+        fs.unlinkSync(path.join(h.root, 'characters', 'x.json'));
+        await h.handlers.handleRegenerateLastTurn();
+        assert.equal(h.sent.length, 1);
+        assert.equal(h.read().entries.some(e => e.id === 'turn-3'), false);
+        h.done();
+    }
     // 1e. The note the GM keeps about a character goes back with the turn that wrote it.
     {
         const { recordProfileMemoChanges, rollbackProfileMemos } = require(path.join(out, 'profileMemoJournal'));

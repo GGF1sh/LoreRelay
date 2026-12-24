@@ -69,6 +69,13 @@ const told = (s) => s.narrativeTies?.told ?? [];
     const nameless = { entries: [e], narrativeMemory: { format: 1, records: [record(e, 'npc_x', 'ミナ・フォスター')] } };
     assert.deepEqual(knownPeople(nameless, full).map(p => [p.name, p.met]), [['', true]]);
     assert.equal(knownNpcs(nameless, full).size, 0);
+    // A shop named after someone is not that someone. Honorifics are, and Chinese runs on without a mark.
+    const tanaka = { npcNames: { a: '佐藤 ミナ', b: '田中' } };
+    assert.deepEqual(knownPeople({ entries: [gm(1, '佐藤商店でパンを買い、田中商店の角を曲がった。')] }, tanaka), []);
+    for (const text of ['田中が来た。', '田中様がお待ちです。', '田中商店の主、田中だ。', '「田中」と書いてある']) assert.deepEqual(knownPeople({ entries: [gm(1, text)] }, tanaka).map(p => p.name), ['田中'], text);
+    assert.deepEqual(knownPeople({ entries: [gm(1, '李雷说道。')] }, { npcNames: { a: '李雷' } }).map(p => p.name), ['李雷']);
+    // A save that lost its older messages still has the log.
+    assert.deepEqual(knownPeople({ entries: [gm(9, '道が続く。')] }, { ...ctx, log: [gm(1, 'トワが来た。')] }).map(p => p.id), ['npc:npc_towa']);
     // Two people with one name are not given away as two.
     assert.equal(knownPeople({ entries: [gm(1, 'ミナが来た。')] }, { npcNames: { a: 'ミナ', b: 'ミナ' } }).length, 1);
     // Companions and those whispered to are met.
@@ -119,6 +126,14 @@ const sent = (s, action, c = on) => core.formatTiePrompt(s, action, c).split('[K
     assert.equal(sent(open, 'レンに話す', { ...on, history: [{ ...user(1, ...whisper('x')) }, open.entries[1]] }), '');
     for (const change of [{ action: 'untie', a: 'npc:npc_mina', b: 'npc:npc_ren' }, { action: 'tie', a: 'npc:npc_mina', b: 'npc:npc_ren', tie: '実は姉弟' }, { action: 'hide', id: 'npc:npc_ren' }])
         assert.equal(sent(act(open, change), 'レンに話す'), '', change.action);
+    // A name that only came up in a whisper stays locked in a later open reply, until it comes up openly.
+    const shadow = { a: '影', b: 'ミナ', tie: '顔見知り', quote: '笑った' };
+    const named = turn(empty, 1, whisper('あの人は誰'), 'あれは影だ、とミナは囁いた。', [{ a: 'player', b: '影', tie: '名を知った相手', quote: 'あれは影だ' }]);
+    const slip = turn(named, 2, '頷く', 'ミナが笑った。', [shadow]);
+    assert.deepEqual(told(slip).map(t => t.private), [true, true]);
+    assert.equal(sent(slip, 'ミナと影に話す'), '');
+    const openly = turn({ ...named, entries: [...named.entries, user(5, '見る'), gm(5, '影が広場に現れた。')] }, 6, '頷く', 'ミナが笑った。', [shadow]);
+    assert.deepEqual(told(openly).map(t => t.private), [true, undefined]);
     let many = empty;
     for (let n = 1; n <= 6; n += 1) many = turn(many, n, 'x', `客${n}号はミナの友人だ。`, [{ a: `客${n}号`, b: 'ミナ', tie: `友人${n}`, quote: `客${n}号はミナの友人` }]);
     assert.equal(told(many).length, 6);
@@ -234,9 +249,12 @@ for (const loc of ['en', 'zh-CN', 'zh-TW']) {
     const place = { id: 'loc_port', name: 'Port', regionId: 'reg_a', type: 'settlement' };
     write('world_forge.json', { format: 'lorerelay-world-forge/1.0', meta: { worldName: 'W', theme: 'fantasy', worldSeed: 's' }, geography: { regions: [{ id: 'reg_a', name: 'A', type: 'coastal', x: 1, y: 1, connectedTo: [] }], locations: [place, { ...place, id: 'loc_hill', name: 'Hill' }] }, factions: [], loreHistory: [] });
     const registry = JSON.parse(fs.readFileSync(path.join(ws, 'npc_registry.json'), 'utf8'));
-    for (const npc of Object.values(registry.npcs)) npc.locationId = 'loc_hill';
+    // The GM may have moved someone's feelings before they ever appeared.
+    for (const npc of Object.values(registry.npcs)) { npc.locationId = 'loc_port'; npc.disposition.lastInteractionTurn = 2; }
     write('npc_registry.json', registry);
-    write('world_state.json', { format: 'lorerelay-world-state/1.0', worldTurn: 3, factions: {}, regions: {}, npcRelationships: { 'npc_mina|npc_ren': 80, 'npc_mina|npc_towa': 80, 'npc_ren|npc_towa': -80 } });
+    write('world_state.json', { format: 'lorerelay-world-state/1.0', worldTurn: 3, factions: {}, regions: {}, npcRelationships: { 'npc_mina|npc_ren': 80, 'npc_mina|npc_towa': 80, 'npc_ren|npc_towa': -80 },
+        playerNpcMilestones: { npc_mina: ['trusted_companion'], npc_towa: ['nemesis'] },
+        recentChanges: [['npc_mina', 'ミナの知らせ'], ['npc_towa', 'トワの知らせ']].map(([id, message]) => ({ id: 'c_' + id, worldTurn: 3, category: 'npc', severity: 'info', source: 'simulation', message, npcIds: [id] })) });
     rules({ enableWorldForge: true, enableEmergentSimulation: true, enableNpcRelationships: true, enableNpcAgency: true });
     require(path.join(out, 'worldForge.js')).clearWorldForgeCache?.();
     require(path.join(out, 'worldState.js')).clearWorldStateCache?.();
@@ -247,6 +265,11 @@ for (const loc of ['en', 'zh-CN', 'zh-TW']) {
     const shown = messages.filter(m => m.type === 'worldView').pop();
     assert.deepEqual(shown.npcBonds.map(b => [b.nameA, b.nameB].sort()), [['ミナ', 'レン']]);
     assert.deepEqual(shown.npcWhereabouts.entries.map(e => e.name).sort(), ['ミナ', 'レン']);
+    assert.deepEqual(shown.npcsAtLocation.map(n => n.name).sort(), ['ミナ', 'レン']);
+    assert.deepEqual(shown.playerBonds.map(b => b.name), ['ミナ']);
+    assert.deepEqual(shown.recentChanges.map(c => c.message), ['ミナの知らせ']);
+    assert.equal(JSON.stringify({ ...shown, npcTtsCatalog: [] }).includes('トワ'), false, 'nowhere on the tab');
+    assert.equal(JSON.stringify(require(path.join(out, 'mapOverlayBridge.js')).buildWorkspaceMapOverlay('loc_port')).includes('トワ'), false);
 }
 
 // The screen's own actions go through the gate, and a refused one changes nothing.

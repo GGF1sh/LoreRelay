@@ -12,6 +12,8 @@ export interface PeopleContext {
     companions?: Record<string, string>;
     playerIds?: readonly string[];
     playerNames?: readonly string[];
+    /** The message log, for saves that no longer hold every message. */
+    log?: unknown;
 }
 export interface PersonRef { id: string; name: string }
 /** The name is as the player has read it, and empty for someone met whose name has not come up. */
@@ -27,6 +29,19 @@ export interface KnownPerson extends PersonRef {
 export function isMeeting(r: NarrativeRecord): boolean {
     return r.approval === 'accepted' && !r.needsIdentity && r.kind !== 'correction' && r.person.id !== 'player'
         && (r.origin === 'gm' || Boolean(r.person.npcId));
+}
+
+const KANJI = /[\u3400-\u9fff々]/;
+const HONORIFIC = /^(?:様|殿|君|氏|嬢|卿|公|翁|先生|先輩|後輩|師匠|隊長|船長|団長|店長|社長|博士|教授|陛下|殿下|閣下|姉|兄|弟|妹|親子|兄弟|姉妹|兄妹|姉弟|夫妻|夫婦|本人|自身|達|家)/;
+/** As mentionsName, but in Japanese text 佐藤商店 does not speak of 佐藤. Chinese puts no such mark after a name. */
+function speaksOf(text: string, name: string, all: readonly string[]): boolean {
+    if (!mentionsName(text, name, all)) return false;
+    if (!KANJI.test(name[name.length - 1]) || !/[ぁ-んァ-ヺ]/.test(text)) return true;
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+        const rest = text.slice(at + name.length, at + name.length + 4);
+        if (!KANJI.test(rest[0] ?? '') || HONORIFIC.test(rest)) return true;
+    }
+    return false;
 }
 
 const nameParts = (name: string): string[] => name.split(/[\s・·･=＝]+/).filter(p => p.length >= 2);
@@ -60,11 +75,12 @@ export function personResolver(ctx: PeopleContext): (ref: { id?: string; name?: 
 
 /** People the protagonist knows of, in the order they came up. A registered name the player has never read stays empty. */
 export function knownPeople(state: State, ctx: PeopleContext): KnownPerson[] {
-    const entries = narrativeEntries(state).filter(e => (e.role === 'gm' || e.role === 'user') && e.excludedFromPrompt !== true);
+    const own = narrativeEntries(state), ids = new Set(own.map(e => e.id));
+    const entries = [...narrativeEntries({ entries: ctx.log }).filter(e => !ids.has(e.id)), ...own].filter(e => (e.role === 'gm' || e.role === 'user') && e.excludedFromPrompt !== true);
     const at = new Map(entries.map((e, i) => [e.id, i])), texts = entries.map(evidenceText);
     const resolve = personResolver(ctx), npcNames = ctx.npcNames ?? {}, companions = ctx.companions ?? {};
     const all = [...Object.values(npcNames), ...Object.values(companions)];
-    const firstNamed = (name: string): number => name ? texts.findIndex(t => mentionsName(t, name, all)) : -1;
+    const firstNamed = (name: string): number => name ? texts.findIndex(t => speaksOf(t, name, all)) : -1;
     const found = new Map<string, { name: string; met: boolean; at: number }>();
     const add = (ref: PersonRef | undefined, met: boolean, index: number): void => {
         if (!ref || ref.id === 'player' || index < 0) return;

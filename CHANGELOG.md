@@ -15,7 +15,8 @@
 
 ### Fixed
 - The memory list no longer names registered people the protagonist has never met or heard of. The GM's notes on people show in the author view only.
-- The world tab no longer shows bonds and whereabouts of people the protagonist has never met or heard of.
+- The world tab, its map markers and the replay and remote map no longer show people the protagonist has never met or heard of: bonds, whereabouts, who is at the current place, and news about them.
+- Regenerating a reply is no longer refused only because opening the game left an empty `characters` folder.
 
 ## [1.95.0] - 2026-12-24
 

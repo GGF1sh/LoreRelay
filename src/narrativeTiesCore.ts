@@ -75,12 +75,25 @@ export function recordTieReport(before: State, after: State, report: unknown, tu
             const name = line(raw, 60), who = name ? resolve({ id: name, name }) : undefined;
             return who && (who.id === 'player' || known.has(who.id) || (who.id.startsWith('name:') && mentionsName(said, name))) ? who : undefined;
         };
+        const isOpen = openExchanges(after, ctx.history), open = isOpen(turnId);
+        // Someone outside the registry whose name only came up in private is kept from the GM, whatever it reports of them later.
+        const openly = (p: PersonRef): boolean => {
+            if (!p.id.startsWith('name:') || mentionsName(said, p.name)) return true;
+            let asked: string[] = [];
+            for (const e of entries.slice(0, from)) {
+                asked.push(evidenceText(e));
+                if (e.role !== 'gm') continue;
+                if (asked.some(t => mentionsName(t, p.name)) && isOpen(e.id)) return true;
+                asked = [];
+            }
+            return false;
+        };
         for (const raw of list(report).slice(0, MAX_REPORTS)) {
             const a = end(raw.a), b = end(raw.b), tie = line(raw.tie, 40), quote = line(raw.quote, 200);
             if (!a || !b || a.id === b.id || !tie || !shows(reply, quote)) continue;
             const last = doc.told.filter(t => pairOf(t.a, t.b, resolve) === pairOf(a, b, resolve)).pop();
             if (last && looseText(last.tie) === looseText(tie)) continue;
-            doc.told.push({ a, b, tie, quote, turnId, ...(openExchanges(after, ctx.history)(turnId) ? {} : { private: true as const }) });
+            doc.told.push({ a, b, tie, quote, turnId, ...(open && openly(a) && openly(b) ? {} : { private: true as const }) });
         }
         while (doc.told.length > MAX_TOLD) {
             // Something the story has since replaced goes first.

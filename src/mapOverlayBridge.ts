@@ -7,7 +7,6 @@ import { loadDiscoveryLedger } from './discoveryLedger';
 import { loadGameRules, type GameRules } from './gameRules';
 import {
     buildMapOverlayFromContext,
-    deriveKnownNpcIds,
     type MapOverlayWorkspaceContext,
 } from './mapOverlayBridgeCore';
 import {
@@ -15,6 +14,8 @@ import {
     sanitizeMapOverlaySnapshot,
     type MapOverlaySnapshot,
 } from './mapOverlayCore';
+import { knownNpcs } from './narrativePeopleCore';
+import { peopleContext } from './narrativePeopleHost';
 import { loadNpcRegistry } from './npcRegistry';
 import { loadSettlementState } from './settlementState';
 import { loadVehicleState } from './vehicleState';
@@ -28,15 +29,19 @@ import { getGameStatePath } from './workspacePaths';
 export type { MapOverlayWorkspaceContext } from './mapOverlayBridgeCore';
 export { buildMapOverlayFromContext } from './mapOverlayBridgeCore';
 
-function loadWorldBlockFromDisk(): GameStateWorld | undefined {
+function readStateFromDisk(): Record<string, unknown> {
     const statePath = getGameStatePath();
-    if (!statePath || !fs.existsSync(statePath)) { return undefined; }
+    if (!statePath || !fs.existsSync(statePath)) { return {}; }
     try {
-        const raw = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as { world?: GameStateWorld };
-        return raw.world;
+        const raw = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as Record<string, unknown> | null;
+        return raw && typeof raw === 'object' ? raw : {};
     } catch {
-        return undefined;
+        return {};
     }
+}
+
+function loadWorldBlockFromDisk(): GameStateWorld | undefined {
+    return readStateFromDisk().world as GameStateWorld | undefined;
 }
 
 function resolveCampaignKitActive(gameRules: GameRules): boolean {
@@ -94,7 +99,7 @@ function loadMapOverlayWorkspaceContext(currentLocationId?: string): MapOverlayW
         settlementState,
         campaignKitActive,
         discoveryLedger: campaignKitActive ? loadDiscoveryLedger() : undefined,
-        knownNpcIds: deriveKnownNpcIds(registry, fog.visitedLocationIds),
+        knownNpcIds: new Set(knownNpcs(readStateFromDisk(), peopleContext()).keys()),
         vehicleState,
         currentLocationId: resolvedLocationId,
     };

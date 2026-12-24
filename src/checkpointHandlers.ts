@@ -530,6 +530,12 @@ export async function handleDeleteCheckpoint(checkpointId: string): Promise<void
     }
 }
 
+/** Opening a game creates the characters folder, so an empty one says nothing. One that cannot be read counts as in use. */
+function holdsFiles(dir: string): boolean {
+    try { return fs.readdirSync(dir).length > 0; }
+    catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
+}
+
 export async function handleRegenerateLastTurn(): Promise<void> {
     const { isGameOverActive } = requireDeps();
     const ws = getWorkspacePath();
@@ -552,7 +558,7 @@ export async function handleRegenerateLastTurn(): Promise<void> {
         'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies']);
     if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
         || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
-        || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {
+        || ['characters', 'settlements'].some(dir => holdsFiles(path.join(ws, dir)))) {
         vscode.window.showWarningMessage(t('extension.warning.regenerateRequiresCheckpoint'));
         return;
     }

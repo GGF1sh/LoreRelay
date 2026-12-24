@@ -25,8 +25,7 @@ import { buildSettlementSurroundings } from './settlementLandCore';
 import { buildTileOvermap, resolveOvermapThemeKey } from './tileOvermapCore';
 import { buildWorldTerrainView } from './worldTerrainViewCore';
 import { buildMapOverlayFromContext } from './mapOverlayBridge';
-import { deriveKnownNpcIds } from './mapOverlayCore';
-import { knownNpcs } from './narrativePeopleCore';
+import { knownNpcs, type KnownPerson } from './narrativePeopleCore';
 import { peopleContext } from './narrativePeopleHost';
 import { loadDiscoveryLedger } from './discoveryLedger';
 import { buildWorkspaceSettlementDiorama, resolveDioramaThemeFromOvermap, settlementDioramaEnabled } from './settlementDioramaBridge';
@@ -415,10 +414,9 @@ interface WorldViewNpcBond {
 }
 
 /** Registered people the player has met or read of. The rest must not reach the screen, not even as a name. */
-function knownNpcIds(registry: ReturnType<typeof loadNpcRegistry>): Set<string> {
-    const known = deriveKnownNpcIds(registry);
-    for (const id of knownNpcs((loadGameStateSnapshotFromDisk() ?? {}) as Record<string, unknown>, peopleContext()).keys()) { known.add(id); }
-    return known;
+type KnownNpcs = ReadonlyMap<string, KnownPerson>;
+function loadKnownNpcs(): KnownNpcs {
+    return knownNpcs((loadGameStateSnapshotFromDisk() ?? {}) as Record<string, unknown>, peopleContext());
 }
 
 /** LW3: notable bonds between named NPCs the player knows of (labels only, no numbers). */
@@ -427,7 +425,7 @@ function buildNpcBondsPayload(
     worldState: { npcRelationships?: Record<string, number>; npcMilestones?: Record<string, string[]> } | undefined,
     relationshipsEnabled: boolean,
     maxNamedNpcCount: number,
-    known: ReadonlySet<string>
+    known: KnownNpcs
 ): WorldViewNpcBond[] {
     if (!relationshipsEnabled || !worldState?.npcRelationships) { return []; }
     const registryLike: Record<string, { name: string; locationId?: string; factionId?: string }> = {};
@@ -439,8 +437,8 @@ function buildNpcBondsPayload(
         .filter((n) => known.has(n.a) && known.has(n.b))
         .slice(0, 8)
         .map((n) => ({
-            nameA: n.nameA,
-            nameB: n.nameB,
+            nameA: known.get(n.a)!.name,
+            nameB: known.get(n.b)!.name,
             label: n.label,
             milestone: deepestMilestone(milestones, n.a, n.b),
         }));
@@ -453,7 +451,7 @@ function buildNpcWhereaboutsPayload(
     agencyEnabled: boolean,
     relationshipsEnabled: boolean,
     maxNamedNpcCount: number,
-    known: ReadonlySet<string>
+    known: KnownNpcs
 ): WorldViewNpcWhereabouts {
     const npcEntries = Object.entries(registry.npcs);
     let registryLike: Record<string, {
@@ -518,7 +516,7 @@ function buildNpcWhereaboutsPayload(
             const introducerId = registryLike[npc.npcId]?.introducedBy;
             return {
                 npcId: npc.npcId,
-                name: npc.name,
+                name: known.get(npc.npcId)!.name,
                 locationId: formatted.precision === 'unknown' ? undefined : npc.locationId,
                 locationName: formatted.locationLabel,
                 regionName: formatted.regionLabel,
@@ -528,9 +526,7 @@ function buildNpcWhereaboutsPayload(
                 agenda: formatted.showAgenda ? npc.agenda : undefined,
                 reason: formatted.showReason ? npc.reason : undefined,
                 // LW3-W: 紹介で見えている場合は紹介者名(unknown 時は出さない)
-                introducedByName: formatted.precision !== 'unknown' && introducerId && known.has(introducerId)
-                    ? registryLike[introducerId]?.name
-                    : undefined,
+                introducedByName: formatted.precision !== 'unknown' && introducerId ? known.get(introducerId)?.name : undefined,
             };
         }),
         clamped: known.size > presence.filter((npc) => known.has(npc.npcId)).length,
@@ -574,10 +570,11 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const globalEvents: GlobalEvent[] | undefined = worldState?.globalEvents;
     const worldTurn: number | undefined = worldState?.worldTurn;
 
+    const known = loadKnownNpcs();
     const activeChanges = pruneExpiredEvents(
         worldState?.recentChanges ?? [],
         worldState?.worldTurn ?? 0
-    );
+    ).filter((c) => (c.npcIds ?? []).every((id) => known.has(id)));
     const highlightRegionIds = extractHighlightRegionIds(activeChanges);
 
     let worldBlock = loadWorldBlockFromDisk();
@@ -620,12 +617,12 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const MAX_NPCS_AT_LOCATION = 10;
     const npcsAtLocation = currentLocationId
         ? Object.entries(registry.npcs)
-            .filter(([, npc]) => npc.locationId === currentLocationId)
+            .filter(([id, npc]) => npc.locationId === currentLocationId && known.has(id))
             .sort(([, a], [, b]) => a.name.localeCompare(b.name))
             .slice(0, MAX_NPCS_AT_LOCATION)
             .map(([id, npc]) => ({
                 id,
-                name: npc.name,
+                name: known.get(id)!.name,
                 mood: npc.disposition.mood,
                 playerTrust: npc.disposition.playerTrust,
                 portraitUri: npc.portraitImagePath ? (safeImageUri(npc.portraitImagePath) ?? undefined) : undefined,
@@ -645,7 +642,6 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const npcTtsCatalog = buildNpcTtsCatalog(registry);
     const npcVoiceCount = countNpcVoices(registry);
     const maxNamedNpcCount = gameRules.maxNamedNpcCount ?? 10;
-    const known = knownNpcIds(registry);
     const npcWhereabouts = buildNpcWhereaboutsPayload(
         forge,
         registry,
@@ -673,7 +669,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
                 playerFear: npc.disposition?.playerFear,
             }])),
             (worldState as { playerNpcMilestones?: Record<string, string[]> }).playerNpcMilestones ?? {}
-        ).map((s) => ({ name: s.name, kind: s.kind }))
+        ).filter((s) => known.has(s.npcId)).map((s) => ({ name: known.get(s.npcId)!.name, kind: s.kind }))
         : [];
 
     const wsPath = getWorkspacePath();
@@ -839,7 +835,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         settlementState,
         campaignKitActive,
         discoveryLedger: campaignKitActive ? loadDiscoveryLedger() : undefined,
-        knownNpcIds: deriveKnownNpcIds(registry, fog.visitedLocationIds),
+        knownNpcIds: new Set(known.keys()),
         vehicleState,
         // Map overlay / commerce / vehicles stay on actual current location — never preview focus.
         currentLocationId: actualCurrentLocationId ?? worldBlock?.currentLocationId,

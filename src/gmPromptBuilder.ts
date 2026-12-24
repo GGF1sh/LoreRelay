@@ -41,7 +41,7 @@ import {
 } from './skillScriptRunner';
 import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
-import { formatInitiativePrompt, initiativeParty, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
+import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { previewMarketTravel } from './deterministicMarketTravel';
@@ -855,16 +855,14 @@ function buildInitiativePromptContext(playerAction: string): string {
     if (level === 'off') { return ''; }
     const state = readGameStateForPrompt();
     if (!state) { return ''; }
-    const director = loadPartyDirectorReadOnly();
     const members = getPartyIdsReadOnly().map((id) => ({ id, char: loadCharacterByIdReadOnly(id) }));
     return formatInitiativePrompt(offerInitiative(state, playerAction, {
         level,
         ...collectNpcSelectionMetadata(),
         ...initiativeParty(members, getActiveCharacterIdReadOnly()),
-        mutedIds: Object.entries(director?.members ?? {}).filter(([, member]) => member.muted).map(([id]) => id),
-        companionTalk: director?.global.npcBanterEnabled !== false,
+        ...initiativeTalk(loadPartyDirectorReadOnly()),
         worldDay: isWorldStateEnabled() ? loadWorldState()?.worldTurn : undefined,
-        history: getGameEntryHistory() as InitiativeContext['history'],
+        history: historyForSecrets() as InitiativeContext['history'],
     }));
 }
 

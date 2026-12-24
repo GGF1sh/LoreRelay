@@ -72,7 +72,7 @@ assert.deepEqual(offer(state, '棚を調べる'), []);
 const [letter] = offer(base(26), '棚を調べる');
 assert.match(letter.text, /parcel\. Grounds/);
 assert.doesNotMatch(letter.text, /drop by|chance/);
-const moved = [{ role: 'gm', status: { location: 'カフェ' } }, { role: 'user' }, { role: 'gm', status: { location: '灯台' } }];
+const moved = ['カフェ', '灯台'].map((location, i) => ({ id: `m${i}`, role: 'gm', content: '', status: { location } }));
 assert.equal(offer(state, '棚を調べる', { history: moved }).length, 1);
 
 // Someone who was just there, a companion, and the protagonist are not visitors.
@@ -211,6 +211,52 @@ assert.deepEqual(read().narrativeInitiative.events.map(e => [e.turnId, e.personI
 assert.ok(accept('turn-17', { initiative: { id: 'n-00000000', quote: 'ミナさんからだよ' }, statePatch: [{ op: 'replace', path: '/narrativeInitiative', value: { version: 1, events: [] } }] }));
 assert.equal(read().narrativeInitiative.events.length, 1, 'the GM cannot write the record itself');
 assert.equal(read().entries.at(-1).id, 'turn-17', 'a wrong report does not lose the reply');
+
+// The report is judged by what was offered: the same silent companions, and the day on which the prompt was made.
+{
+    const s = quiet(turn({ schemaVersion: 2, status: {}, options: [], entries: [] }, '二人に礼を言う', 'セラは「帳簿を見せる」と言い、ジョレンは「船の結び方を教える」と言った。', [
+        { kind: 'promise', promisedBy: 'npc', personId: 'ally', sourceRole: 'gm', content: '帳簿を見せる', quote: '帳簿を見せる' },
+    ]), 14);
+    const [sera] = s.narrativeMemory.records;
+    s.narrativeMemory.records.push({ ...sera, id: 'nm_joren', person: { id: 'scout', name: 'ジョレン' }, content: '船の結び方を教える', quote: '船の結び方を教える' });
+    write('characters/party.json', ['hero', 'ally', 'scout']);
+    write('characters/ally.json', { id: 'ally', name: 'セラ', controlledBy: 'gm' }); write('characters/scout.json', { id: 'scout', name: 'ジョレン', controlledBy: 'gm' });
+    write('characters/party_director.json', { format: 'lorerelay-party-director/1.0', global: { npcBanterEnabled: true, combatQuietMode: true }, members: { ally: { verbosity: 50, muted: true, forceSpeak: false } } });
+    const start = () => { write('game_state.json', s); write('game_history.json', s.entries); sync.setGameEntryHistory(s.entries); };
+    start();
+    const offered = prompt.buildGmPromptContext(REST);
+    assert.match(offered, /船の結び方/); assert.doesNotMatch(offered.split('\n').find(l => l.startsWith('- t-')), /セラ/);
+    const talk = /- (t-memory[^:]*):/.exec(offered)[1];
+    accept('turn-20', { initiative: { id: talk, quote: 'ミナさんからだよ' } });
+    assert.equal(read().narrativeInitiative.events[0].recordId, 'nm_joren');
+    write('characters/party_director.json', { format: 'lorerelay-party-director/1.0', global: { npcBanterEnabled: false, combatQuietMode: true }, members: {} });
+    start();
+    accept('turn-21', { initiative: { id: 't-recent', quote: 'ミナさんからだよ' } });
+    assert.equal(read().narrativeInitiative, undefined, 'banter that is switched off is not recorded');
+
+    // The world day exists on disk, but this adventure does not use it.
+    const dated = base(); dated.narrativeMemory.records[0].due = { clock: 'world', value: 20 };
+    write('characters/party.json', ['hero']); write('game_state.json', dated); write('game_history.json', dated.entries); sync.setGameEntryHistory(dated.entries);
+    write('world_state.json', { format: 'lorerelay-world-state/1.0', worldTurn: 19, regions: {}, factions: {}, recentChanges: [] });
+    accept('turn-22', { initiative: { id: contact.id, quote: 'ミナさんからだよ' } });
+    assert.equal(read().narrativeInitiative.events.length, 1);
+    assert.equal(read().narrativeInitiative.events[0].due, undefined);
+
+    // An unreadable file costs the record, not the turn.
+    const active = path.join(ws, 'characters', 'active_character.txt');
+    fs.rmSync(active, { force: true }); fs.mkdirSync(active);
+    write('game_state.json', base()); write('game_history.json', base().entries); sync.setGameEntryHistory(base().entries);
+    const before = read().entries.length;
+    accept('turn-23', { initiative: { id: contact.id, quote: 'ミナさんからだよ' } });
+    assert.ok(read().entries.length > before); assert.equal(read().narrativeInitiative, undefined);
+    fs.rmdirSync(active);
+
+    // A whisper that only the history on disk still knows as one stays out as well.
+    const lost = JSON.parse(JSON.stringify(base()));
+    const kept = lost.entries.map(e => e.id === 'user-1' ? { ...e, content: '[whisper:npc:npc_mina]', utterance: envelope('whisper', e.content, 'npc:npc_mina') } : e);
+    write('game_state.json', lost); write('game_history.json', kept); sync.setGameEntryHistory(kept);
+    assert.doesNotMatch(prompt.buildGmPromptContext(REST), /People acting/);
+}
 
 fs.rmSync(ws, { recursive: true, force: true });
 console.log('Initiative: offers, spacing, privacy, recording, rewind and real prompt/commit hold.');

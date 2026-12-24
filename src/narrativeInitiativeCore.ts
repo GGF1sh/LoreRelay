@@ -51,8 +51,16 @@ export interface InitiativeContext {
     mutedIds?: readonly string[];
     companionTalk?: boolean;
     worldDay?: number;
-    /** Newest replies with their status, to notice that the place changed. */
-    history?: readonly { role: string; status?: { location?: unknown } }[];
+    /** The message log: replies carry their status there, and it may know of a whisper that the save has lost. */
+    history?: readonly { id: string; role: string; content: string; status?: { location?: unknown } }[];
+}
+
+/** Who among the companions may talk on their own. */
+export function initiativeTalk(
+    director: { global: { npcBanterEnabled: boolean }; members: Record<string, { muted?: boolean }> } | undefined,
+): Pick<InitiativeContext, 'mutedIds' | 'companionTalk'> {
+    return { companionTalk: director?.global.npcBanterEnabled !== false,
+        mutedIds: Object.entries(director?.members ?? {}).filter(([, member]) => member.muted).map(([id]) => id) };
 }
 
 /** Splits the party into the companions, who may act on their own, and the characters the human plays. */
@@ -138,12 +146,15 @@ function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
     const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
     const byId = new Map(memory.records.map(r => [r.id, r]));
     const uttered = new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u]));
+    const logged = narrativeEntries({ entries: ctx.history });
+    const loggedUtterances = new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, logged).utterances.map(u => [u.entryId, u]));
     // An update carries on what was said before it, so one private step makes the whole promise private.
     const isPublic = (record: NarrativeRecord): boolean => {
         const seen = new Set<string>();
         for (let r: NarrativeRecord | undefined = record; r && !seen.has(r.id); r = r.targetId ? byId.get(r.targetId) : undefined) {
             seen.add(r.id);
-            if ([r.sourceId, r.anchorId].some(id => (exchangeUtterance(entries, uttered, id)?.scope ?? 'public') !== 'public')) return false;
+            if ([r.sourceId, r.anchorId].some(id => [exchangeUtterance(entries, uttered, id), exchangeUtterance(logged, loggedUtterances, id)]
+                .some(u => u && u.scope !== 'public'))) return false;
         }
         return true;
     };
@@ -193,7 +204,8 @@ function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
         const lastUse = (topic: InitiativeTopic): number => used.map(e => e.topic).lastIndexOf(topic);
         subjects.sort((a, b) => lastUse(a.topic) - lastUse(b.topic));
         for (const { topic, about, record } of subjects) {
-            candidates.push({ id: 't-' + topic, kind: 'talk', topic, ...(record ? { recordId: record.id, personId: record.person.id } : {}),
+            // The ID names the record, so a report can never be taken for another one.
+            candidates.push({ id: 't-' + topic + (record ? '-' + narrativeDigest(record.id).slice(0, 8) : ''), kind: 'talk', topic, ...(record ? { recordId: record.id, personId: record.person.id } : {}),
                 text: `Short talk among those present (${names}), 2 to 4 lines. Topic: ${about}` });
         }
     }
@@ -245,7 +257,7 @@ export function formatInitiativePrompt(candidates: readonly InitiativeCandidate[
 
 /**
  * Records a reported event. A wrong ID or a quote that is not in the reply is ignored; the reply itself always stands.
- * `before` is the state the prompt was made from, `after` holds the accepted reply.
+ * `before` is the state the prompt was made from, `after` holds the accepted reply. `ctx` must be the one the offer was made with.
  */
 export function applyInitiativeReport(before: State, after: State, report: unknown, turnId: string, ctx: InitiativeContext): NarrativeInitiative | undefined {
     const entries = narrativeEntries(after);

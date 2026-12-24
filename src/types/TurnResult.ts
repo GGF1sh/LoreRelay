@@ -103,6 +103,8 @@ export interface TurnResult {
     area?: unknown;
     /** A public event people may talk about: {content, quote, size}. */
     news?: unknown;
+    /** An object the protagonist came to own: {name, from, quote}. The player decides whether it is kept. */
+    keepsake?: unknown;
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];

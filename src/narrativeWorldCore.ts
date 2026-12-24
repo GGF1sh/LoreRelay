@@ -249,7 +249,7 @@ function acceptNews(after: State, report: WorldTurnReport, turnId: string, day: 
 }
 
 /** Nothing about the exchange was whispered, thought or done in secret, neither in the save nor in the message log. */
-function openExchanges(state: State, history: InitiativeContext['history']): (turnId: string) => boolean {
+export function openExchanges(state: State, history: InitiativeContext['history']): (turnId: string) => boolean {
     const logs = [narrativeEntries(state), narrativeEntries({ entries: history })].map(entries => ({ entries,
         uttered: new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u])) }));
     const own = logs[0].entries;

@@ -55,7 +55,8 @@
     "narrativeChoices": "選択肢を出すか。inherit、on、off。",
     "narrativeChapterSummary": "章末要約。inherit、on、off。",
     "npcInitiative": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。",
-    "worldMovesOn": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨"
+    "worldMovesOn": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨",
+    "keepsakeOffers": "物語の中で意味のある品を手に入れたとき、GMが候補にし、プレイヤーが残すかを選ぶ。新しい冒険ではtrueを推奨"
   },
   "settings": {
     "textAdventure.bgm.enabled": "BGMの再生。素材がなければ音は鳴らない。",
@@ -84,7 +85,8 @@
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
         "npcInitiative": "subtle",
-        "worldMovesOn": true
+        "worldMovesOn": true,
+        "keepsakeOffers": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "compact",
@@ -111,7 +113,8 @@
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
         "npcInitiative": "subtle",
-        "worldMovesOn": true
+        "worldMovesOn": true,
+        "keepsakeOffers": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "balanced"
@@ -134,7 +137,8 @@
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
         "npcInitiative": "subtle",
-        "worldMovesOn": true
+        "worldMovesOn": true,
+        "keepsakeOffers": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto",
@@ -158,7 +162,8 @@
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
         "npcInitiative": "subtle",
-        "worldMovesOn": true
+        "worldMovesOn": true,
+        "keepsakeOffers": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto"

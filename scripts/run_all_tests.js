@@ -451,6 +451,8 @@ const MANIFEST = [
     { category: 'unit', file: 'test_absent_whisper_secrets.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_narrative_initiative.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_narrative_world.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_narrative_keepsakes.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_saga_privacy.py', runner: 'python' },
     { category: 'unit', file: 'test_git_timeline.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_lorebook.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_state_patch.js', consumesCompiledOutput: true },

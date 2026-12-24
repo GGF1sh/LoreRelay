@@ -29,6 +29,9 @@ except ImportError:
         return out
 
 
+from memory_common import open_entries
+
+
 def call_grok(prompt: str, cwd: Path) -> str:
     # Try to find grok binary
     grok_cmd = "grok"
@@ -155,8 +158,8 @@ def summarize(provider: str, cwd: Path):
         return
         
     text_to_summarize = ""
-    for entry in history:
-        if isinstance(entry, dict) and entry.get("content"):
+    for entry in open_entries(history):
+        if entry.get("content"):
             role = entry.get("sender", entry.get("role", "Unknown"))
             text_to_summarize += f"{role}: {entry['content']}\n\n"
             

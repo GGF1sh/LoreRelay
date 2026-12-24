@@ -199,19 +199,42 @@ function readJsonFile<T>(filePath: string): T | undefined {
     }
 }
 
-/** sagas/index.json から章一覧を読み込む */
-function listSagaChapters(ws: string): Array<{ id?: string; title?: string; content?: string }> {
+interface SagaChapter { id?: string; title?: string; content?: string; sourceTurnIds?: string[]; openOnly?: boolean }
+
+/** sagas/index.json から、GMに送ってよい章の一覧を読み込む */
+function listSagaChapters(ws: string): SagaChapter[] {
     const indexPath = path.join(ws, 'sagas', 'index.json');
     const index = readJsonFile<{ chapters?: string[] }>(indexPath);
     if (!index?.chapters?.length) { return []; }
-    const out: Array<{ id?: string; title?: string; content?: string }> = [];
+    const out: SagaChapter[] = [];
     for (const cid of index.chapters) {
-        const ch = readJsonFile<{ id?: string; title?: string; content?: string }>(
-            path.join(ws, 'sagas', `${cid}.json`)
-        );
-        if (ch?.content) { out.push(ch); }
+        const ch = readJsonFile<SagaChapter>(path.join(ws, 'sagas', `${cid}.json`));
+        if (ch?.content && !holdsPrivateExchange(ws, String(cid), ch)) { out.push(ch); }
     }
     return out;
+}
+
+/** Chapters written before 1.95 may retell a whisper, and a chapter is sent no matter who is at the scene. */
+function holdsPrivateExchange(ws: string, id: string, chapter: SagaChapter): boolean {
+    if (chapter.openOnly === true) { return false; }
+    const log = readJsonFile<Array<{ utterance?: { scope?: string } } | null>>(path.join(ws, 'sagas', 'verbatim', `${path.basename(id)}.json`));
+    return Array.isArray(log) && log.some((entry) => ['whisper', 'thought', 'covert'].includes(entry?.utterance?.scope ?? ''));
+}
+
+/** What was really said before it became chapters, oldest first. Read-only, and only from the chapters' own folder. */
+export function archivedMessages(ws: string): Record<string, unknown>[] {
+    const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
+    return (Array.isArray(index?.chapters) ? index.chapters : []).flatMap((id) => {
+        const log = readJsonFile<Record<string, unknown>[]>(path.join(ws, 'sagas', 'verbatim', `${path.basename(String(id))}.json`));
+        return Array.isArray(log) ? log : [];
+    });
+}
+
+/** Messages that were moved from the log into a chapter. */
+export function archivedEntryIds(ws: string): Set<string> {
+    const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
+    return new Set((Array.isArray(index?.chapters) ? index.chapters : [])
+        .flatMap((id) => readJsonFile<SagaChapter>(path.join(ws, 'sagas', `${path.basename(String(id))}.json`))?.sourceTurnIds ?? []));
 }
 
 // ── 公開 API ──────────────────────────────────────────────────

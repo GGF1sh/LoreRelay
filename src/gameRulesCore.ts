@@ -31,6 +31,8 @@ export interface GameRules {
     npcInitiative?: InitiativeLevel;
     /** Days are counted, word travels and places change while away. Off when absent. */
     worldMovesOn?: boolean;
+    /** The GM points out objects worth keeping. The player can always keep one by hand. Off when absent. */
+    keepsakeOffers?: boolean;
     protagonistControl?: ControlPreset;
     controlDialogue?: ControlChoice;
     controlThought?: ControlChoice;
@@ -126,6 +128,7 @@ export const DEFAULT_GAME_RULES: GameRules = {
     narrativeMemoryMode: 'auto',
     npcInitiative: 'off',
     worldMovesOn: false,
+    keepsakeOffers: false,
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
     controlThought: 'inherit',
@@ -349,6 +352,7 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
             ? src.narrativeMemoryMode : base.narrativeMemoryMode ?? 'auto',
         npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
         worldMovesOn: asBool(src.worldMovesOn, base.worldMovesOn ?? false),
+        keepsakeOffers: asBool(src.keepsakeOffers, base.keepsakeOffers ?? false),
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),

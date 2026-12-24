@@ -3,6 +3,8 @@ import { reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
+import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
+import { archivedEntryIds } from './memoryBank';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
@@ -12,6 +14,7 @@ import {
     buildStateFromGmEntry,
     toStateEntry,
     deleteCheckpointFile,
+    entriesBeforeHistory,
     findLastGmEntry,
     listCheckpointMetas,
     listRewindTargets,
@@ -338,13 +341,17 @@ async function writeRestoredGameState(
     }
     Object.assign(newState, attachCombatBattleHistoryToSnapshot(base, options?.combatBattleHistory));
     // Memories, promises and knowledge point at their source messages. Keep every surviving message, not only the last reply.
-    if (getGameEntryHistory().length > 0) {
-        newState.entries = getGameEntryHistory().filter(e => e.role === 'gm' || e.role === 'user').map(toStateEntry);
+    const older = entriesBeforeHistory((Array.isArray(current.entries) ? current.entries : []) as GameEntry[], getGameEntryHistory(),
+        () => archivedEntryIds(path.dirname(statePath)));
+    const surviving = [...older, ...getGameEntryHistory()];
+    if (surviving.length > 0) {
+        newState.entries = surviving.filter(e => e.role === 'gm' || e.role === 'user').map(toStateEntry);
     }
-    if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, getGameEntryHistory());
-    if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, getGameEntryHistory());
-    if (current.narrativeInitiative) newState.narrativeInitiative = reconcileNarrativeInitiative(current.narrativeInitiative, getGameEntryHistory());
-    if (current.narrativeWorld) newState.narrativeWorld = reconcileNarrativeWorld(current.narrativeWorld, getGameEntryHistory());
+    if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, surviving);
+    if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, surviving);
+    if (current.narrativeInitiative) newState.narrativeInitiative = reconcileNarrativeInitiative(current.narrativeInitiative, surviving);
+    if (current.narrativeWorld) newState.narrativeWorld = reconcileNarrativeWorld(current.narrativeWorld, surviving);
+    if (current.narrativeKeepsakes) newState.narrativeKeepsakes = reconcileNarrativeKeepsakes(current.narrativeKeepsakes, surviving);
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -540,7 +547,7 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     const current = statePath ? readGameStateFromDisk(statePath) : null;
     const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
         'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld']);
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes']);
     if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
         || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
         || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {

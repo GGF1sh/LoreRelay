@@ -85,12 +85,50 @@ def load_saga_chapter(cwd: Path, chapter_id: str) -> dict[str, Any] | None:
         return None
 
 
+PRIVATE_SCOPES = ("whisper", "thought", "covert")
+
+
+def _is_private_line(entry: dict[str, Any]) -> bool:
+    utterance = entry.get("utterance")
+    return isinstance(utterance, dict) and utterance.get("scope") in PRIVATE_SCOPES
+
+
+def open_entries(entries: list[Any]) -> list[dict[str, Any]]:
+    """Log entries that may be retold. A whisper, a thought, a covert act and the reply to each stay out,
+    because a chapter or synopsis is sent to the GM no matter who is at the scene. So do hidden messages."""
+    out: list[dict[str, Any]] = []
+    asked_in_private = False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        private = _is_private_line(entry) or (role == "gm" and asked_in_private)
+        if role in ("user", "gm"):
+            asked_in_private = role == "user" and private
+        if not private and entry.get("excludedFromPrompt") is not True:
+            out.append(entry)
+    return out
+
+
+def holds_private_exchange(cwd: Path, chapter: dict[str, Any]) -> bool:
+    """Chapters written before 1.95 may retell a secret. Their source log tells."""
+    if chapter.get("openOnly") is True:
+        return False
+    path = sagas_dir(cwd) / "verbatim" / f"{Path(str(chapter.get('id') or '')).name}.json"
+    try:
+        log = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return False
+    return isinstance(log, list) and any(isinstance(e, dict) and _is_private_line(e) for e in log)
+
+
 def list_saga_chapters(cwd: Path) -> list[dict[str, Any]]:
+    """Chapters that may be sent to the GM."""
     index = load_saga_index(cwd)
     out: list[dict[str, Any]] = []
     for cid in index.get("chapters", []):
         ch = load_saga_chapter(cwd, str(cid))
-        if ch:
+        if ch and not holds_private_exchange(cwd, ch):
             out.append(ch)
     return out
 

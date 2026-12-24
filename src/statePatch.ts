@@ -29,6 +29,7 @@ import { commitGameState } from './stateManager';
 import { appendNarrativeProposals } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
+import { recordKeepsakeReport } from './narrativeKeepsakesCore';
 import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
@@ -113,14 +114,28 @@ function initiativeContextForTurn(): InitiativeContext {
     }
 }
 
+/** The message log may still mark a whisper that the save has lost. */
+function messageLogForTurn(): NonNullable<InitiativeContext['history']> {
+    const log = path.join(getWorkspacePath() ?? '', 'game_history.json');
+    const history: unknown = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
+    return Array.isArray(history) ? history : [];
+}
+
+/** Without the log nobody can tell whether an object came from a whisper, so none is offered. */
+function keepsakeContextForTurn(report: unknown): Parameters<typeof recordKeepsakeReport>[4] {
+    try {
+        return report && loadGameRules().keepsakeOffers ? { on: true, history: messageLogForTurn() } : { on: false };
+    } catch (e) {
+        console.error('[statePatch] Keepsake skipped', e);
+        return { on: false };
+    }
+}
+
 /** Same rule as above: read before the turn, and an unreadable file never costs the turn. */
 function worldTimeContextForTurn(people: InitiativeContext): WorldTimeContext {
     try {
         if (!loadGameRules().worldMovesOn) return { on: false, people };
-        // The message log may still mark a whisper that the save has lost.
-        const log = path.join(getWorkspacePath() ?? '', 'game_history.json');
-        const history: unknown = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
-        return { on: true, people: { ...people, history: Array.isArray(history) ? history : [] }, ...worldSources(isWorldStateEnabled() ? structuredClone(loadWorldState()) : undefined,
+        return { on: true, people: { ...people, history: messageLogForTurn() }, ...worldSources(isWorldStateEnabled() ? structuredClone(loadWorldState()) : undefined,
             isWorldForgeEnabled() ? loadWorldForge() ?? undefined : undefined) };
     } catch (e) {
         console.error('[statePatch] Days and places record skipped', e);
@@ -765,7 +780,7 @@ export function processTurnResult(
             ? state.narrativeKnowledge
             : undefined;
         // The offer was made from these. Later steps replace or extend them.
-        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
             narrativeKnowledge: state.narrativeKnowledge, world: state.world,
             entries: Array.isArray(state.entries) ? [...state.entries] : [] };
         const initiativeContext = initiativeContextForTurn();
@@ -914,6 +929,9 @@ export function processTurnResult(
             (id) => resolveWorldReport(beforeInitiative, commitState, id, turnResult.turnId, playerAction, worldTime));
         if (initiative) commitState.narrativeInitiative = initiative;
         else delete commitState.narrativeInitiative;
+        const keepsakes = recordKeepsakeReport(beforeInitiative, commitState, turnResult.keepsake, turnResult.turnId, keepsakeContextForTurn(turnResult.keepsake));
+        if (keepsakes) commitState.narrativeKeepsakes = keepsakes;
+        else delete commitState.narrativeKeepsakes;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

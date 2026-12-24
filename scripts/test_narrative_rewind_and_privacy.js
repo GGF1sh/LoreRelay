@@ -14,6 +14,7 @@ const { salvageGameStateFromUnknown } = require(path.join(out, 'gameStateSanitiz
 const { pickGameStateForWebview } = require(path.join(out, 'gameStateWebviewSanitizeCore'));
 
 const npcNames = { npc_mina: 'ミナ', npc_ren: 'レン' };
+const KEPT = { id: 'ks_1', name: '青い硝子', state: 'kept', shelf: 0, turnId: 'turn-1', quote: 'ミナは頷いた', origin: 'gm' };
 const SECRET = '灯台守の手紙をなくした';
 const user = (n, content, utterance) => ({ id: `user-${n}`, role: 'user', sender: 'Player', content, ...(utterance ? { utterance } : {}) });
 const gm = (n, content) => ({ id: `turn-${n}`, role: 'gm', sender: 'GM', content });
@@ -40,11 +41,12 @@ function threeTurns() {
     return state;
 }
 
-function harness(state) {
+function harness(state, archived = 0) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-rewind-'));
     const statePath = path.join(root, 'game_state.json');
     fs.writeFileSync(statePath, JSON.stringify(state));
-    let history = JSON.parse(JSON.stringify(state.entries)).map(e => e.role === 'gm' ? { ...e, status: { mood: e.id }, options: [e.id] } : e);
+    if (archived) writeChapter(root, state.entries.slice(0, archived));
+    let history = JSON.parse(JSON.stringify(state.entries.slice(archived))).map(e => e.role === 'gm' ? { ...e, status: { mood: e.id }, options: [e.id] } : e);
     const posted = [], sent = [];
     const mocks = {
         vscode: { window: { showErrorMessage: m => { throw new Error(m); }, showWarningMessage() {}, showInformationMessage() {} } },
@@ -75,6 +77,13 @@ function harness(state) {
     handlers.initCheckpointHandlers({ getPanel: () => ({ webview: { postMessage: m => posted.push(m) } }), isGameOverActive: () => false });
     return { root, handlers, posted, sent, history: () => history, read: () => JSON.parse(fs.readFileSync(statePath, 'utf8')), done: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
+/** Old messages made into a chapter: out of the log, still in the save. */
+function writeChapter(root, entries, extra = {}) {
+    fs.mkdirSync(path.join(root, 'sagas', 'verbatim'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'sagas', 'index.json'), JSON.stringify({ chapters: ['chapter-001'], nextChapter: 2 }));
+    fs.writeFileSync(path.join(root, 'sagas', 'chapter-001.json'), JSON.stringify({ id: 'chapter-001', title: '港の朝', content: '港で朝を迎えた。', sourceTurnIds: entries.map(e => e.id), ...extra }));
+    fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-001.json'), JSON.stringify(entries));
+}
 const active = state => memoryCore.activeNarrativeRecords(memoryCore.reconcileNarrativeMemory(state.narrativeMemory, state.entries)).map(r => r.content);
 const beliefs = state => knowledgeCore.activeBeliefs(knowledgeCore.reconcileNarrativeKnowledge(state.narrativeKnowledge, state.entries)).map(b => b.belief);
 
@@ -95,6 +104,62 @@ async function main() {
         assert.deepEqual(beliefs(state), [SECRET]);
         h.done();
     }
+    // 1-. Undo after old messages became a chapter keeps what they hold, down to an empty log.
+    {
+        const h = harness(threeTurns(), 4);
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(h.history(), []);
+        assert.deepEqual(h.read().entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2'], 'a chapter is not undone');
+        assert.deepEqual(active(h.read()), ['風鈴を返す']);
+        assert.deepEqual(beliefs(h.read()), [SECRET]);
+        h.done();
+        const early = harness(threeTurns(), 2);
+        await early.handlers.handleUndoLastTurn();
+        assert.deepEqual(early.read().entries.map(e => e.id), ['user-1', 'turn-1', 'user-2', 'turn-2']);
+        assert.deepEqual(active(early.read()), ['風鈴を返す']);
+        early.done();
+    }
+    // 1--. Messages of a chapter do not come back into the log as new ones, and a chapter that retells a whisper is not sent.
+    {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-chapter-'));
+        const statePath = path.join(root, 'game_state.json');
+        const state = threeTurns();
+        fs.writeFileSync(statePath, JSON.stringify(state));
+        writeChapter(root, state.entries.slice(0, 4));
+        const noop = new Proxy(function () {}, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : noop, apply: () => undefined, construct: () => ({}) });
+        const real = new Set(['./checkpoint', './memoryBank', './entryId', './validateGameState', './migrateGameState', './gameStateSanitize', './gameStateWebviewSanitize', 'fs', 'path', 'crypto']);
+        const realLoad = Module._load, file = path.join(out, 'gameStateSync.js');
+        const posted = [];
+        delete require.cache[require.resolve(file)];
+        let sync;
+        Module._load = function (name, parent, isMain) {
+            if (name === 'vscode') return { workspace: { getConfiguration: () => ({ get: (_k, d) => d }) }, window: noop, Uri: noop };
+            if (parent?.filename === file) {
+                if (name === './workspacePaths') return { getActiveWorkspaceFolder: () => ({ uri: { fsPath: root } }), getGameStatePath: () => statePath, getWorkspacePath: () => root, writeJsonAtomic: (f, v) => fs.writeFileSync(f, JSON.stringify(v)) };
+                if (name === './gameRules') return { loadGameRules: () => ({}) };
+                if (!real.has(name)) return noop;
+            }
+            return realLoad.call(this, name, parent, isMain);
+        };
+        try {
+            sync = require(file);
+            const panel = { webview: { postMessage: m => { posted.push(m); }, asWebviewUri: u => u } };
+            sync.initGameStateSync(new Proxy({ getPanel: () => panel, getGameStatePath: () => statePath }, { get: (t, k) => t[k] ?? (() => undefined) }));
+            for (const rest of [state.entries.slice(4), []]) {
+                sync.setGameEntryHistoryWithSeenIds(JSON.parse(JSON.stringify(rest)), rest.map(e => e.id));
+                await sync.sendCurrentState(0, true);
+                assert.deepEqual(sync.getGameEntryHistory().map(e => e.id), ['user-3', 'turn-3'], 'only what is not in a chapter');
+            }
+            assert.ok(posted.some(m => m.type === 'gameStateUpdate'), 'the state was really processed');
+        } finally { Module._load = realLoad; delete require.cache[require.resolve(file)]; }
+        const { buildSagaPromptContext } = require(path.join(out, 'memoryBank'));
+        assert.equal(buildSagaPromptContext(root), '', 'an old chapter with a whisper in it');
+        writeChapter(root, state.entries.slice(0, 4), { openOnly: true });
+        assert.match(buildSagaPromptContext(root), /港で朝を迎えた/, 'made without the whisper');
+        writeChapter(root, state.entries.slice(0, 2));
+        assert.match(buildSagaPromptContext(root), /港で朝を迎えた/, 'nothing private in it');
+        fs.rmSync(root, { recursive: true, force: true });
+    }
     // 1a. A visit or a letter is forgotten with the turn that told of it, and only then.
     {
         const visited = threeTurns();
@@ -103,10 +168,12 @@ async function main() {
         ] };
         visited.narrativeWorld = { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }, { turnId: 'turn-3', day: 4, area: '都' }],
             news: [{ id: 'nw_1', turnId: 'turn-3', quote: '星がきれいだ', content: '星が降った', size: 'big', day: 4, area: '都' }] };
-        const h = harness(visited);
+        visited.narrativeKeepsakes = { version: 1, items: [KEPT, { ...KEPT, id: 'ks_2', turnId: 'turn-3', quote: '星がきれいだ', shelf: 1 }] };
+        const h = harness(visited, 2);
         await h.handlers.handleUndoLastTurn();
         assert.deepEqual(h.read().narrativeInitiative.events.map(e => e.turnId), ['turn-1']);
         assert.deepEqual(h.read().narrativeWorld, { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }], news: [] }, 'days and news go with the turn');
+        assert.deepEqual(h.read().narrativeKeepsakes, { version: 1, items: [KEPT] }, 'an object goes with the message that told of it');
         h.done();
     }
     // 1a'. Writing the last reply again starts from the days and news before it, and is not refused because of them.
@@ -114,9 +181,11 @@ async function main() {
         const travelled = threeTurns();
         travelled.narrativeWorld = { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }, { turnId: 'turn-3', day: 4, area: '都' }],
             news: [{ id: 'nw_1', turnId: 'turn-3', quote: '星がきれいだ', content: '星が降った', size: 'big', day: 4, area: '都' }] };
+        travelled.narrativeKeepsakes = { version: 1, items: [KEPT, { ...KEPT, id: 'ks_2', turnId: 'turn-3', quote: '星がきれいだ', shelf: 1 }] };
         const h = harness(travelled);
         await h.handlers.handleRegenerateLastTurn();
         assert.deepEqual(h.sent, ['レンに会う']);
+        assert.deepEqual(h.read().narrativeKeepsakes.items, [KEPT]);
         assert.deepEqual(h.read().narrativeWorld, { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }], news: [] });
         h.done();
     }

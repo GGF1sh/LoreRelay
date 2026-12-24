@@ -42,6 +42,7 @@ import {
 import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
 import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
+import { formatKeepsakePrompt } from './narrativeKeepsakesCore';
 import { formatWorldOffer, formatWorldTime, offerWorld, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
@@ -1064,11 +1065,17 @@ function buildScenarioDirectorPromptContext(): string {
     return lines.join('\n');
 }
 
-function buildNarrativeTimePromptContext(): string {
+/** What to report about objects, and the kept ones the player speaks of now. */
+function buildKeepsakePromptText(playerAction: string): string {
+    const state = readGameStateForPrompt(), on = loadGameRules().keepsakeOffers === true;
+    if (!on && !state?.narrativeKeepsakes) { return ''; }
+    return formatKeepsakePrompt(state ?? {}, playerAction, { on, history: historyForSecrets() as InitiativeContext['history'] });
+}
+
+function buildNarrativeTimePromptContext(playerAction: string): string {
     const rules = loadGameRules();
     const block = buildNarrativeTimePromptBlock({ emergentSimulation: rules.enableEmergentSimulation });
-    const now = buildWorldTimePromptText();
-    return now ? `${block}\n\n${now}` : block;
+    return [block, buildWorldTimePromptText(), buildKeepsakePromptText(playerAction)].filter(Boolean).join('\n\n');
 }
 
 function buildDomainPromptContextForGm(playerAction: string): string {
@@ -1867,7 +1874,7 @@ function buildInspectorPromptAssembly(
 
     considerInspectorChunk('gameRules', 'Game Rules', buildGameRulesPromptContext);
     considerInspectorChunk('narrativeGuidance', 'Narrative Guidance', () => buildNarrativeGuidanceForPrompt(playerAction));
-    considerInspectorChunk('narrativeTime', 'Narrative Time', buildNarrativeTimePromptContext);
+    considerInspectorChunk('narrativeTime', 'Narrative Time', () => buildNarrativeTimePromptContext(playerAction));
     considerInspectorChunk('campaignKit', 'Campaign Kit', buildCampaignKitPromptContext);
     considerInspectorChunk('discoveryLedger', 'Discoveries', buildDiscoveryLedgerPromptContext);
     considerInspectorChunk('campaignJobBoard', 'Campaign Job Board', () =>
@@ -2113,7 +2120,7 @@ function buildGmPromptChunkSpecsWithMeta(
 
     considerPromptChunk(meta, 'gameRules', activation, buildGameRulesPromptContext);
     considerPromptChunk(meta, 'narrativeGuidance', activation, () => buildNarrativeGuidanceForPrompt(playerAction));
-    considerPromptChunk(meta, 'narrativeTime', activation, buildNarrativeTimePromptContext);
+    considerPromptChunk(meta, 'narrativeTime', activation, () => buildNarrativeTimePromptContext(playerAction));
     considerPromptChunk(meta, 'campaignKit', activation, buildCampaignKitPromptContext);
     considerPromptChunk(meta, 'discoveryLedger', activation, buildDiscoveryLedgerPromptContext);
     considerPromptChunk(meta, 'campaignJobBoard', activation, buildCampaignJobBoardPromptContextForGm);

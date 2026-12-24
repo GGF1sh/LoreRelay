@@ -24,6 +24,7 @@ from memory_common import (
     SAGA_FORMAT,
     SAGA_INDEX_FORMAT,
     load_saga_index,
+    open_entries,
     rebuild_memory_index,
     sagas_dir,
 )
@@ -84,12 +85,17 @@ def archive_saga(
         print(f"Need at least {min_entries} history entries to archive (have {len(valid)}).")
         return False
 
-    batch = valid[:turns]
-    if len(batch) < 3:
+    # A reply stays with the line it answers, and a chapter needs something that may be retold.
+    end = min(turns, len(valid))
+    while end < len(valid) and (valid[end - 1].get("role") == "user" or len(open_entries(valid[:end])) < 3):
+        end += 1
+    batch = valid[:end]
+    retold = open_entries(batch)
+    if len(retold) < 3:
         print("Not enough entries in archive batch.")
         return False
 
-    batch_text = format_history_batch(batch)
+    batch_text = format_history_batch(retold)
     system = (
         "You are a literary chronicler for a text adventure game. "
         "Write past-tense narrative prose. Preserve names, places, and outcomes."
@@ -130,6 +136,7 @@ def archive_saga(
         "title": title,
         "content": content,
         "sourceTurnIds": source_ids,
+        "openOnly": True,
         "entryCount": len(batch),
         "archivedAt": datetime.now(timezone.utc).isoformat(),
     }

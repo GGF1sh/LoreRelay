@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { PROFILE_MEMO_JOURNAL_FILE } from './profileMemoJournal';
 import { spawn } from 'child_process';
-import { getWorkspacePath } from './workspacePaths';
+import { getWorkspacePath, writeJsonAtomic } from './workspacePaths';
 import {
     clearTurnResultRawHashAuthorityForEpochChange,
     getGameEntryHistory,
@@ -170,7 +170,7 @@ const entryTrailer = (entryId: string) => `LoreRelay-Entry: ${entryId}`;
 
 const listed = (output: string): string[] => output.split('\0').filter(Boolean);
 
-type Reply = { id: string; content: string; editedAt?: string };
+type Reply = { id: string; content: string };
 
 function latestGmTurn(): { index: number; id: string; reply: Reply } | undefined {
     const turns = getGameEntryHistory().filter(e => e.role === 'gm');
@@ -196,18 +196,18 @@ export async function waitForSavedTurn(previousId: string | undefined, tries = 2
     return undefined;
 }
 
-/** After an undo the next reply gets the same ID again, so the text decides. An edited reply no longer has its old text. */
-async function holdsReply(cwd: string, commit: string, reply: Reply): Promise<boolean> {
+/** After an undo the next reply gets the same ID again, and a reply can be edited, so the text decides too. */
+async function holdsReply(cwd: string, commit: string, reply: Reply, anyText = false): Promise<boolean> {
     const last = await lastGmEntryIn(cwd, commit);
-    return last?.id === reply.id && (last.content === reply.content || Boolean(reply.editedAt));
+    return last?.id === reply.id && (anyText || last.content === reply.content);
 }
 
-async function findEntryCommit(cwd: string, reply: Reply): Promise<string> {
+async function findEntryCommit(cwd: string, reply: Reply, anyText = false): Promise<string> {
     const entryId = reply.id;
     const log = await runGit(['log', '--fixed-strings', `--grep=${entryTrailer(entryId)}`, '--format=%H%x00%B%x01'], cwd);
     for (const row of log.stdout.split('\x01')) {
         const [hash, body = ''] = row.trim().split('\0');
-        if (body.split(/\r?\n/).includes(entryTrailer(entryId)) && await holdsReply(cwd, hash, reply)) return hash;
+        if (body.split(/\r?\n/).includes(entryTrailer(entryId)) && await holdsReply(cwd, hash, reply, anyText)) return hash;
     }
     return '';
 }
@@ -280,13 +280,13 @@ async function lastGmEntryIn(cwd: string, commit: string): Promise<{ id: string;
  * Commits made before 1.93 carry no entry ID, and their number can be one off or repeated after an undo.
  * They count only when the state inside ends with the turn that was asked for.
  */
-async function findTurnCommit(cwd: string, reply: Reply, turnIndex: number): Promise<string> {
-    const exact = await findEntryCommit(cwd, reply);
+async function findTurnCommit(cwd: string, reply: Reply, turnIndex: number, edited: boolean): Promise<string> {
+    const exact = await findEntryCommit(cwd, reply) || (edited ? await findEntryCommit(cwd, reply, true) : '');
     if (exact) return exact;
     for (const index of [turnIndex, turnIndex - 1, turnIndex + 1]) {
         const log = await runGit(['log', '--grep', `^Turn ${index}$`, '--format=%H', '-n', '5'], cwd);
         for (const hash of log.stdout.split('\n').map(line => line.trim()).filter(Boolean)) {
-            if (await holdsReply(cwd, hash, reply)) return hash;
+            if (await holdsReply(cwd, hash, reply, edited)) return hash;
         }
     }
     return '';
@@ -301,6 +301,26 @@ async function filesAtRisk(cwd: string, target: string): Promise<string[]> {
     const differing = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', 'HEAD', target], cwd)).stdout);
     const added = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', '--diff-filter=A', 'HEAD', target], cwd)).stdout);
     return [...new Set([...differing.filter(file => edited.has(file)), ...added.filter(file => fs.existsSync(path.join(cwd, file)))])];
+}
+
+/**
+ * Chapters are made from the oldest entries. The first one that tells what is still in the history was written later,
+ * and so were all after it. They leave the list, their files stay.
+ */
+function dropLaterChapters(cwd: string): void {
+    try {
+        const read = (file: string): unknown => JSON.parse(fs.readFileSync(path.join(cwd, file), 'utf8'));
+        const ids = (entries: unknown): string[] => Array.isArray(entries) ? entries.map(e => e?.id).filter(id => typeof id === 'string') : [];
+        const index = read('sagas/index.json') as { chapters?: string[] };
+        const current = new Set(ids(read('game_history.json')));
+        const later = (index.chapters ?? []).findIndex(chapter => {
+            const log = `sagas/verbatim/${path.basename(chapter)}.json`;
+            return fs.existsSync(path.join(cwd, log)) && ids(read(log)).some(id => current.has(id));
+        });
+        if (later >= 0) writeJsonAtomic(path.join(cwd, 'sagas/index.json'), { ...index, chapters: index.chapters!.slice(0, later) });
+    } catch (error) {
+        console.error('[LoreRelay] Later chapters were not taken off the list:', error);
+    }
 }
 
 /** Saves the current timeline and moves to target. checkoutArgs = arguments of "git checkout". */
@@ -331,9 +351,10 @@ async function changeTimeline(cwd: string, reason: string, target: string, check
         if (complete) return;
         // An older commit never held these files. Without a past version, the present one is kept, not removed.
         const missing = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', '--diff-filter=A', 'HEAD', left, '--',
-            'state_journal.ndjson', 'sagas', PROFILE_MEMO_JOURNAL_FILE, ...CHECKPOINT_MUTABLE_LEDGER_FILES], cwd)).stdout)
+            'state_journal.ndjson', 'sagas', ...CHECKPOINT_MUTABLE_LEDGER_FILES], cwd)).stdout)
             .filter(file => !HELD_BEFORE_1_93.some(held => file === held || file.startsWith(`${held}/`)));
         if (missing.length > 0) await runGit(['checkout', left, '--', ...missing], cwd);
+        if (missing.includes('sagas/index.json')) dropLaterChapters(cwd);
     });
     if (!changed) return false;
     // A GM session that is continued, and the open screen, would go on with the other timeline.
@@ -366,7 +387,7 @@ export async function branchFromTurn(turnId: string): Promise<boolean> {
     const turnIndex = turns.length;
     const isLatest = turnIndex > 0 && turns[turnIndex - 1].id === latestGmTurn()?.id;
     if (isLatest && !(await saveBeforeLeaving(cwd))) return false;
-    const hash = turnIndex > 0 ? await findTurnCommit(cwd, turns[turnIndex - 1], turnIndex) : '';
+    const hash = turnIndex > 0 ? await findTurnCommit(cwd, turns[turnIndex - 1], turnIndex, Boolean(turns[turnIndex - 1].editedAt)) : '';
     if (!hash) {
         vscode.window.showErrorMessage(`LoreRelay: Cannot find commit for Turn ${turnIndex}`);
         return false;

@@ -261,9 +261,10 @@ function isAbsentWhisper(utterance: KnowledgeUtterance | undefined, isPresent: (
 const KATAKANA = /[ァ-ヺー]/;
 const LATIN = /[A-Za-z0-9\u00C0-\u024F]/;
 
-/** Whether text names this person, not a word or a longer known name around it: ミナ is not in スタミナ or ミナト. */
-export function mentionsName(where: string, name: string, knownNames: readonly string[] = []): boolean {
-    if (!name) return false;
+/** Where text names this person, not a word or a longer known name around it: ミナ is not in スタミナ or ミナト. */
+function namePositions(where: string, name: string, knownNames: readonly string[]): number[] {
+    const found: number[] = [];
+    if (!name) return found;
     const longer = knownNames.filter(other => other.length > name.length && other.includes(name));
     const joined = (a: string | undefined, b: string | undefined): boolean => Boolean(a && b)
         && [KATAKANA, LATIN].some(script => script.test(a!) && script.test(b!));
@@ -278,9 +279,13 @@ export function mentionsName(where: string, name: string, knownNames: readonly s
             }
             return false;
         });
-        if (!inLonger) return true;
+        if (!inLonger) found.push(at);
     }
-    return false;
+    return found;
+}
+
+export function mentionsName(where: string, name: string, knownNames: readonly string[] = []): boolean {
+    return namePositions(where, name, knownNames).length > 0;
 }
 
 export function absentWhisperEntryIds(
@@ -440,7 +445,7 @@ export function selectNarrativeContext(
     };
     // "To Mina" or "to Mina's shop", unlike "about Mina".
     const goesTo = (name: string): boolean => {
-        for (let at = said.indexOf(name); name && at >= 0; at = said.indexOf(name, at + 1)) {
+        for (const at of namePositions(said, name, knownNames)) {
             if (/^(?:さん|ちゃん|くん|君|様|さま)?(?:(?:の(?:店|家|所|ところ|もと|元))?(?:に(?!つい|関|よる|よれ|よっ|とって)|へ)|と(?:話|相談|喋))/.test(said.slice(at + name.length))
                 || /(?:\b(?:to|ask|tell|visit)\s+|[对對向问問找])$/i.test(said.slice(0, at))) return true;
         }
@@ -470,6 +475,7 @@ export function selectNarrativeContext(
             && Object.entries({ ...options.characterNames, ...options.npcNames }).some(([other, otherName]) =>
                 other !== id && otherName === name && (party.has(other) || placed(other) === true))) return false;
         if (resolvedTargetIds.some(target => bareId(target) === id)) return true;
+        if (targetResolution !== 'explicit_target' && goesTo(name)) return true;
         return here ?? (!name || mentions(said, name) || inLatestReply);
     };
     const absentWhisper = (entryId: string): boolean => surface === 'gm'

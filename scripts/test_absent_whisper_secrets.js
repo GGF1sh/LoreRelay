@@ -118,6 +118,10 @@ const notes = { npc_mina: '手紙をなくした秘密を預かっている', al
 adventure({ party: ['ally'] }); write('characters/dynamic_profiles.json', notes);
 assert.match(sent('アオとミナの店へ行き、ミナに手紙の話をする'), LEAK);
 assert.doesNotMatch(sent('アオにミナのことを聞く'), LEAK);
+// The same with someone who is here, not in the party.
+adventure();
+assert.match(sent('レンとミナの店へ行き、ミナに手紙の話をする'), LEAK);
+for (const action of ['レンにミナの手紙のことを聞く', 'レンにミナの店の場所を聞く']) { assert.doesNotMatch(sent(action), LEAK, action); }
 // Writing advice before the words and companions' remarks after them do not change who is meant.
 adventure({ places: { npc_ren: 'lighthouse' } });
 assert.match(sent("[Author's Note: 静かな調子で]\nミナ、レンには手紙のことを話してないよね？"), LEAK);

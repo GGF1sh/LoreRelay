@@ -107,6 +107,18 @@ for (const call of ['branchFromTurn(turnId)', 'switchToBranch(branchName)']) {
     assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
     assert.equal(read('game_state.json').entries.at(-1).content, '新しい返事 2');
 
+    // An edited reply comes along when the branch starts right there.
+    history = read('game_history.json');
+    Object.assign(history.at(-1), { content: '直した返事 2', editedAt: '2026-12-24T00:00:00.000Z' });
+    write('game_history.json', history); write('game_state.json', { schemaVersion: 2, entries: history.slice(-4) }); sync.setGameEntryHistory(history.slice());
+    assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
+    assert.equal(read('game_state.json').entries.at(-1).content, '直した返事 2');
+    // Edited later, after another turn: the commit of that turn still is the one, whatever its text was.
+    turn(3); await timeline.commitTurn(3, 'g3');
+    Object.assign(history[3], { content: 'あとで直した返事 2' }); write('game_history.json', history); sync.setGameEntryHistory(history.slice());
+    assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
+    assert.equal(lastId(), 'g2');
+
     // Staged, then changed back in the folder: refused before anything is touched, and play can go on.
     const base = git('rev-parse', 'HEAD').trim();
     const c = (...args) => git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', ...args);
@@ -130,11 +142,17 @@ for (const call of ['branchFromTurn(turnId)', 'switchToBranch(branchName)']) {
         git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', `Turn ${number}`);
         write('game_history.json', history);
     };
+    fs.mkdirSync(file('sagas/verbatim'), { recursive: true }); fs.mkdirSync(file('.text-adventure'), { recursive: true });
+    write('sagas/index.json', { chapters: ['chapter-001', 'chapter-002', 'chapter-003'], nextChapter: 4 });
+    for (const [chapter, ids] of [['chapter-001', ['u0', 'g0']], ['chapter-002', ['u1', 'g1']], ['chapter-003', ['u3', 'g3']]]) { write(`sagas/${chapter}.json`, { id: chapter, content: 'x' }); write(`sagas/verbatim/${chapter}.json`, ids.map((id) => ({ id }))); }
+    write('.text-adventure/profile_memo_journal.json', { later: true });
     old(1, 1); write('npc_registry.json', { npcs: {} }); git('add', 'npc_registry.json'); old(2, 1); old(3, 2);
     assert.equal(await timeline.branchFromTurn('g2'), true, said.join('\n'));
     assert.deepEqual(sync.getGameEntryHistory().map((e) => e.id), ['u1', 'g1', 'u2', 'g2'], 'the reply the old history file lacks is there');
     assert.equal(lastId(), 'g2');
     assert.deepEqual(read('settlement_state.json'), { day: 3 }, 'a file the old commit never held is kept');
+    assert.deepEqual(read('sagas/index.json'), { chapters: ['chapter-001'], nextChapter: 4 }, 'chapters written later are not told here');
+    assert.equal(fs.existsSync(file('.text-adventure/profile_memo_journal.json')), false, 'neither are later notes');
     assert.equal(await timeline.branchFromTurn('g1'), true, said.join('\n'));
     assert.equal(fs.existsSync(file('npc_registry.json')), false, 'old commits did hold this one: it did not exist yet');
 

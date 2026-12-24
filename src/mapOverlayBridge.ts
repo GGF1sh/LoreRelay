@@ -15,7 +15,7 @@ import {
     type MapOverlaySnapshot,
 } from './mapOverlayCore';
 import { knownNpcs } from './narrativePeopleCore';
-import { peopleContext } from './narrativePeopleHost';
+import { peopleContext, registryAsRead } from './narrativePeopleHost';
 import { loadNpcRegistry } from './npcRegistry';
 import { loadSettlementState } from './settlementState';
 import { loadVehicleState } from './vehicleState';
@@ -75,6 +75,7 @@ function loadMapOverlayWorkspaceContext(currentLocationId?: string): MapOverlayW
     const worldState = simEnabled ? loadWorldState() : undefined;
     const gameRules = loadGameRules();
     const registry = loadNpcRegistry();
+    const known = knownNpcs(readStateFromDisk(), peopleContext());
 
     let worldBlock = loadWorldBlockFromDisk();
     const resolvedLocationId = currentLocationId
@@ -95,11 +96,11 @@ function loadMapOverlayWorkspaceContext(currentLocationId?: string): MapOverlayW
         gameRules,
         simEnabled,
         worldState,
-        registry,
+        registry: registryAsRead(registry, known),
         settlementState,
         campaignKitActive,
         discoveryLedger: campaignKitActive ? loadDiscoveryLedger() : undefined,
-        knownNpcIds: new Set(knownNpcs(readStateFromDisk(), peopleContext()).keys()),
+        knownNpcIds: new Set(known.keys()),
         vehicleState,
         currentLocationId: resolvedLocationId,
     };

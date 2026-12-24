@@ -4,7 +4,7 @@ import { correctedSourceIds, mentionsName, narrativeEntries } from './narrativeM
 import { evidenceText } from './narrativeKnowledgeCore';
 import { looseText, type InitiativeContext } from './narrativeInitiativeCore';
 import { openExchanges } from './narrativeWorldCore';
-import { knownPeople, personResolver, type PeopleContext, type PersonRef } from './narrativePeopleCore';
+import { knownPeople, personResolver, speaksOf, type PeopleContext, type PersonRef } from './narrativePeopleCore';
 
 export const TIE_TONES = ['family', 'warm', 'rival', 'work'] as const;
 export type TieTone = typeof TIE_TONES[number];
@@ -73,17 +73,17 @@ export function recordTieReport(before: State, after: State, report: unknown, tu
         // A name the player has never read would give someone away, so it is not taken.
         const end = (raw: unknown): PersonRef | undefined => {
             const name = line(raw, 60), who = name ? resolve({ id: name, name }) : undefined;
-            return who && (who.id === 'player' || known.has(who.id) || (who.id.startsWith('name:') && mentionsName(said, name))) ? who : undefined;
+            return who && (who.id === 'player' || known.has(who.id) || (who.id.startsWith('name:') && speaksOf(said, name))) ? who : undefined;
         };
         const isOpen = openExchanges(after, ctx.history), open = isOpen(turnId);
         // Someone outside the registry whose name only came up in private is kept from the GM, whatever it reports of them later.
         const openly = (p: PersonRef): boolean => {
-            if (!p.id.startsWith('name:') || mentionsName(said, p.name)) return true;
+            if (!p.id.startsWith('name:') || speaksOf(said, p.name)) return true;
             let asked: string[] = [];
             for (const e of entries.slice(0, from)) {
                 asked.push(evidenceText(e));
                 if (e.role !== 'gm') continue;
-                if (asked.some(t => mentionsName(t, p.name)) && isOpen(e.id)) return true;
+                if (asked.some(t => speaksOf(t, p.name)) && isOpen(e.id)) return true;
                 asked = [];
             }
             return false;

@@ -25,8 +25,8 @@ import { buildSettlementSurroundings } from './settlementLandCore';
 import { buildTileOvermap, resolveOvermapThemeKey } from './tileOvermapCore';
 import { buildWorldTerrainView } from './worldTerrainViewCore';
 import { buildMapOverlayFromContext } from './mapOverlayBridge';
-import { knownNpcs, type KnownPerson } from './narrativePeopleCore';
-import { peopleContext } from './narrativePeopleHost';
+import { knownNpcs, withKnownNames, type KnownPerson } from './narrativePeopleCore';
+import { peopleContext, registryAsRead } from './narrativePeopleHost';
 import { loadDiscoveryLedger } from './discoveryLedger';
 import { buildWorkspaceSettlementDiorama, resolveDioramaThemeFromOvermap, settlementDioramaEnabled } from './settlementDioramaBridge';
 import {
@@ -571,10 +571,12 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
     const worldTurn: number | undefined = worldState?.worldTurn;
 
     const known = loadKnownNpcs();
+    const npcNames = peopleContext().npcNames ?? {};
     const activeChanges = pruneExpiredEvents(
         worldState?.recentChanges ?? [],
         worldState?.worldTurn ?? 0
-    ).filter((c) => (c.npcIds ?? []).every((id) => known.has(id)));
+    ).filter((c) => (c.npcIds ?? []).every((id) => known.has(id)))
+        .map((c) => c.npcIds?.length ? { ...c, message: withKnownNames(c.message, c.npcIds, known, npcNames) } : c);
     const highlightRegionIds = extractHighlightRegionIds(activeChanges);
 
     let worldBlock = loadWorldBlockFromDisk();
@@ -831,7 +833,7 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         gameRules,
         simEnabled,
         worldState,
-        registry,
+        registry: registryAsRead(registry, known),
         settlementState,
         campaignKitActive,
         discoveryLedger: campaignKitActive ? loadDiscoveryLedger() : undefined,

@@ -3,7 +3,12 @@ import { getActiveCharacterId, getPartyMemberIds, loadCharacterById, tryGetChara
 import { loadNpcRegistry } from './npcRegistry';
 import { initiativeParty } from './narrativeInitiativeCore';
 import { getGameEntryHistory } from './gameStateSync';
-import type { PeopleContext } from './narrativePeopleCore';
+import type { KnownPerson, PeopleContext } from './narrativePeopleCore';
+
+/** The registry with the names the player has read, for screens that print them. */
+export function registryAsRead(registry: ReturnType<typeof loadNpcRegistry>, known: ReadonlyMap<string, KnownPerson>): ReturnType<typeof loadNpcRegistry> {
+    return { ...registry, npcs: Object.fromEntries(Object.entries(registry.npcs).map(([id, n]) => [id, { ...n, name: known.get(id)?.name ?? n.name }])) };
+}
 
 /** Names and party as they are now, for telling who a record speaks of. */
 export function peopleContext(): PeopleContext {

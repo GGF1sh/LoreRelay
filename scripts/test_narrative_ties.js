@@ -72,7 +72,10 @@ const told = (s) => s.narrativeTies?.told ?? [];
     // A shop named after someone is not that someone. Honorifics are, and Chinese runs on without a mark.
     const tanaka = { npcNames: { a: '佐藤 ミナ', b: '田中' } };
     assert.deepEqual(knownPeople({ entries: [gm(1, '佐藤商店でパンを買い、田中商店の角を曲がった。')] }, tanaka), []);
-    for (const text of ['田中が来た。', '田中様がお待ちです。', '田中商店の主、田中だ。', '「田中」と書いてある']) assert.deepEqual(knownPeople({ entries: [gm(1, text)] }, tanaka).map(p => p.name), ['田中'], text);
+    for (const text of ['佐藤公園を抜けた。', '田中家具で椅子を見た。']) assert.deepEqual(knownPeople({ entries: [gm(1, text)] }, tanaka), [], text);
+    assert.deepEqual(knownPeople({ entries: [gm(1, 'ミナ商店でパンを買った。')] }, ctx), []);
+    for (const text of ['ミナ達が来た。', 'ミナ本人だ。', '店主ミナの声だ。', 'ミナ、と呼ぶ声がした。']) assert.deepEqual(knownPeople({ entries: [gm(1, text)] }, ctx).map(p => p.name), ['ミナ'], text);
+    for (const text of ['田中夫人が来た。', '田中姫様が来た。', '田中が来た。', '田中様がお待ちです。', '田中商店の主、田中だ。', '「田中」と書いてある']) assert.deepEqual(knownPeople({ entries: [gm(1, text)] }, tanaka).map(p => p.name), ['田中'], text);
     assert.deepEqual(knownPeople({ entries: [gm(1, '李雷说道。')] }, { npcNames: { a: '李雷' } }).map(p => p.name), ['李雷']);
     // A save that lost its older messages still has the log.
     assert.deepEqual(knownPeople({ entries: [gm(9, '道が続く。')] }, { ...ctx, log: [gm(1, 'トワが来た。')] }).map(p => p.id), ['npc:npc_towa']);
@@ -134,6 +137,9 @@ const sent = (s, action, c = on) => core.formatTiePrompt(s, action, c).split('[K
     assert.equal(sent(slip, 'ミナと影に話す'), '');
     const openly = turn({ ...named, entries: [...named.entries, user(5, '見る'), gm(5, '影が広場に現れた。')] }, 6, '頷く', 'ミナが笑った。', [shadow]);
     assert.deepEqual(told(openly).map(t => t.private), [true, undefined]);
+    const shop = turn(named, 2, '頷く', '影響は小さい。ミナが笑った。', [shadow]);
+    assert.equal(told(shop).at(-1).private, true, 'another word is not the name');
+    assert.equal(told(turn(empty, 1, '見る', '佐藤商店は閉まっている。ミナが笑った。', [{ ...shadow, a: '佐藤' }])).length, 0);
     let many = empty;
     for (let n = 1; n <= 6; n += 1) many = turn(many, n, 'x', `客${n}号はミナの友人だ。`, [{ a: `客${n}号`, b: 'ミナ', tie: `友人${n}`, quote: `客${n}号はミナの友人` }]);
     assert.equal(told(many).length, 6);
@@ -269,7 +275,22 @@ for (const loc of ['en', 'zh-CN', 'zh-TW']) {
     assert.deepEqual(shown.playerBonds.map(b => b.name), ['ミナ']);
     assert.deepEqual(shown.recentChanges.map(c => c.message), ['ミナの知らせ']);
     assert.equal(JSON.stringify({ ...shown, npcTtsCatalog: [] }).includes('トワ'), false, 'nowhere on the tab');
-    assert.equal(JSON.stringify(require(path.join(out, 'mapOverlayBridge.js')).buildWorkspaceMapOverlay('loc_port')).includes('トワ'), false);
+    const overlay = () => JSON.stringify(require(path.join(out, 'mapOverlayBridge.js')).buildWorkspaceMapOverlay('loc_port'));
+    assert.equal(overlay().includes('トワ'), false);
+    // Only as much of a name as was read, on the map and in the news too.
+    registry.npcs.npc_mina.name = 'ミナ・フォスター';
+    write('npc_registry.json', registry);
+    const ws1 = JSON.parse(fs.readFileSync(path.join(ws, 'world_state.json'), 'utf8'));
+    ws1.recentChanges[0].message = 'ミナ・フォスターの知らせ';
+    write('world_state.json', ws1);
+    require(path.join(out, 'npcRegistry.js')).clearNpcRegistryCache?.();
+    require(path.join(out, 'worldState.js')).clearWorldStateCache?.();
+    wv.pushWorldViewToWebview('loc_port');
+    const partly = messages.filter(m => m.type === 'worldView').pop();
+    assert.deepEqual(partly.recentChanges.map(c => c.message), ['ミナの知らせ']);
+    assert.equal(JSON.stringify({ ...partly, npcTtsCatalog: [] }).includes('フォスター'), false);
+    assert.equal(overlay().includes('ミナ'), true);
+    assert.equal(overlay().includes('フォスター'), false);
 }
 
 // The screen's own actions go through the gate, and a refused one changes nothing.

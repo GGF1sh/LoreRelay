@@ -24,13 +24,13 @@
     ]
   },
   "counts": {
-    "total": 6294,
+    "total": 6297,
     "byBoundary": {
       "configuration": 92,
-      "host": 1106,
+      "host": 1107,
       "host-bridge": 61,
       "host-webview": 675,
-      "pure-core": 3463,
+      "pure-core": 3465,
       "schema-types": 32,
       "webview": 865
     },
@@ -285,8 +285,8 @@
       "narrative-knowledge": 13,
       "narrative-memory": 24,
       "narrative-memory-host": 2,
-      "narrative-people": 7,
-      "narrative-people-host": 1,
+      "narrative-people": 9,
+      "narrative-people-host": 2,
       "narrative-recap": 8,
       "narrative-ties": 14,
       "narrative-time-passage": 4,
@@ -452,7 +452,7 @@
       "configurationKey": 92,
       "constant": 823,
       "enum": 2,
-      "function": 2235,
+      "function": 2238,
       "interface": 1094,
       "messageType": 675,
       "type": 492,
@@ -34579,7 +34579,7 @@
       "name": "buildWorkspaceMapOverlay",
       "kind": "function",
       "sourcePath": "src/mapOverlayBridge.ts",
-      "line": 112,
+      "line": 113,
       "signature": "export function buildWorkspaceMapOverlay(currentLocationId?: string): MapOverlaySnapshot",
       "public": "exported",
       "boundary": "host-bridge",
@@ -34591,7 +34591,7 @@
       "name": "pickWorkspaceMapOverlayForExport",
       "kind": "function",
       "sourcePath": "src/mapOverlayBridge.ts",
-      "line": 121,
+      "line": 122,
       "signature": "export function pickWorkspaceMapOverlayForExport( currentLocationId?: string ): Record<string, unknown>",
       "public": "exported",
       "boundary": "host-bridge",
@@ -40587,6 +40587,18 @@
       "description": "Someone the GM's records show the protagonist has dealt with. A name noted by hand may be a place."
     },
     {
+      "id": "pure-core:function:src/narrativePeopleCore.ts:speaksOf",
+      "name": "speaksOf",
+      "kind": "function",
+      "sourcePath": "src/narrativePeopleCore.ts",
+      "line": 37,
+      "signature": "export function speaksOf(text: string, name: string, all: readonly string[] = []): boolean",
+      "public": "exported",
+      "boundary": "pure-core",
+      "category": "narrative-people",
+      "description": "As mentionsName, but in Japanese text 佐藤商店 and ミナ商店 do not speak of 佐藤 and ミナ. Chinese puts no such mark after a name."
+    },
+    {
       "id": "pure-core:function:src/narrativePeopleCore.ts:personResolver",
       "name": "personResolver",
       "kind": "function",
@@ -40611,11 +40623,23 @@
       "description": "People the protagonist knows of, in the order they came up. A registered name the player has never read stays empty."
     },
     {
+      "id": "pure-core:function:src/narrativePeopleCore.ts:withKnownNames",
+      "name": "withKnownNames",
+      "kind": "function",
+      "sourcePath": "src/narrativePeopleCore.ts",
+      "line": 120,
+      "signature": "export function withKnownNames(text: string, ids: readonly string[], known: ReadonlyMap<string, KnownPerson>, npcNames: Record<string, string>): string",
+      "public": "exported",
+      "boundary": "pure-core",
+      "category": "narrative-people",
+      "description": "The same text with registered names cut down to what the player has read of them."
+    },
+    {
       "id": "pure-core:function:src/narrativePeopleCore.ts:knownNpcs",
       "name": "knownNpcs",
       "kind": "function",
       "sourcePath": "src/narrativePeopleCore.ts",
-      "line": 120,
+      "line": 128,
       "signature": "export function knownNpcs(state: State, ctx: PeopleContext): Map<string, KnownPerson>",
       "public": "exported",
       "boundary": "pure-core",
@@ -40657,11 +40681,23 @@
       "description": "The name is as the player has read it, and empty for someone met whose name has not come up."
     },
     {
+      "id": "host:function:src/narrativePeopleHost.ts:registryAsRead",
+      "name": "registryAsRead",
+      "kind": "function",
+      "sourcePath": "src/narrativePeopleHost.ts",
+      "line": 9,
+      "signature": "export function registryAsRead(registry: ReturnType<typeof loadNpcRegistry>, known: ReadonlyMap<string, KnownPerson>): ReturnType<typeof loadNpcRegistry>",
+      "public": "exported",
+      "boundary": "host",
+      "category": "narrative-people-host",
+      "description": "The registry with the names the player has read, for screens that print them."
+    },
+    {
       "id": "host:function:src/narrativePeopleHost.ts:peopleContext",
       "name": "peopleContext",
       "kind": "function",
       "sourcePath": "src/narrativePeopleHost.ts",
-      "line": 9,
+      "line": 14,
       "signature": "export function peopleContext(): PeopleContext",
       "public": "exported",
       "boundary": "host",

@@ -32,11 +32,11 @@ export function isMeeting(r: NarrativeRecord): boolean {
 }
 
 const KANJI = /[\u3400-\u9fff々]/;
-const HONORIFIC = /^(?:様|殿|君|氏|嬢|卿|公|翁|先生|先輩|後輩|師匠|隊長|船長|団長|店長|社長|博士|教授|陛下|殿下|閣下|姉|兄|弟|妹|親子|兄弟|姉妹|兄妹|姉弟|夫妻|夫婦|本人|自身|達|家)/;
-/** As mentionsName, but in Japanese text 佐藤商店 does not speak of 佐藤. Chinese puts no such mark after a name. */
-function speaksOf(text: string, name: string, all: readonly string[]): boolean {
+const HONORIFIC = /^(?:様|殿|君|氏|嬢|卿|公|翁|姫|姫様|王|王様|女王|王子|王女|夫人|先生|先輩|後輩|師匠|隊長|船長|団長|店長|社長|博士|教授|陛下|殿下|閣下|姉|兄|弟|妹|親子|兄弟|姉妹|兄妹|姉弟|夫妻|夫婦|本人|自身|一人|以外|同士|曰|達|家)(?![\u3400-\u9fff々])/;
+/** As mentionsName, but in Japanese text 佐藤商店 and ミナ商店 do not speak of 佐藤 and ミナ. Chinese puts no such mark after a name. */
+export function speaksOf(text: string, name: string, all: readonly string[] = []): boolean {
     if (!mentionsName(text, name, all)) return false;
-    if (!KANJI.test(name[name.length - 1]) || !/[ぁ-んァ-ヺ]/.test(text)) return true;
+    if (!/[ぁ-ん]/.test(text)) return true;
     for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
         const rest = text.slice(at + name.length, at + name.length + 4);
         if (!KANJI.test(rest[0] ?? '') || HONORIFIC.test(rest)) return true;
@@ -114,6 +114,14 @@ export function knownPeople(state: State, ctx: PeopleContext): KnownPerson[] {
         id, name: shown.has(id) ? shown.get(id)! : p.name, met: p.met, ...(id in companions ? { party: true as const } : {}),
         ...(entries[p.at] ? { entryId: entries[p.at].id } : {}),
     }));
+}
+
+/** The same text with registered names cut down to what the player has read of them. */
+export function withKnownNames(text: string, ids: readonly string[], known: ReadonlyMap<string, KnownPerson>, npcNames: Record<string, string>): string {
+    return ids.reduce((t, id) => {
+        const name = known.get(id)?.name, whole = npcNames[id];
+        return name && whole && name !== whole ? t.split(whole).join(name) : t;
+    }, text);
 }
 
 /** Registry IDs the player may see, with the name as they have read it. */

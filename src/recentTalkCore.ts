@@ -13,8 +13,8 @@ export interface RecentTalkOptions {
     correctedIds: ReadonlySet<string>;
     /** The input being answered now. It is sent on its own. */
     currentIds: ReadonlySet<string>;
-    /** The last reply a continued session already holds. */
-    seenThroughEntryId?: string;
+    /** Messages a continued session already holds. */
+    seenIds?: ReadonlySet<string>;
     nameOf: (personId: string) => string;
     maxTurns: number;
     maxChars: number;
@@ -24,6 +24,8 @@ export interface RecentTalk {
     text: string;
     /** Messages sent in full. The memory search need not send them again. */
     entryIds: Set<string>;
+    /** All messages sent, the shortened ones too. */
+    sentIds: Set<string>;
 }
 
 const HEADER = '[Recent conversation — oldest first, up to just before the current player action]\n'
@@ -41,15 +43,14 @@ function cutMiddle(text: string, maxChars: number): string {
 }
 
 export function buildRecentTalk(source: readonly TalkEntry[], options: RecentTalkOptions): RecentTalk {
-    const nothing: RecentTalk = { text: '', entryIds: new Set() };
+    const nothing: RecentTalk = { text: '', entryIds: new Set(), sentIds: new Set() };
     const entries = source.filter(entry => entry && (entry.role === 'gm' || entry.role === 'user'));
     const byEntryId = new Map(options.utterances.map(u => [u.entryId, u]));
-    const seenThrough = options.seenThroughEntryId ? entries.findIndex(entry => entry.id === options.seenThroughEntryId) : -1;
     const lastReply = entries.map(entry => entry.role).lastIndexOf('gm');
     let room = Math.floor(options.maxChars) - HEADER.length, turns = 0;
     const perMessage = Math.floor(room / 2);
     const lines: string[] = [];
-    const entryIds = new Set<string>();
+    const entryIds = new Set<string>(), sentIds = new Set<string>();
     for (let i = entries.length - 1; i >= 0; i -= 1) {
         const entry = entries[i];
         const private_ = exchangeUtterance(entries, byEntryId, entry.id);
@@ -57,7 +58,7 @@ export function buildRecentTalk(source: readonly TalkEntry[], options: RecentTal
             || options.withheldIds.has(entry.id) || private_?.scope === 'direction') continue;
         if (entry.role === 'gm' && (turns += 1) > options.maxTurns) break;
         // An edit made after the session read the message is news to it.
-        if (i <= seenThrough && !entry.editedAt) continue;
+        if (options.seenIds?.has(entry.id) && !entry.editedAt) continue;
         const said = String(evidenceText(entry) ?? '').trim();
         if (!said) continue;
         // The label stands first, so a cut never keeps a secret without saying whose it is.
@@ -67,8 +68,9 @@ export function buildRecentTalk(source: readonly TalkEntry[], options: RecentTal
         if (said.length > fits && fits < MIN_CUT_CHARS) break;
         const text = cutMiddle(said, fits);
         if (text === said) entryIds.add(entry.id);
+        sentIds.add(entry.id);
         lines.unshift(`${label}\n${text}`);
         room -= label.length + text.length + 2;
     }
-    return lines.length ? { text: [HEADER, ...lines].join('\n'), entryIds } : nothing;
+    return lines.length ? { text: [HEADER, ...lines].join('\n'), entryIds, sentIds } : nothing;
 }

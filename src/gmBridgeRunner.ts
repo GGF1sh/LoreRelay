@@ -65,8 +65,8 @@ let grokOutputChannel: vscode.OutputChannel | undefined;
 let grokProcess: ChildProcess | undefined;
 let gmProcess: ChildProcess | undefined;
 let grokSessionActive = false;
-/** The last reply the Grok session gave. Replies from another connection after it are unknown to the session. */
-let grokSessionTurnId: string | undefined;
+/** What the Grok session was told and what it replied. Anything else is unknown to it. */
+let grokSessionEntryIds: ReadonlySet<string> = new Set();
 let localGmSessionActive = false;
 let agenticBridgeBusy = false;
 let parlorLmBusy = false;
@@ -225,7 +225,7 @@ function disposeTrackedCancellationSource(source: vscode.CancellationTokenSource
 
 export function resetGmBridgeSessions(): void {
     grokSessionActive = false;
-    grokSessionTurnId = undefined;
+    grokSessionEntryIds = new Set();
     localGmSessionActive = false;
 }
 
@@ -561,7 +561,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
     const grokCmd = resolveGrokCommand(config.get<string>('grokBridge.command', 'grok') || 'grok');
     const autoApprove = config.get<boolean>('grokBridge.autoApprove', false);
     const isContinuation = grokSessionActive;
-    const promptOptions = isContinuation ? { seenThroughEntryId: grokSessionTurnId } : undefined;
+    const promptOptions = isContinuation ? { seenEntryIds: grokSessionEntryIds } : undefined;
     const promptAssembly = buildProductionPromptAssembly(playerAction, 'grok', promptOptions);
     const prompt = buildGrokPromptFromContext(playerAction, isContinuation, promptAssembly.promptText);
     const promptFile = writePromptFile(cwd, prompt);
@@ -593,7 +593,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
         channel,
         (turn) => {
             grokSessionActive = true;
-            grokSessionTurnId = turn?.turnId;
+            grokSessionEntryIds = new Set([...(promptOptions?.seenEntryIds ?? []), ...promptAssembly.toldEntryIds, ...(turn?.turnId ? [turn.turnId] : [])]);
         }
     ));
 

@@ -58,6 +58,7 @@ function adventure(entries, { change, place = 'lighthouse' } = {}) {
 }
 const assembly = (action, options) => prompt.buildProductionPromptAssembly(action, 'grok-acp', options);
 const chunk = (built, id) => built.selectedSpecs.find(spec => spec.id === id)?.text ?? '';
+const held = (...entries) => new Set([...early, ...entries].map(entry => entry.id));
 const count = (text, part) => text.split(part).length - 1;
 
 // 1. What was said a turn ago is there, in order, once, in every size.
@@ -159,17 +160,36 @@ assert.match(text, /金の鍵/);
 
 // 6. A session that is continued already holds what it was sent. Only what it missed is added.
 adventure([...PASSWORD, ...NEXT, user('user-22', ASK)]);
-assert.equal(chunk(assembly(ASK, { seenThroughEntryId: 'turn-21' }), 'recentTalk'), '');
-text = chunk(assembly(ASK, { seenThroughEntryId: 'turn-20' }), 'recentTalk');
+assert.equal(chunk(assembly(ASK, { seenEntryIds: held(...PASSWORD, ...NEXT) }), 'recentTalk'), '');
+text = chunk(assembly(ASK, { seenEntryIds: held(...PASSWORD) }), 'recentTalk');
 assert.match(text, /北の空に明るい星/);
 assert.doesNotMatch(text, /銀の鍵/);
-assert.match(chunk(assembly(ASK, { seenThroughEntryId: 'turn-undone' }), 'recentTalk'), /銀の鍵/, 'an unknown point sends all');
+assert.match(chunk(assembly(ASK, { seenEntryIds: new Set(['turn-undone']) }), 'recentTalk'), /銀の鍵/, 'what it does not hold is sent');
 adventure([PASSWORD[0], { ...PASSWORD[1], content: 'レンは「金の鍵、だな」と言い直した。', editedAt: '2026-12-25T00:00:00Z' }, ...NEXT, user('user-22', ASK)]);
-text = chunk(assembly(ASK, { seenThroughEntryId: 'turn-21' }), 'recentTalk');
+text = chunk(assembly(ASK, { seenEntryIds: held(...PASSWORD, ...NEXT) }), 'recentTalk');
 assert.match(text, /user-edited[^\n]*\n[^\n]*金の鍵、だな/, 'the session holds the text from before the edit');
 const bridge = fs.readFileSync(path.join(__dirname, '..', 'src', 'gmBridgeRunner.ts'), 'utf8');
-assert.match(bridge, /isContinuation \? \{ seenThroughEntryId: grokSessionTurnId \} : undefined/);
-assert.match(bridge, /grokSessionActive = true;\s*grokSessionTurnId = turn\?\.turnId/);
+assert.match(bridge, /isContinuation \? \{ seenEntryIds: grokSessionEntryIds \} : undefined/);
+assert.match(bridge, /grokSessionActive = true;\s*grokSessionEntryIds = new Set\(\[\.\.\.\(promptOptions\?\.seenEntryIds \?\? \[\]\), \.\.\.promptAssembly\.toldEntryIds, \.\.\.\(turn\?\.turnId/);
+// What was held back was never told, so it follows once she is there.
+adventure([...told, ...NEXT, user('user-22', 'レンに星の話をする')]);
+const away = assembly('レンに星の話をする').toldEntryIds;
+assert.deepEqual([...away].sort(), [...early.slice(-6), ...NEXT].map(entry => entry.id).concat('user-22').sort(), 'the withheld whisper and its reply are not counted as told');
+adventure([...told, ...NEXT, user('user-22', 'レンに星の話をする'), gm('turn-22', 'レンは頷いた。'), user('user-23', '手紙の話をする')], { place: 'cafe' });
+text = chunk(assembly('手紙の話をする', { seenEntryIds: new Set([...away, 'turn-22']) }), 'recentTalk');
+assert.match(text, /only the protagonist and ミナ know this[^\n]*\n手紙をなくし/);
+assert.doesNotMatch(text, /北の空に明るい星|レンは頷いた/);
+
+// 6b. An input that got no reply is told with the next one, also before the history has caught up with the save.
+adventure([...PASSWORD, user('user-21', '鐘を三回鳴らす'), user('user-22', ASK)]);
+for (const late of [false, true]) {
+    if (late) { const seen = [...OLD, ...early, ...PASSWORD, user('user-21', '鐘を三回鳴らす')]; write('game_history.json', seen); sync.setGameEntryHistory(seen); }
+    const next = assembly(ASK);
+    text = chunk(next, 'recentTalk');
+    assert.match(text, /not answered[^\n]*\n鐘を三回鳴らす/, `late ${late}`);
+    assert.equal(text.includes(ASK), false);
+    assert.ok(next.toldEntryIds.includes('user-21') && next.toldEntryIds.includes('user-22'));
+}
 
 // 7. Nothing was said yet: nothing is added.
 write('game_state.json', { schemaVersion: 2, status: {}, options: [], entries: [user('user-1', '始める')] });

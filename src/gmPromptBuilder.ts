@@ -215,6 +215,9 @@ export interface GmPromptChunkBuildMeta {
     inactiveIds: string[];
     emptyIds: string[];
     orderedIds: string[];
+    /** The messages in the recent conversation, and the input being answered. */
+    recentTalkIds: string[];
+    currentInputIds: string[];
 }
 
 interface InspectorPromptAssembly {
@@ -236,6 +239,8 @@ export interface ProductionPromptAssembly {
     selectedSpecs: PromptContextCandidateSpec[];
     policy: PromptBudgetPolicy;
     shadowReport: CategoryBudgetShadowReport;
+    /** Messages this prompt tells the GM. A session that accepts it holds them from then on. */
+    toldEntryIds: string[];
 }
 
 interface PromptReceiptAckFailure {
@@ -255,8 +260,8 @@ export interface PromptReceiptAckResult {
 }
 
 export interface GmPromptOptions {
-    /** The last reply the GM's continued session already holds. Its conversation is not sent again. */
-    seenThroughEntryId?: string;
+    /** Messages the GM's continued session already holds. They are not sent again. */
+    seenEntryIds?: ReadonlySet<string>;
 }
 
 export interface GmPromptBuilderDeps {
@@ -672,25 +677,29 @@ function withoutAbsentSecrets(chunks: MemoryChunk[], playerAction: string, hint:
 /** The exchanges just before this input. A connected GM starts every turn without any memory of them. */
 function buildRecentTalkForPrompt(
     playerAction: string, hint: string, policy: PromptBudgetPolicy, specs: readonly PromptContextChunkSpec[], options: GmPromptOptions = {}
-): RecentTalk {
+): RecentTalk & { currentIds: string[] } {
     const state = readGameStateForPrompt() ?? {};
     const history = historyForSecrets();
     const { isPresent } = selectPromptNarrativeContext(state, { playerAction, hint, maxChars: 0, surface: 'gm' });
     const { utterances } = reconcileNarrativeKnowledge(state.narrativeKnowledge, history);
     const names = { ...collectNotedCharacterNames(state), ...collectNpcSelectionMetadata().npcNames };
     // The input is saved before the GM is asked, but the history may not have caught up with the save.
-    const waiting = [history, Array.isArray(state.entries) ? state.entries as typeof history : []]
+    // Then the history ends with something older, perhaps an input that never got a reply: that one is not the current input.
+    const [shown, saved] = [history, Array.isArray(state.entries) ? state.entries as typeof history : []]
         .map((entries) => entries.filter((entry) => entry?.role === 'user' || entry?.role === 'gm').at(-1));
-    return buildRecentTalk(history, {
+    const newest = saved && !history.some((entry) => entry?.id === saved.id) ? saved : shown;
+    const currentIds = newest?.role === 'user' ? [newest.id] : [];
+    const talk = buildRecentTalk(history, {
         utterances,
         withheldIds: absentWhisperEntryIds(history, utterances, isPresent),
         correctedIds: correctedSourceIds(state),
-        currentIds: new Set(waiting.flatMap((entry) => entry?.role === 'user' ? [entry.id] : [])),
-        seenThroughEntryId: options.seenThroughEntryId,
+        currentIds: new Set(currentIds),
+        seenIds: options.seenEntryIds,
         nameOf: (id) => names[id.replace(/^npc:/, '')] ?? id,
         maxTurns: policy.recentTalkTurns,
         maxChars: recentTalkRoom(policy, specs),
     });
+    return { ...talk, currentIds };
 }
 
 function buildMemoryContextForPrompt(
@@ -2174,6 +2183,8 @@ function buildGmPromptChunkSpecsWithMeta(
         inactiveIds: [],
         emptyIds: [],
         orderedIds: [],
+        recentTalkIds: [],
+        currentInputIds: [],
     };
 
     considerPromptChunk(meta, 'gameRules', activation, buildGameRulesPromptContext);
@@ -2241,6 +2252,8 @@ function buildGmPromptChunkSpecsWithMeta(
     considerPromptChunk(meta, 'vision', activation, () => buildVisionContext(policy));
     // Last, next to the player action it leads up to.
     considerPromptChunk(meta, 'recentTalk', activation, () => recentTalk.text);
+    meta.recentTalkIds = [...recentTalk.sentIds];
+    meta.currentInputIds = recentTalk.currentIds;
 
     return meta;
 }
@@ -2558,6 +2571,8 @@ function buildProductionPromptAssemblyInternal(
         selectedSpecs,
         policy,
         shadowReport,
+        toldEntryIds: [...candidateMeta.currentInputIds,
+            ...(selectedSpecs.some((spec) => spec.id === 'recentTalk') ? candidateMeta.recentTalkIds : [])],
     };
 }
 

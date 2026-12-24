@@ -97,6 +97,7 @@ export function buildParlorSafeGameRules(options: Pick<ParlorPromoteOptions, 'en
         backgroundSimulation: false,
         autoLorebookGrowth: false,
         enableNpcRegistry: false,
+        npcInitiative: 'subtle',
         enableWorldForge: options.enableWorldForge === true,
         enableEmergentSimulation: false,
         simIntervalTurns: 5,

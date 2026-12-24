@@ -57,6 +57,10 @@ export interface NormalizedControlFields {
     narrativeChapterSummary: StyleSwitch;
 }
 
+/** How often people act first: letters and visits from others, short talk among companions. */
+export const INITIATIVE_LEVELS = ['off', 'subtle', 'normal', 'frequent'] as const;
+export type InitiativeLevel = typeof INITIATIVE_LEVELS[number];
+
 const PRESET_FLAGS: Record<Exclude<ControlPreset, 'legacy'>, ControlFlags> = {
     manual: { dialogue: false, thought: false, body: false, daily: false, romance: false, decision: false },
     standard: { dialogue: false, thought: false, body: true, daily: true, romance: false, decision: false },

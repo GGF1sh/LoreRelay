@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
 import * as fs from 'fs';
@@ -341,6 +342,7 @@ async function writeRestoredGameState(
     }
     if (current.narrativeMemory) newState.narrativeMemory = reconcileNarrativeMemory(current.narrativeMemory, getGameEntryHistory());
     if (current.narrativeKnowledge) newState.narrativeKnowledge = reconcileNarrativeKnowledge(current.narrativeKnowledge, getGameEntryHistory());
+    if (current.narrativeInitiative) newState.narrativeInitiative = reconcileNarrativeInitiative(current.narrativeInitiative, getGameEntryHistory());
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -536,7 +538,7 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     const current = statePath ? readGameStateFromDisk(statePath) : null;
     const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
         'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge']);
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative']);
     if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
         || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
         || fs.existsSync(path.join(ws, 'characters')) || fs.existsSync(path.join(ws, 'settlements'))) {

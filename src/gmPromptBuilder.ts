@@ -41,6 +41,7 @@ import {
 } from './skillScriptRunner';
 import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
+import { formatInitiativePrompt, initiativeParty, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { previewMarketTravel } from './deterministicMarketTravel';
@@ -288,6 +289,7 @@ const CATEGORY_BUDGET_SHADOW_CATEGORY_BY_CHUNK_ID: Readonly<Record<string, Conte
     narrativeTime: 'system_rules',
     director: 'current_scene',
     partyDirector: 'current_scene',
+    initiative: 'current_scene',
     travelEncounters: 'current_scene',
     livingWorldTravel: 'current_scene',
     summary: 'relevant_memories',
@@ -839,6 +841,31 @@ function buildPartyDirectorPromptContext(): string {
 
 function buildPartyDirectorPromptContextReadOnly(): string {
     return buildPartyDirectorPromptContextFromData(loadPartyDirectorReadOnly(), loadCharacterByIdReadOnly);
+}
+
+function getActiveCharacterIdReadOnly(): string | undefined {
+    const charDir = tryGetCharactersDirReadOnly();
+    const file = charDir ? path.join(charDir, 'active_character.txt') : '';
+    return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : undefined;
+}
+
+/** What people could do on their own in the coming reply. Reads only, so the Inspector shows what will be sent. */
+function buildInitiativePromptContext(playerAction: string): string {
+    const level = loadGameRules().npcInitiative ?? 'off';
+    if (level === 'off') { return ''; }
+    const state = readGameStateForPrompt();
+    if (!state) { return ''; }
+    const director = loadPartyDirectorReadOnly();
+    const members = getPartyIdsReadOnly().map((id) => ({ id, char: loadCharacterByIdReadOnly(id) }));
+    return formatInitiativePrompt(offerInitiative(state, playerAction, {
+        level,
+        ...collectNpcSelectionMetadata(),
+        ...initiativeParty(members, getActiveCharacterIdReadOnly()),
+        mutedIds: Object.entries(director?.members ?? {}).filter(([, member]) => member.muted).map(([id]) => id),
+        companionTalk: director?.global.npcBanterEnabled !== false,
+        worldDay: isWorldStateEnabled() ? loadWorldState()?.worldTurn : undefined,
+        history: getGameEntryHistory() as InitiativeContext['history'],
+    }));
 }
 
 function formatTravelEncounterLine(enc: TravelEncounter): string {
@@ -1854,6 +1881,7 @@ function buildInspectorPromptAssembly(
 
     considerInspectorChunk('party', 'Party', () => buildPartyPromptContextReadOnly(policy));
     considerInspectorChunk('partyDirector', 'Party Director', buildPartyDirectorPromptContextReadOnly);
+    considerInspectorChunk('initiative', 'People Acting First', () => buildInitiativePromptContext(playerAction));
 
     if (ws) {
         considerInspectorChunk('memory', 'Memory Bank', () => buildMemoryContextForPrompt(ws, playerAction, hint, policy));
@@ -2099,6 +2127,7 @@ function buildGmPromptChunkSpecsWithMeta(
 
     considerPromptChunk(meta, 'party', activation, () => buildPartyPromptContext(policy));
     considerPromptChunk(meta, 'partyDirector', activation, buildPartyDirectorPromptContext);
+    considerPromptChunk(meta, 'initiative', activation, () => buildInitiativePromptContext(playerAction));
 
     if (ws) {
         considerPromptChunk(meta, 'memory', activation, () => buildMemoryContextForPrompt(ws, playerAction, hint, policy));

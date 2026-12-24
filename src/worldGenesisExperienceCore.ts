@@ -20,10 +20,10 @@ export function normalizeWorldGenesisExperience(raw: unknown): WorldGenesisExper
 }
 
 export function worldGenesisRules(experience?: WorldGenesisExperience): Partial<GameRules> {
-    if (!experience) return { enableWorldForge: true, enableNpcRegistry: true };
+    if (!experience) return { enableWorldForge: true, enableNpcRegistry: true, npcInitiative: 'subtle' };
     const f = experience.features;
     return {
-        enableWorldForge: true, enableNpcRegistry: true,
+        enableWorldForge: true, enableNpcRegistry: true, npcInitiative: 'subtle',
         enableCommerce: f.commerce, enableCommerceUi: f.commerce,
         enableFactionReputation: f.reputation, enableTravelEncounters: f.encounters,
         enableNpcAgency: f.npcAgency, enableNpcRelationships: f.relationships,

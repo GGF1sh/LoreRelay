@@ -1433,6 +1433,15 @@
         <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
       </select>
 
+      <label for="gr-npc-initiative" data-i18n="webview.gameRules.npcInitiative">People act on their own</label>
+      <select id="gr-npc-initiative" class="img-gen-input" data-field="npcInitiative">
+        <option value="off" data-i18n="webview.gameRules.initiativeOff" selected>Off</option>
+        <option value="subtle" data-i18n="webview.gameRules.initiativeSubtle">Now and then</option>
+        <option value="normal" data-i18n="webview.gameRules.initiativeNormal">Sometimes</option>
+        <option value="frequent" data-i18n="webview.gameRules.initiativeFrequent">Often</option>
+      </select>
+      <p class="img-gen-hint" data-i18n="webview.gameRules.initiativeHint">Someone you made a promise to may write or drop by, and companions chat while you rest or travel. Whispered secrets are never used.</p>
+
       <div class="img-gen-row" style="align-items: center;">
         <label for="gr-enable-rpg" data-i18n="webview.gameRules.enableRpg">Enable RPG Mechanics (HP/MP)</label>
         <input type="checkbox" id="gr-enable-rpg" data-field="enableRpgMechanics" />

@@ -133,6 +133,7 @@ export interface GameStateDirector {
 export interface GameState {
     narrativeMemory?: import('../narrativeMemoryCore').NarrativeMemory;
     narrativeKnowledge?: import('../narrativeKnowledgeCore').NarrativeKnowledge;
+    narrativeInitiative?: import('../narrativeInitiativeCore').NarrativeInitiative;
     entries: GameEntry[];
     status?: GameStatus;
     options?: string[];

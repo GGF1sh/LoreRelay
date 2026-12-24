@@ -3,9 +3,11 @@
 import { CHARACTER_ID_PATTERN } from './characterId';
 import { normalizeWorldPacing, type WorldPacingSettings } from './worldPacingCore';
 import {
+    INITIATIVE_LEVELS,
     normalizeControlFields,
     type ControlChoice,
     type ControlPreset,
+    type InitiativeLevel,
     type StyleDensity,
     type StylePace,
     type StyleRatio,
@@ -25,6 +27,8 @@ export type EconomyProfile = 'abundant' | 'plentiful' | 'normal' | 'scarce' | 'b
 
 export interface GameRules {
     narrativeMemoryMode?: 'auto' | 'review';
+    /** Off when absent, so older adventures keep their prompts. */
+    npcInitiative?: InitiativeLevel;
     protagonistControl?: ControlPreset;
     controlDialogue?: ControlChoice;
     controlThought?: ControlChoice;
@@ -118,6 +122,7 @@ export interface GameRules {
 
 export const DEFAULT_GAME_RULES: GameRules = {
     narrativeMemoryMode: 'auto',
+    npcInitiative: 'off',
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
     controlThought: 'inherit',
@@ -339,6 +344,7 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
     const normalized: GameRules = {
         narrativeMemoryMode: src.narrativeMemoryMode === 'review' || src.narrativeMemoryMode === 'auto'
             ? src.narrativeMemoryMode : base.narrativeMemoryMode ?? 'auto',
+        npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),

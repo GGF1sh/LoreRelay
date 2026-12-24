@@ -567,6 +567,17 @@
             "on",
             "off"
           ]
+        },
+        "npcInitiative": {
+          "type": "string",
+          "default": "off",
+          "description": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。",
+          "enum": [
+            "off",
+            "subtle",
+            "normal",
+            "frequent"
+          ]
         }
       },
       "required": []

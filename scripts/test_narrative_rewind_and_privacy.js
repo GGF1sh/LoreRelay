@@ -95,6 +95,17 @@ async function main() {
         assert.deepEqual(beliefs(state), [SECRET]);
         h.done();
     }
+    // 1a. A visit or a letter is forgotten with the turn that told of it, and only then.
+    {
+        const visited = threeTurns();
+        visited.narrativeInitiative = { version: 1, events: [
+            { turnId: 'turn-1', kind: 'talk', topic: 'daily', quote: 'ミナは頷いた' }, { turnId: 'turn-3', kind: 'contact', personId: 'npc:npc_ren', quote: '星がきれいだ' },
+        ] };
+        const h = harness(visited);
+        await h.handlers.handleUndoLastTurn();
+        assert.deepEqual(h.read().narrativeInitiative.events.map(e => e.turnId), ['turn-1']);
+        h.done();
+    }
     // 1b. An undone whisper leaves no trace, an unanswered line goes with the turn before it, and the first turn can be undone.
     {
         const whispered = threeTurns();

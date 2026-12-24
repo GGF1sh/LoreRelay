@@ -28,6 +28,7 @@ import { t } from './i18n';
 import { commitGameState } from './stateManager';
 import { appendNarrativeProposals } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
+import { applyInitiativeReport, initiativeParty } from './narrativeInitiativeCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { loadGameRules } from './gameRules';
@@ -722,6 +723,10 @@ export function processTurnResult(
         const hostKnowledge = Object.prototype.hasOwnProperty.call(state, 'narrativeKnowledge')
             ? state.narrativeKnowledge
             : undefined;
+        // The offer was made from these. Later steps replace or extend them.
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeMemory: state.narrativeMemory,
+            narrativeKnowledge: state.narrativeKnowledge, world: state.world,
+            entries: Array.isArray(state.entries) ? [...state.entries] : [] };
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
 
@@ -854,6 +859,15 @@ export function processTurnResult(
         );
         if (knowledge) commitState.narrativeKnowledge = knowledge;
         else delete commitState.narrativeKnowledge;
+        const initiative = applyInitiativeReport(beforeInitiative, commitState, turnResult.initiative, turnResult.turnId, {
+            level: loadGameRules().npcInitiative ?? 'off',
+            npcNames: loadGameRules().enableNpcRegistry
+                ? Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, npc]) => [id, npc.name])) : {},
+            ...initiativeParty(getPartyMemberIds().map((id) => ({ id, char: loadCharacterById(id) })), getActiveCharacterId()),
+            worldDay: worldState?.worldTurn,
+        });
+        if (initiative) commitState.narrativeInitiative = initiative;
+        else delete commitState.narrativeInitiative;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

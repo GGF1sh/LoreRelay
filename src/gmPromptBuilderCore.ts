@@ -519,6 +519,7 @@ export const PROMPT_CHUNK_PRIORITIES: Record<string, number> = {
     summary: 85,
     party: 80,
     partyDirector: 75,
+    initiative: 74,
     travelEncounters: 70,
     livingWorldTravel: 72,
     worldState: 68,

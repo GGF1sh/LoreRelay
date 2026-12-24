@@ -18,6 +18,8 @@ export interface NarrativeRecord {
     status: 'open' | 'fulfilled' | 'broken' | 'cancelled';
     targetId?: string; due?: { clock: 'world'; value: number }; locationId?: string;
     needsIdentity?: boolean;
+    /** Who gave the promise. Absent in records made before 1.93. */
+    promisedBy?: 'player' | 'npc';
     /** Was accepted, then its evidence changed. It still hides the version it replaced. */
     demoted?: true;
 }
@@ -49,6 +51,7 @@ export function readNarrativeMemory(raw: unknown): NarrativeMemory {
                 ? { due: { clock: 'world', value: r.due.value } } : {}),
             ...(text(r.locationId) ? { locationId: text(r.locationId, 100) } : {}),
             ...(r.needsIdentity === true ? { needsIdentity: true } : {}),
+            ...(r.promisedBy === 'player' || r.promisedBy === 'npc' ? { promisedBy: r.promisedBy } : {}),
             ...(r.approval === 'pending' && r.demoted === true ? { demoted: true as const } : {}) });
     }
     return { format: 1, records };
@@ -114,6 +117,8 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
         person ??= { id: 'story:' + id, name: text(p.personName, 100) };
         // Only the person who heard a whisper can remember it.
         if (scope === 'whisper' && person.id !== source.utterance?.targetId) continue;
+        // An update does not change whose promise it is.
+        const promisedBy = prior ? prior.promisedBy : p.kind === 'promise' && (p.promisedBy === 'player' || p.promisedBy === 'npc') ? p.promisedBy : undefined;
         const due = object(p.due);
         // A numeric deadline requires an exact quoted deadline, rather than an inferred date.
         const hasDue = due.clock === 'world' && Number.isSafeInteger(due.value) && due.value >= 0
@@ -127,7 +132,8 @@ export function appendNarrativeProposals(state: Record<string, any>, proposals: 
             status: prior && ['fulfilled', 'broken', 'cancelled'].includes(p.status) ? p.status : 'open',
             ...(prior ? { targetId: prior.id } : {}), ...(hasDue ? { due: { clock: 'world', value: due.value } as const } : {}),
             ...(text(state.world?.currentLocationId) ? { locationId: state.world.currentLocationId } : {}),
-            ...(sameName ? { needsIdentity: true } : {}) });
+            ...(sameName ? { needsIdentity: true } : {}),
+            ...(promisedBy ? { promisedBy } : {}) });
     }
     return memory;
 }

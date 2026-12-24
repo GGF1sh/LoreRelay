@@ -97,6 +97,8 @@ export interface TurnResultMetadata {
 export interface TurnResult {
     narrativeMemoryProposals?: unknown[];
     narrativeKnowledgeProposals?: unknown[];
+    /** Which offered event the reply used: {id, quote}. */
+    initiative?: unknown;
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];

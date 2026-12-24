@@ -81,7 +81,7 @@ def ids(entries):
 # Two lines waiting for one reply: the reply may tell of either.
 two = [user(1, "手紙をなくした", "whisper"), user(2, "歩く"), gm(2, "手紙のことを思う。"), user(3, "眠る"), gm(3, "朝が来た。")]
 assert ids(memory_common.open_entries(two)) == ["user-2", "user-3", "turn-3"]
-assert ids(memory_common.open_entries([gm(1, "手紙"), user(2, "眠る"), gm(2, "朝")], True)) == ["user-2", "turn-2"]
+assert ids(memory_common.open_entries([gm(1, "手紙"), user(2, "眠る"), gm(2, "朝")], (True, False))) == ["user-2", "turn-2"]
 
 with tempfile.TemporaryDirectory(prefix="lr-saga-") as tmp:
     ws = Path(tmp)
@@ -124,6 +124,17 @@ with tempfile.TemporaryDirectory(prefix="lr-saga-") as tmp:
     assert archive_saga.archive_saga("ollama", ws, turns=5, min_entries=5)
     assert "手紙" not in sent[0]
 
+    # An answered whisper at the end of a chapter does not hide what comes after it.
+    chapter(1, [user(1, "歩く"), gm(1, "道"), user(2, "手紙", "whisper"), gm(2, "手紙")])
+    chapter(2, [user(3, "歩く"), gm(3, "道")])
+    put("sagas/index.json", {"chapters": ["chapter-001", "chapter-002"], "nextChapter": 3})
+    put("game_history.json", [m for n in range(4, 11) for m in (user(n, "歩く"), gm(n, f"公開{n}"))])
+    assert told() == ["本文2"], told()
+    sent.clear()
+    put("sagas/index.json", {"chapters": ["chapter-001"], "nextChapter": 3})
+    assert archive_saga.archive_saga("ollama", ws, turns=6, min_entries=5)
+    assert all(f"公開{n}" in sent[0] for n in (4, 5, 6)), sent[0]
+
     # Without its source log nobody can know what an old chapter retells. One written by hand names no messages.
     put("game_history.json", [])
     chapter(5, [user(4, "歩く"), gm(4, "道")])
@@ -145,6 +156,10 @@ with tempfile.TemporaryDirectory(prefix="lr-saga-") as tmp:
     assert told() == ["本文1"], "restored to an earlier point"
     put("game_history.json", [gm(0, "開幕")])
     assert told() == [], "a new adventure"
+    put("game_history.json", [{**gm(0, "開幕"), "id": "quickstart-opening"}, user(9, "歩く")])
+    assert told() == [], "a new adventure that begins in another way"
+    put("sagas/index.json", {"chapters": None})
+    assert told() == []
     chapter(3, [gm(0, "開幕"), user(1, "泳ぐ"), gm(1, "海")])
     put("sagas/index.json", {"chapters": ["chapter-001", "chapter-002", "chapter-003"], "nextChapter": 4})
     put("game_history.json", [user(2, "泳ぐ"), gm(2, "海")])

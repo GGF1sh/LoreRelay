@@ -207,13 +207,14 @@ interface LiveChapter { chapter: SagaChapter; ids: Set<string>; log?: LogEntry[]
 /**
  * Chapters of the present adventure with their source logs, oldest first. When a new adventure starts in the same
  * folder, or an earlier point is restored, message IDs come up again: what was made into chapters from there on is no
- * longer part of it. Only reads, and only from the chapters' own folder. Same rule as live_chapters in memory_common.py.
+ * longer part of it. An opening ("scenario-opening", "quickstart-opening") always begins an adventure. Only reads, and only from the chapters' own folder. Same rule as live_chapters in memory_common.py.
  */
 function liveChapters(ws: string): LiveChapter[] {
     const index = readJsonFile<{ chapters?: string[] }>(path.join(ws, 'sagas', 'index.json'));
     let live: LiveChapter[] = [];
     const forgetFrom = (ids: ReadonlySet<string>): void => {
-        const at = live.findIndex((c) => [...c.ids].some((id) => ids.has(id)));
+        const begins = [...ids].some((id) => id.endsWith('-opening'));
+        const at = live.findIndex((c) => begins || [...c.ids].some((id) => ids.has(id)));
         if (at >= 0) { live = live.slice(0, at); }
     };
     for (const raw of Array.isArray(index?.chapters) ? index.chapters : []) {
@@ -232,25 +233,22 @@ function liveChapters(ws: string): LiveChapter[] {
 
 const isPrivateLine = (entry: LogEntry): boolean => ['whisper', 'thought', 'covert'].includes(entry.utterance?.scope ?? '');
 
-/** Whether the reply that comes next would answer a private line. More than one line can wait for the same reply. */
-function endsInPrivate(log: readonly LogEntry[]): boolean {
-    let at = log.length - 1;
-    while (at >= 0 && log[at].role !== 'user') { at -= 1; }
-    for (; at >= 0 && log[at].role !== 'gm'; at -= 1) {
-        if (isPrivateLine(log[at])) { return true; }
-    }
-    return false;
-}
-
 /**
- * GMに送ってよい章の一覧。Chapters written before 1.95 may retell a whisper, and a chapter is sent no matter who is
- * at the scene. Their source log tells; without it nobody can know.
+ * GMに送ってよい章の一覧。Chapters written before 1.95 may retell a whisper or the reply to one, and a chapter is sent
+ * no matter who is at the scene. Their source log tells; without it nobody can know.
  */
 function listSagaChapters(ws: string): SagaChapter[] {
-    let before = false;
+    // A private line was said, and it has been answered. More than one line can wait for the same reply.
+    let asked = false, answered = false;
     return liveChapters(ws).filter(({ chapter, ids, log }) => {
-        const secret = before || (log ? log.some(isPrivateLine) : ids.size > 0);
-        before = endsInPrivate(log ?? []);
+        let secret = !log && ids.size > 0;
+        if (!log) { asked = false; }
+        for (const entry of log ?? []) {
+            if (entry.role !== 'user' && entry.role !== 'gm') { continue; }
+            if (entry.role === 'user') { asked = isPrivateLine(entry) || (asked && !answered); }
+            answered = entry.role === 'gm';
+            secret ||= asked;
+        }
         return Boolean(chapter.content) && (chapter.openOnly === true || !secret);
     }).map((c) => c.chapter);
 }
@@ -261,10 +259,14 @@ export function archivedMessages(ws: string): Record<string, unknown>[] {
 }
 
 /** Tells the messages that were moved from the log into a chapter from new ones that only took up an old ID. */
-export function archivedEntryTest(ws: string): (entry: { id?: unknown; content?: unknown }) => boolean {
+export function archivedEntryTest(ws: string): (entry: { id?: unknown; content?: unknown; editedAt?: unknown }) => boolean {
     const live = liveChapters(ws);
-    const said = new Map(live.flatMap((c) => c.log ?? []).map((e) => [String(e.id), e.content]));
-    return ({ id, content }) => said.has(String(id)) ? said.get(String(id)) === content : live.some((c) => c.ids.has(String(id)));
+    const said = new Map(live.flatMap((c) => c.log ?? []).map((e) => [String(e.id), e]));
+    return ({ id, content, editedAt }) => {
+        const was = said.get(String(id));
+        // The player can edit a message on the screen after it became part of a chapter. The source log keeps the old words.
+        return was ? was.content === content || (editedAt !== undefined && editedAt !== was.editedAt) : live.some((c) => c.ids.has(String(id)));
+    };
 }
 
 // ── 公開 API ──────────────────────────────────────────────────

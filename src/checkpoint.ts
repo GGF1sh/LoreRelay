@@ -176,7 +176,7 @@ export function truncateHistoryToGmEntry(
  * Messages of the save that are older than the log. A chapter takes them out of the log only: memories and
  * promises still point at them, so they are neither undone nor new.
  */
-export function entriesBeforeHistory<T extends { id?: unknown; content?: unknown }>(
+export function entriesBeforeHistory<T extends { id?: unknown; content?: unknown; editedAt?: unknown }>(
     entries: readonly T[], history: readonly { id: string }[], archivedTest: () => (entry: T) => boolean,
 ): T[] {
     if (history.length === 0) {

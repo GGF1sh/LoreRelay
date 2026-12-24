@@ -23,8 +23,8 @@ from bridge_llm import complete_text
 from memory_common import (
     SAGA_FORMAT,
     SAGA_INDEX_FORMAT,
+    asked_before_log,
     load_saga_index,
-    log_follows_private,
     open_entries,
     rebuild_memory_index,
     sagas_dir,
@@ -88,14 +88,14 @@ def archive_saga(
 
     # A reply stays with the line it answers, and a chapter needs something that may be retold.
     # The newest messages stay in the log, and so does a line that still waits for its reply.
-    before = log_follows_private(cwd)
+    asked = asked_before_log(cwd)
     end, most = min(turns, len(valid)), max(min(turns, len(valid)), len(valid) - 4)
-    while end < most and (valid[end - 1].get("role") == "user" or len(open_entries(valid[:end], before)) < 3):
+    while end < most and (valid[end - 1].get("role") == "user" or len(open_entries(valid[:end], asked)) < 3):
         end += 1
     while end > 0 and valid[end - 1].get("role") == "user":
         end -= 1
     batch = valid[:end]
-    retold = open_entries(batch, before)
+    retold = open_entries(batch, asked)
     if len(retold) < 3:
         print("Not enough entries in archive batch.")
         return False

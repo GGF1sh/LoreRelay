@@ -166,7 +166,7 @@ async function main() {
         assert.match(buildSagaPromptContext(root), /港で朝を迎えた/, 'nothing private in it');
         const { archivedMessages, archivedEntryTest } = require(path.join(out, 'memoryBank'));
         assert.deepEqual(archivedMessages(root).map(e => e.id), ['user-1', 'turn-1']);
-        assert.deepEqual([state.entries[1], { ...state.entries[1], content: '別の話' }, state.entries[5]].map(archivedEntryTest(root)), [true, false, false]);
+        assert.deepEqual([state.entries[1], { ...state.entries[1], content: '別の話' }, { ...state.entries[1], content: '直した話', editedAt: '2026-12-24' }, state.entries[5]].map(archivedEntryTest(root)), [true, false, true, false]);
         const log = path.join(root, 'game_history.json');
         fs.writeFileSync(log, JSON.stringify([{ ...state.entries[1], content: '新しい冒険' }]));
         assert.equal(buildSagaPromptContext(root), '', 'a chapter of another adventure');
@@ -179,6 +179,14 @@ async function main() {
         fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-002.json'), JSON.stringify([{ ...state.entries[3], id: 'turn-9' }]));
         fs.writeFileSync(path.join(root, 'sagas', 'index.json'), JSON.stringify({ chapters: ['chapter-001', 'chapter-002'] }));
         assert.equal(buildSagaPromptContext(root), '', 'its first reply answers a whisper of the chapter before');
+        const second = path.join(root, 'sagas', 'verbatim', 'chapter-002.json');
+        fs.writeFileSync(second, JSON.stringify([{ ...state.entries[3], id: 'turn-8' }, { ...state.entries[0], id: 'user-9' }, { ...state.entries[1], id: 'turn-9' }]));
+        assert.equal(buildSagaPromptContext(root), '', 'also when open talk follows');
+        fs.writeFileSync(path.join(root, 'sagas', 'verbatim', 'chapter-001.json'), JSON.stringify(state.entries.slice(2, 4)));
+        fs.writeFileSync(second, JSON.stringify([{ ...state.entries[0], id: 'user-9' }, { ...state.entries[1], id: 'turn-9' }]));
+        assert.match(buildSagaPromptContext(root), /返事の章/, 'an answered whisper hides nothing after it');
+        fs.writeFileSync(log, JSON.stringify([{ ...state.entries[1], id: 'quickstart-opening' }]));
+        assert.equal(buildSagaPromptContext(root), '', 'an adventure that begins in another way');
         fs.rmSync(root, { recursive: true, force: true });
     }
     // 1a. A visit or a letter is forgotten with the turn that told of it, and only then.

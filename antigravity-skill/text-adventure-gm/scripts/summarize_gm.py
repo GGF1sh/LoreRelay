@@ -29,7 +29,7 @@ except ImportError:
         return out
 
 
-from memory_common import log_follows_private, open_entries
+from memory_common import asked_before_log, open_entries
 
 
 def call_grok(prompt: str, cwd: Path) -> str:
@@ -158,7 +158,7 @@ def summarize(provider: str, cwd: Path):
         return
         
     text_to_summarize = ""
-    for entry in open_entries(history, log_follows_private(cwd)):
+    for entry in open_entries(history, asked_before_log(cwd)):
         if entry.get("content"):
             role = entry.get("sender", entry.get("role", "Unknown"))
             text_to_summarize += f"{role}: {entry['content']}\n\n"

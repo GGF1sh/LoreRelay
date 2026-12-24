@@ -242,6 +242,19 @@ assert.equal(read().entries.at(-1).id, 'turn-17', 'a wrong report does not lose 
     assert.equal(read().narrativeInitiative.events.length, 1);
     assert.equal(read().narrativeInitiative.events[0].due, undefined);
 
+    // The reply itself moves the world from day 10 to day 19. The offer was made on day 10, when day 20 was not near.
+    rules({ npcInitiative: 'normal', enableWorldForge: true, enableEmergentSimulation: true });
+    const sample = name => JSON.parse(fs.readFileSync(path.join(__dirname, '../sample-scenarios/trade-routes', name), 'utf8'));
+    write('world_forge.json', sample('world_forge.json')); write('world_state.json', sample('world_state.json'));
+    write('game_state.json', dated); write('game_history.json', dated.entries); sync.setGameEntryHistory(dated.entries);
+    assert.match(prompt.buildGmPromptContext(REST), /by world day 20; today is 10/);
+    accept('turn-24', { initiative: { id: contact.id, quote: 'ミナさんからだよ' }, elapsedWorldTurns: 9 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ws, 'world_state.json'), 'utf8')).worldTurn, 19);
+    assert.equal(read().narrativeInitiative.events.length, 1);
+    assert.equal(read().narrativeInitiative.events[0].due, undefined, 'the day of the offer counts');
+    for (const name of ['world_forge.json', 'world_state.json']) fs.rmSync(path.join(ws, name));
+    rules({ npcInitiative: 'normal' });
+
     // An unreadable file costs the record, not the turn.
     const active = path.join(ws, 'characters', 'active_character.txt');
     fs.rmSync(active, { force: true }); fs.mkdirSync(active);

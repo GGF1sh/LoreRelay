@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [1.93.0] - 2026-12-24
+
 ### Fixed
 - A whispered secret, and the GM's own notes about a person, are no longer sent to the GM while nobody who heard it can be at the scene. They come back when that person is addressed, is at the same place, travels along, or is part of the current talk.
 - Git Timeline: a turn is committed after its reply is in the history, not before, and the commit names the reply. Branching finds the right turn after an undo, works while other files in the folder have changes, and saves the current timeline before leaving it. World and settlement files and chapter summaries belong to the timeline, the player's own files do not. The open screen and the GM session follow the change, and it waits while a reply is in progress. Timelines from older versions still work.

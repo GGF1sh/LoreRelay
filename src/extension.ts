@@ -112,7 +112,7 @@ import {
 } from './utteranceScopeCore';
 import { tryExecuteDebugScenarioCommand } from './debugScenarioRunner';
 import { initOocSidekick, generateOocCommentary } from './oocSidekick';
-import { commitTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
+import { commitTurn, latestGmTurnId, waitForSavedTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
 import {
     disposeGameStateWatcher,
     initGameStateSync,
@@ -1574,6 +1574,7 @@ async function handleAcceptedPlayerInput(
                     return;
                 }
 
+                const turnBefore = latestGmTurnId();
                 const ok = await invokeGmBridge(actionForGm, diceResult.ledger);
                 if (!ok) {
                     if (consumeGmBridgeCancellationRequest()) {
@@ -1582,11 +1583,10 @@ async function handleAcceptedPlayerInput(
                     await fallbackToClipboard(actionForGm, provider);
                     return;
                 }
-                const history = getGameEntryHistory();
-                const turnIndex = history.filter(e => e.role === 'gm').length;
                 const commitInterval = config.get<number>('gitAutoCommitInterval') ?? 1;
-                if (commitInterval > 0 && turnIndex > 0 && (turnIndex % commitInterval === 0)) {
-                    await commitTurn(turnIndex);
+                const turn = commitInterval > 0 ? await waitForSavedTurn(turnBefore) : undefined;
+                if (turn && turn.index % commitInterval === 0) {
+                    await commitTurn(turn.index, turn.id);
                 }
                 generateOocCommentary().catch(console.error);
             },
@@ -1660,9 +1660,24 @@ async function handleExportReplay(raw: unknown): Promise<void> {
     }
 }
 
+/** Not while a reply is awaited or the world changes: that would end up in the other timeline. */
+async function changeTimelineExclusively(change: () => Promise<boolean>): Promise<boolean> {
+    const workspace = getWorkspacePath();
+    if (!workspace) return false;
+    const result = await deterministicWorkspaceMutationGate.run(
+        workspace, { actionKind: 'timeline_restore', requestId: `git-timeline-${Date.now()}` }, change);
+    if (result.status === 'completed') return result.value;
+    if (result.status === 'busy') {
+        vscode.window.showWarningMessage(t('extension.warning.timelineBusy'));
+    } else {
+        vscode.window.showErrorMessage(`LoreRelay: ${result.error instanceof Error ? result.error.message : String(result.error)}`);
+    }
+    return false;
+}
+
 async function handleBranchTimeline(turnId: string): Promise<void> {
     if (!turnId) return;
-    const ok = await branchFromTurn(turnId);
+    const ok = await changeTimelineExclusively(() => branchFromTurn(turnId));
     if (ok) {
         const picked = await vscode.window.showInformationMessage(
             t('extension.info.branchCreated', { turnId }) || `Branched timeline at turn. Reloading workspace to apply.`,
@@ -1696,7 +1711,15 @@ async function sendChronicle(): Promise<void> {
 }
 
 async function handleSwitchGitBranch(branchName: string): Promise<void> {
-    await switchToBranch(branchName);
+    if (!(await changeTimelineExclusively(() => switchToBranch(branchName)))) return;
+    void sendGitTimelineStatus();
+    const picked = await vscode.window.showInformationMessage(
+        `LoreRelay: Switched to ${branchName}. Reload the window to load its game state.`,
+        'Reload Window'
+    );
+    if (picked === 'Reload Window') {
+        await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    }
 }
 
 function startWatchingGameState() {

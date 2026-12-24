@@ -87,6 +87,7 @@
   "extension.worldMap.pickProfilePlaceholder": "ChatGPT / Gemini / Grok / Claude、または ComfyUI",
   "extension.info.applyVehicleMigrationSuccess": "vehicle_state 移行を適用しました。バックアップ: {backup}",
   "extension.info.archiveSuggest": "冒険ログが {count} ターンに達しました（推奨閾値 {threshold}）。章をアーカイブしますか？",
+  "extension.warning.timelineBusy": "GMの返事待ちか、別の変更の途中です。終わってから世界線を切り替えてください。",
   "extension.info.branchCreated": "{turnId} から世界線を分岐させました。ワークスペースをリロードします...",
   "extension.info.bulkWorldSimDone": "World simulation advanced: turn {start} → {end} ({events} events emitted).",
   "extension.info.characterDeleted": "キャラクターを削除しました。",

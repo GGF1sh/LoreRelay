@@ -16,6 +16,7 @@ export interface MemoryChunk {
     pairedReplyId?: string;
     /** Adjacent answered dialogue can correct this excerpt; not part of retrieval scoring. */
     followingExchange?: string;
+    followingEntryId?: string;
     /** Latest visible edit in this live history pair; never sourced from an index. */
     editedAt?: string;
 }
@@ -305,6 +306,7 @@ export function loadMemoryChunks(ws: string): MemoryChunk[] {
                 source: 'history',
                 pairedReplyId: reply && next.id ? 'history:' + next.id : undefined,
                 followingExchange,
+                followingEntryId: followingExchange && followUser.id ? String(followUser.id) : undefined,
                 editedAt,
                 label: `${entry.sender || entry.role || 'GM'} (${entry.id || '?'}, history entry ${hist.length - recent.length + index + 1}${editedAt ? `, user-edited ${editedAt}` : ''})`,
                 text: reply ? `[Player statement/question]\n${content}\n[GM reply — ${next.id || '?'}]\n${reply}` : content

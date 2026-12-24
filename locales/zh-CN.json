@@ -153,6 +153,7 @@
   "extension.worldMap.pickProfilePlaceholder": "ChatGPT / Gemini / Grok / Claude，或 ComfyUI",
   "extension.info.applyVehicleMigrationSuccess": "vehicle_state 迁移已应用。备份：{backup}",
   "extension.info.archiveSuggest": "冒险日志已达 {count} 回合（建议阈值 {threshold}）。归档一章？",
+  "extension.warning.timelineBusy": "正在等待GM回复或进行其他更改。请在完成后再切换时间线。",
   "extension.info.branchCreated": "已从 {turnId} 分支时间线。正在重新加载工作区...",
   "extension.info.bulkWorldSimDone": "World simulation advanced: turn {start} → {end} ({events} events emitted).",
   "extension.info.characterDeleted": "角色已删除。",

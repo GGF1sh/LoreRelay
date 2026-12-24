@@ -131,11 +131,12 @@ function run() {
     assert(!h.buttons.some((button) => button.classList.contains('profile-parlor-hidden')), 'leaving Parlor restores normal availability');
 
     const clampSource = bootstrap.slice(bootstrap.indexOf('function clampStatusPaneWidth'), bootstrap.indexOf("window.addEventListener('DOMContentLoaded'", bootstrap.indexOf('function clampStatusPaneWidth')));
-    const clampContext = vm.createContext({ Number, Math });
+    const clampContext = vm.createContext({ Number, Math, window: { innerWidth: 1200 } });
     vm.runInContext(`${clampSource}; this.clamp = clampStatusPaneWidth;`, clampContext, { filename: bootstrapPath });
-    assert.strictEqual(clampContext.clamp(0), 60, 'zero persisted width is clamped to the existing minimum');
+    assert.strictEqual(clampContext.clamp(0), 320, 'zero persisted width falls back to the default');
+    assert.strictEqual(clampContext.clamp(10), 280, 'tiny persisted width is clamped to the existing minimum');
     assert.strictEqual(clampContext.clamp('invalid'), 320, 'invalid persisted width falls back safely');
-    assert.strictEqual(clampContext.clamp(9999), 800, 'oversized persisted width is clamped to the existing maximum');
+    assert.strictEqual(clampContext.clamp(9999), 504, 'oversized persisted width is clamped to the existing maximum');
 
     console.log('Parlor right-pane Webview regression tests passed.');
 }

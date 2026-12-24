@@ -216,7 +216,7 @@ async function main() {
         w.done();
         // Git Timeline ignores runtime/. The history must be committed with the notes it belongs to.
         assert.equal(memo.PROFILE_MEMO_JOURNAL_FILE.includes('/runtime/'), false);
-        assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'gitManager.ts'), 'utf8'), /'characters\/',\s+PROFILE_MEMO_JOURNAL_FILE,/);
+        assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'gitManager.ts'), 'utf8'), /'characters',\s+PROFILE_MEMO_JOURNAL_FILE,/);
     }
     // 1d. Cancelled sends before the answered one go too, and a hand-written correction of an earlier turn stays.
     {

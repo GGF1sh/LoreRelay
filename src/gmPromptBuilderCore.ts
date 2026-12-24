@@ -67,6 +67,8 @@ export interface PromptBudgetPolicy {
     sagaChars: number;
     memoryMatches: number;
     memoryChars: number;
+    recentTalkTurns: number;
+    recentTalkChars: number;
     loreMatches: number;
     loreChars: number;
     partyFieldChars: number;
@@ -94,6 +96,8 @@ const PROMPT_BUDGET_PRESETS: Record<ResolvedPromptBudgetMode, Omit<PromptBudgetP
         sagaChars: 1600,
         memoryMatches: 2,
         memoryChars: 900,
+        recentTalkTurns: 3,
+        recentTalkChars: 2400,
         loreMatches: 3,
         loreChars: 900,
         partyFieldChars: 800,
@@ -119,6 +123,8 @@ const PROMPT_BUDGET_PRESETS: Record<ResolvedPromptBudgetMode, Omit<PromptBudgetP
         sagaChars: 3200,
         memoryMatches: 3,
         memoryChars: 1600,
+        recentTalkTurns: 4,
+        recentTalkChars: 4000,
         loreMatches: 5,
         loreChars: 1600,
         partyFieldChars: 1400,
@@ -144,6 +150,8 @@ const PROMPT_BUDGET_PRESETS: Record<ResolvedPromptBudgetMode, Omit<PromptBudgetP
         sagaChars: 6000,
         memoryMatches: 5,
         memoryChars: 2500,
+        recentTalkTurns: 6,
+        recentTalkChars: 8000,
         loreMatches: 8,
         loreChars: 2500,
         partyFieldChars: 2400,
@@ -504,6 +512,7 @@ export const PROMPT_CHUNK_PRIORITIES: Record<string, number> = {
     gameRules: 100,
     narrativeGuidance: 99,
     narrativeTime: 98,
+    recentTalk: 96,
     campaignKit: 94,
     discoveryLedger: 93,
     campaignJobBoard: 92,
@@ -549,6 +558,12 @@ export const PROMPT_NEVER_EVICT_CHUNK_IDS = [
 
 export function isPromptChunkNeverEvict(id: string): boolean {
     return (PROMPT_NEVER_EVICT_CHUNK_IDS as readonly string[]).includes(id);
+}
+
+/** Room for the recent conversation: its own limit, and at most half of what the never-evicted blocks leave. */
+export function recentTalkRoom(policy: PromptBudgetPolicy, specs: readonly PromptContextChunkSpec[]): number {
+    const pinnedChars = specs.filter((c) => isPromptChunkNeverEvict(c.id)).reduce((sum, c) => sum + c.text.length, 0);
+    return Math.max(0, Math.min(policy.recentTalkChars, Math.floor((policy.targetTokens * 4 - pinnedChars) / 2)));
 }
 
 /** Host-supplied module flags — used to skip inactive prompt chunks before expensive builders run. */

@@ -449,6 +449,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_antigravity_installer_bootstrap.js' },
     { category: 'unit', file: 'test_antigravity_skill_installer.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_absent_whisper_secrets.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_recent_talk_in_prompt.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_narrative_initiative.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_narrative_world.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_narrative_keepsakes.js', consumesCompiledOutput: true },

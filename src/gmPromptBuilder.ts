@@ -7,6 +7,7 @@ import {
     type NarrativeSelectionResult,
 } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { buildRecentTalk, type RecentTalk } from './recentTalkCore';
 import * as fs from 'fs';
 import { recordProfileMemoChanges } from './profileMemoJournal';
 import { CHARACTER_NOTE_PRIVACY } from './memoryBank';
@@ -114,6 +115,7 @@ import {
     evictPromptChunksByBudget,
     clampSimulationPromptModule,
     resolvePromptChunkPriority,
+    recentTalkRoom,
     shouldIncludePromptChunk,
     type PromptChunkActivationContext,
     type PromptContextChunkSpec,
@@ -252,6 +254,11 @@ export interface PromptReceiptAckResult {
     failedTokenIds: string[];
 }
 
+export interface GmPromptOptions {
+    /** The last reply the GM's continued session already holds. Its conversation is not sent again. */
+    seenThroughEntryId?: string;
+}
+
 export interface GmPromptBuilderDeps {
     getPanel: () => vscode.WebviewPanel | undefined;
     onArchiveNow: () => void | Promise<void>;
@@ -301,6 +308,7 @@ const CATEGORY_BUDGET_SHADOW_CATEGORY_BY_CHUNK_ID: Readonly<Record<string, Conte
     combatConsequence: 'recent_events',
     saga: 'relevant_memories',
     memory: 'relevant_memories',
+    recentTalk: 'recent_events',
     lorebook: 'relevant_memories',
     worldForge: 'world_information',
     worldState: 'world_information',
@@ -445,6 +453,7 @@ function buildPromptBudgetLimitSpecs(policy: PromptBudgetPolicy): PromptBudgetLi
         { id: 'summary', label: 'Story Synopsis', limitChars: policy.summaryChars },
         { id: 'saga', label: 'Saga Archive', limitChars: policy.sagaChars },
         { id: 'memory', label: 'Memory Bank', limitChars: policy.memoryMatches * policy.memoryChars },
+        { id: 'recentTalk', label: 'Recent Conversation', limitChars: policy.recentTalkChars },
         { id: 'lorebook', label: 'Lorebook', limitChars: policy.loreMatches * policy.loreChars },
         {
             id: 'party',
@@ -636,8 +645,12 @@ function historyForSecrets(): ReturnType<typeof getGameEntryHistory> {
     const ws = getWorkspacePath();
     try {
         const onDisk: unknown = ws ? JSON.parse(fs.readFileSync(path.join(ws, 'game_history.json'), 'utf8')) : [];
-        const known = new Set(inMemory.map((entry) => entry.id));
-        return Array.isArray(onDisk) ? [...(onDisk as typeof inMemory).filter((entry) => entry?.id && !known.has(entry.id)), ...inMemory] : inMemory;
+        if (!Array.isArray(onDisk)) { return inMemory; }
+        // In the order they were said: an older copy in memory must not put its messages after newer ones.
+        const current = new Map(inMemory.map((entry) => [entry.id, entry]));
+        const saved = (onDisk as typeof inMemory).filter((entry) => entry?.id);
+        const savedIds = new Set(saved.map((entry) => entry.id));
+        return [...saved.map((entry) => current.get(entry.id) ?? entry), ...inMemory.filter((entry) => !savedIds.has(entry.id))];
     } catch {
         return inMemory;
     }
@@ -656,7 +669,33 @@ function withoutAbsentSecrets(chunks: MemoryChunk[], playerAction: string, hint:
             ? { ...chunk, followingExchange: undefined, followingEntryId: undefined } : chunk);
 }
 
-function buildMemoryContextForPrompt(ws: string, playerAction: string, hintText: string, policy: PromptBudgetPolicy): string {
+/** The exchanges just before this input. A connected GM starts every turn without any memory of them. */
+function buildRecentTalkForPrompt(
+    playerAction: string, hint: string, policy: PromptBudgetPolicy, specs: readonly PromptContextChunkSpec[], options: GmPromptOptions = {}
+): RecentTalk {
+    const state = readGameStateForPrompt() ?? {};
+    const history = historyForSecrets();
+    const { isPresent } = selectPromptNarrativeContext(state, { playerAction, hint, maxChars: 0, surface: 'gm' });
+    const { utterances } = reconcileNarrativeKnowledge(state.narrativeKnowledge, history);
+    const names = { ...collectNotedCharacterNames(state), ...collectNpcSelectionMetadata().npcNames };
+    // The input is saved before the GM is asked, but the history may not have caught up with the save.
+    const waiting = [history, Array.isArray(state.entries) ? state.entries as typeof history : []]
+        .map((entries) => entries.filter((entry) => entry?.role === 'user' || entry?.role === 'gm').at(-1));
+    return buildRecentTalk(history, {
+        utterances,
+        withheldIds: absentWhisperEntryIds(history, utterances, isPresent),
+        correctedIds: correctedSourceIds(state),
+        currentIds: new Set(waiting.flatMap((entry) => entry?.role === 'user' ? [entry.id] : [])),
+        seenThroughEntryId: options.seenThroughEntryId,
+        nameOf: (id) => names[id.replace(/^npc:/, '')] ?? id,
+        maxTurns: policy.recentTalkTurns,
+        maxChars: recentTalkRoom(policy, specs),
+    });
+}
+
+function buildMemoryContextForPrompt(
+    ws: string, playerAction: string, hintText: string, policy: PromptBudgetPolicy, recent: ReadonlySet<string>
+): string {
     const state = readGameStateForPrompt() ?? {};
     const selection = selectPromptNarrativeContext(state, {
         playerAction,
@@ -665,14 +704,13 @@ function buildMemoryContextForPrompt(ws: string, playerAction: string, hintText:
         surface: 'gm',
     });
     const curated = selection.promptText;
-    const rawMatches = resolveMemoryMatches(ws, playerAction, hintText, policy);
+    const rawMatches = resolveMemoryMatches(ws, playerAction, hintText, policy, recent);
     const matches = selection.excludedSourceIds.size > 0
         ? rawMatches.filter((m) => !selection.excludedSourceIds.has(m.id))
         : rawMatches;
-    const old = formatMemoryPromptFromChunks(matches, policy.memoryChars);
-    return curated
-        ? (curated + '\n' + old.slice(0, Math.max(0, policy.memoryChars - curated.length - 1))).slice(0, policy.memoryChars)
-        : old;
+    // The notes come out of the same total, but every conversation found keeps its share.
+    const share = Math.floor((policy.memoryMatches * policy.memoryChars - curated.length) / Math.max(1, matches.length));
+    return [curated, formatMemoryPromptFromChunks(matches, Math.min(policy.memoryChars, share))].filter(Boolean).join('\n');
 }
 
 function relationshipLabel(rel: RelationshipType): string {
@@ -1503,7 +1541,7 @@ export function getTriggeredLoreLabels(hintText: string, maxEntries = 5): string
 }
 
 function buildNarrativeGuidanceForPrompt(playerAction: string): string {
-    return [narrativeGuidance(loadGameRules()), privateInputRule(playerAction, getGameEntryHistory())].filter(Boolean).join('\n');
+    return [narrativeGuidance(loadGameRules()), privateInputRule(playerAction, historyForSecrets())].filter(Boolean).join('\n');
 }
 
 function buildHintText(playerAction: string, policy: PromptBudgetPolicy): string {
@@ -1809,7 +1847,8 @@ function consumeChronicleRecapContext(policy: PromptBudgetPolicy): string {
  */
 function buildInspectorPromptAssembly(
     playerAction: string,
-    policy: PromptBudgetPolicy
+    policy: PromptBudgetPolicy,
+    options?: GmPromptOptions
 ): InspectorPromptAssembly {
     const ws = getWorkspacePath();
     const hint = buildHintText(playerAction, policy);
@@ -1821,14 +1860,6 @@ function buildInspectorPromptAssembly(
         label: String(e.comment || e.id || 'entry'),
         preview: previewText(String(e.content || '')),
         keys: Array.isArray(e.keys) ? e.keys.map(String) : []
-    }));
-
-    const memoryChunks = ws ? resolveMemoryMatches(ws, playerAction, hint, policy) : [];
-    const memoryMatches: PromptMemoryMatch[] = memoryChunks.map((m) => ({
-        id: m.id,
-        label: m.label,
-        source: m.source,
-        preview: previewText(m.text)
     }));
 
     const activation = resolvePromptChunkActivationContext();
@@ -1843,7 +1874,7 @@ function buildInspectorPromptAssembly(
         emptyIds: [],
         orderedIds: [],
         matchedLore,
-        memoryMatches,
+        memoryMatches: [],
         memoryBackend,
         hintPreview: previewText(hint, 240),
         worldStateParseWarnings: worldStateSnapshot.warnings.length > 0
@@ -1917,8 +1948,15 @@ function buildInspectorPromptAssembly(
     considerInspectorChunk('partyDirector', 'Party Director', buildPartyDirectorPromptContextReadOnly);
     considerInspectorChunk('initiative', 'People Acting First', () => buildInitiativePromptContext(playerAction));
 
+    const recentTalk = buildRecentTalkForPrompt(playerAction, hint, policy, assembly.specs, options);
     if (ws) {
-        considerInspectorChunk('memory', 'Memory Bank', () => buildMemoryContextForPrompt(ws, playerAction, hint, policy));
+        assembly.memoryMatches = resolveMemoryMatches(ws, playerAction, hint, policy, recentTalk.entryIds).map((m) => ({
+            id: m.id,
+            label: m.label,
+            source: m.source,
+            preview: previewText(m.text)
+        }));
+        considerInspectorChunk('memory', 'Memory Bank', () => buildMemoryContextForPrompt(ws, playerAction, hint, policy, recentTalk.entryIds));
     }
 
     considerInspectorChunk('travelEncounters', 'Travel Encounters', () =>
@@ -1940,19 +1978,30 @@ function buildInspectorPromptAssembly(
     considerInspectorChunk('lorebook', 'Lorebook', () => buildLorebookPromptContext(hint, policy));
     considerInspectorChunk('npcRegistry', 'NPC Awareness', () => buildNpcRegistryPromptContext(policy));
     considerInspectorChunk('vision', 'Vision', () => buildVisionContext(policy));
+    considerInspectorChunk('recentTalk', 'Recent Conversation', () => recentTalk.text);
 
     return assembly;
 }
 
-function resolveMemoryMatches(ws: string, playerAction: string, hint: string, policy: PromptBudgetPolicy): MemoryChunk[] {
+/** What the recent conversation already says in full is not sent a second time. */
+function withoutRecentTalk(chunks: MemoryChunk[], recent: ReadonlySet<string>): MemoryChunk[] {
+    const shown = (id: string): boolean => recent.has(id.replace(/^history:/, ''));
+    return chunks.filter((chunk) => chunk.source !== 'history' || !shown(chunk.id) || Boolean(chunk.pairedReplyId && !shown(chunk.pairedReplyId)))
+        .map((chunk) => chunk.followingEntryId && shown(chunk.followingEntryId)
+            ? { ...chunk, followingExchange: undefined, followingEntryId: undefined } : chunk);
+}
+
+function resolveMemoryMatches(
+    ws: string, playerAction: string, hint: string, policy: PromptBudgetPolicy, recent: ReadonlySet<string>
+): MemoryChunk[] {
     const backend = getMemoryBackendSetting();
     // Ask for more than is sent, so a withheld secret does not cost another memory its place.
-    const limit = policy.memoryMatches * 3;
+    const limit = policy.memoryMatches * 3 + recent.size;
     const resolve = (query: string): MemoryChunk[] => {
         const local = matchMemories(ws, query, limit);
         const found = backend === 'tfidf' ? local
             : mergeMemoryMatches(loadMemoryChunks(ws), local, resolveMemoriesViaPython(ws, query, backend, limit), limit);
-        return withoutAbsentSecrets(found, playerAction, hint).slice(0, policy.memoryMatches);
+        return withoutAbsentSecrets(withoutRecentTalk(found, recent), playerAction, hint).slice(0, policy.memoryMatches);
     };
     // Using entire recent replies as the query makes them retrieve themselves,
     // crowding out the older promise the player is asking about now.
@@ -1960,9 +2009,9 @@ function resolveMemoryMatches(ws: string, playerAction: string, hint: string, po
     return actionMatches.length > 0 ? actionMatches : resolve(hint);
 }
 
-export function buildGmPromptBreakdown(playerAction: string): PromptContextBreakdown {
+export function buildGmPromptBreakdown(playerAction: string, options?: GmPromptOptions): PromptContextBreakdown {
     const policy = getPromptBudgetPolicy();
-    const assembly = buildInspectorPromptAssembly(playerAction, policy);
+    const assembly = buildInspectorPromptAssembly(playerAction, policy, options);
     const targetChars = policy.targetTokens * 4;
     const contextInspector = buildContextInspectorReport(assembly.specs, targetChars, {
         inactiveIds: assembly.inactiveIds,
@@ -2114,7 +2163,8 @@ const LEGACY_PRODUCTION_CONSUMABLE_BUILDERS: GmPromptConsumableBuilders = {
 function buildGmPromptChunkSpecsWithMeta(
     playerAction: string,
     policy: PromptBudgetPolicy,
-    consumableBuilders: GmPromptConsumableBuilders
+    consumableBuilders: GmPromptConsumableBuilders,
+    options?: GmPromptOptions
 ): GmPromptChunkBuildMeta {
     const hint = buildHintText(playerAction, policy);
     const ws = getWorkspacePath();
@@ -2163,8 +2213,9 @@ function buildGmPromptChunkSpecsWithMeta(
     considerPromptChunk(meta, 'partyDirector', activation, buildPartyDirectorPromptContext);
     considerPromptChunk(meta, 'initiative', activation, () => buildInitiativePromptContext(playerAction));
 
+    const recentTalk = buildRecentTalkForPrompt(playerAction, hint, policy, meta.specs, options);
     if (ws) {
-        considerPromptChunk(meta, 'memory', activation, () => buildMemoryContextForPrompt(ws, playerAction, hint, policy));
+        considerPromptChunk(meta, 'memory', activation, () => buildMemoryContextForPrompt(ws, playerAction, hint, policy, recentTalk.entryIds));
     }
 
     considerPromptChunk(meta, 'travelEncounters', activation, () =>
@@ -2188,6 +2239,8 @@ function buildGmPromptChunkSpecsWithMeta(
     considerPromptChunk(meta, 'lorebook', activation, () => buildLorebookPromptContext(hint, policy));
     considerPromptChunk(meta, 'npcRegistry', activation, () => buildNpcRegistryPromptContext(policy));
     considerPromptChunk(meta, 'vision', activation, () => buildVisionContext(policy));
+    // Last, next to the player action it leads up to.
+    considerPromptChunk(meta, 'recentTalk', activation, () => recentTalk.text);
 
     return meta;
 }
@@ -2201,9 +2254,10 @@ function buildGmPromptChunkSpecsWithMeta(
  */
 function buildPureCandidateSpecsWithMeta(
     playerAction: string,
-    policy: PromptBudgetPolicy
+    policy: PromptBudgetPolicy,
+    options?: GmPromptOptions
 ): GmPromptChunkBuildMeta {
-    return buildGmPromptChunkSpecsWithMeta(playerAction, policy, PURE_CANDIDATE_CONSUMABLE_BUILDERS);
+    return buildGmPromptChunkSpecsWithMeta(playerAction, policy, PURE_CANDIDATE_CONSUMABLE_BUILDERS, options);
 }
 
 /**
@@ -2465,11 +2519,12 @@ function buildProductionPromptAssemblyInternal(
     options: {
         includeShadowReport: boolean;
         shadowAllocator?: (categories: ContextCategoryInput[], totalTokens: number) => AllocationResult[];
+        prompt?: GmPromptOptions;
     }
 ): ProductionPromptAssembly {
     flushScheduledCommercePersist();
     const policy = getPromptBudgetPolicy();
-    const candidateMeta = buildPureCandidateSpecsWithMeta(playerAction, policy);
+    const candidateMeta = buildPureCandidateSpecsWithMeta(playerAction, policy, options.prompt);
     const targetChars = policy.targetTokens * 4;
     const selectedSpecs = buildSelectedPromptSpecs(candidateMeta.specs, targetChars);
     const shadowReport = options.includeShadowReport
@@ -2513,9 +2568,10 @@ function buildProductionPromptAssemblyInternal(
  */
 export function buildProductionPromptAssembly(
     playerAction: string,
-    provider: PromptReceiptProvider
+    provider: PromptReceiptProvider,
+    prompt?: GmPromptOptions
 ): ProductionPromptAssembly {
-    return buildProductionPromptAssemblyInternal(playerAction, provider, { includeShadowReport: true });
+    return buildProductionPromptAssemblyInternal(playerAction, provider, { includeShadowReport: true, prompt });
 }
 
 export function buildProductionPromptAssemblyWithoutShadowForTests(
@@ -2720,14 +2776,14 @@ export function rearmChronicleSessionPendingSameGenerationForTests(): void {
     chronicleSessionPending = true;
 }
 
-export function postPromptContextToWebview(playerAction: string): void {
+export function postPromptContextToWebview(playerAction: string, options?: GmPromptOptions): void {
     const panel = requireDeps().getPanel();
     if (!panel) {
         return;
     }
     panel.webview.postMessage({
         type: 'promptContext',
-        breakdown: buildGmPromptBreakdown(playerAction)
+        breakdown: buildGmPromptBreakdown(playerAction, options)
     });
 }
 

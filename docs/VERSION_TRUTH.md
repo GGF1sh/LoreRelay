@@ -108,10 +108,10 @@ PR本文と最終報告に、短く **Version decision: none / patch / minor / m
 
 | 項目 | 値 |
 |------|-----|
-| `package.json` | **1.93.0** |
-| CHANGELOG 先頭の版番号付きセクション | **[1.93.0]** |
+| `package.json` | **1.94.0** |
+| CHANGELOG 先頭の版番号付きセクション | **[1.94.0]** |
 
-Version decision: minor; 1.92.0 → 1.93.0。NPCと仲間の自発的な行動、不在の人の秘密を渡さない処理、Git Timelineの修正、3Dの街と世界地図の表示を、既存セーブをそのまま読める新しいプレイ候補として採番します。タグ・Release・VSIXは公開しません。
+Version decision: minor; 1.93.0 → 1.94.0。日付と町の記録、日数をかけて広まる噂、久しぶりに戻った場所の変化を、既存セーブをそのまま読める新しいプレイ候補として採番します。タグ・Release・VSIXは公開しません。
 
 ## 検証・配布スナップショット（2026-09-08, AI Connection V2）
 

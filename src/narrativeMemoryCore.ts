@@ -147,6 +147,10 @@ export interface NarrativeSelectionOptions {
     maxItems?: number;
     npcNames?: Record<string, string>;
     npcLocations?: Record<string, string | undefined>;
+    /** Travelling companions are always at the scene. */
+    partyIds?: readonly string[];
+    /** Names of people who are not in the NPC registry, by character ID. */
+    characterNames?: Record<string, string>;
 }
 
 export interface NarrativeSelectedItem {
@@ -176,6 +180,8 @@ export interface NarrativeSelectionResult {
     selected: NarrativeSelectedItem[];
     excluded: NarrativeExcludedItem[];
     excludedSourceIds: Set<string>;
+    /** Whether a person can take part in the coming scene. True when there is nothing to tell it by. */
+    isPresent: (personId: string) => boolean;
     promptText: string;
 }
 
@@ -242,6 +248,29 @@ function privacyNote(utterance: KnowledgeUtterance | undefined, nameOf: (id: str
     if (utterance?.scope === 'thought') return "; recorded during the protagonist's private thought: nobody else knows the thought";
     if (utterance?.scope === 'covert') return '; recorded during a covert act: others know of the act only if it was discovered';
     return '';
+}
+
+/** A whisper nobody at the scene took part in. The protagonist's own thoughts and covert acts are never among them. */
+function isAbsentWhisper(utterance: KnowledgeUtterance | undefined, isPresent: (personId: string) => boolean): boolean {
+    if (utterance?.scope !== 'whisper') return false;
+    const others = [utterance.speakerId, utterance.targetId ?? ''].filter(id => id && id !== 'player');
+    return others.length > 0 && !others.some(isPresent);
+}
+
+/** Entries (the whisper and its reply) that the GM does not need for this scene and is not given. */
+export function absentWhisperEntryIds(
+    entries: readonly { id: string; role: string }[], utterances: readonly KnowledgeUtterance[], isPresent: (personId: string) => boolean,
+): Set<string> {
+    const byEntryId = new Map(utterances.map(u => [u.entryId, u]));
+    const withheld = new Set<string>();
+    let answers = false;
+    for (const entry of entries) {
+        if (entry.role !== 'user' && entry.role !== 'gm') continue;
+        const own = byEntryId.get(entry.id);
+        if (own ? isAbsentWhisper(own, isPresent) : entry.role === 'gm' && answers) withheld.add(entry.id);
+        answers = entry.role === 'user' && withheld.has(entry.id);
+    }
+    return withheld;
 }
 
 /**
@@ -363,6 +392,41 @@ export function selectNarrativeContext(
         }
     }
 
+    // The registry says where people are. Someone it does not place is at the scene while the talk is about them.
+    const bareId = (id: string): string => id.replace(/^npc:/, '');
+    const party = new Set(options.partyIds ?? []);
+    // Only the narration shows who is there. "I heard nothing from Mina" is talk about someone.
+    const latestReply = ([...entries].reverse().find(e => e.role === 'gm' && !e.excludedFromPrompt)?.content ?? '')
+        .replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g, ' ');
+    const callsOut = (name: string): boolean => {
+        const said = query.replace(/^[\s「『“"]+/, '');
+        return said.startsWith(name) && /^\s*[、，,!！?？:：…]/.test(said.slice(name.length));
+    };
+    const isPresent = (personId: string): boolean => {
+        const id = bareId(personId);
+        if (id === 'player' || party.has(id)) return true;
+        // true/false = the registry knows; undefined = it does not.
+        const placed = (who: string): boolean | undefined => {
+            const place = text(options.npcLocations?.[who], 100);
+            return place && currentLocationId ? place === currentLocationId : undefined;
+        };
+        const here = placed(id);
+        const name = personNames.get(personId) ?? personNames.get('npc:' + id) ?? personNames.get(id)
+            ?? (text(options.npcNames?.[id], 100) || text(options.characterNames?.[id], 100));
+        const inLatestReply = Boolean(name) && latestReply.includes(name);
+        // "Ren, did Mina tell you?" names Mina, but speaks to Ren, who is here.
+        const asksSomeoneHere = targetResolution !== 'explicit_target' && here !== true && !callsOut(name)
+            && Object.entries({ ...options.characterNames, ...options.npcNames }).some(([other, otherName]) =>
+                other !== id && Boolean(otherName) && otherName !== name && query.includes(otherName)
+                && (callsOut(otherName) || ((here === false || !inLatestReply)
+                    && (party.has(other) || (placed(other) ?? latestReply.includes(otherName))))));
+        if (asksSomeoneHere) return false;
+        if (resolvedTargetIds.some(target => bareId(target) === id)) return true;
+        return here ?? (!name || query.includes(name) || inLatestReply);
+    };
+    const absentWhisper = (entryId: string): boolean => surface === 'gm'
+        && isAbsentWhisper(exchangeUtterance(entries, utteranceByEntryId, entryId), isPresent);
+
     const isTargetPerson = (personId: string, personName: string): boolean => {
         if (resolvedTargetIds.length > 0) return resolvedTargetIds.includes(personId);
         if (targetResolution === 'ambiguous') return false;
@@ -374,6 +438,7 @@ export function selectNarrativeContext(
     const candidates: Candidate[] = [];
 
     for (const r of authorizedRecords) {
+        if (absentWhisper(r.sourceId)) continue;
         const isTarget = isTargetPerson(r.person.id, r.person.name);
         const locMatch = isSameLocation(r.locationId, currentLocationId);
         const contentHits = countTokenHits(r.content, queryTokens);
@@ -403,6 +468,7 @@ export function selectNarrativeContext(
     }
 
     for (const b of authorizedBeliefs) {
+        if (absentWhisper(b.anchorId)) continue;
         const personName = personNames.get(b.personId) ?? b.personId;
         const isTarget = isTargetPerson(b.personId, personName) || (viewerId !== undefined && b.personId === viewerId);
         const contentHits = countTokenHits(b.belief, queryTokens);
@@ -531,6 +597,7 @@ export function selectNarrativeContext(
         selected,
         excluded,
         excludedSourceIds,
+        isPresent,
         promptText,
     };
 }

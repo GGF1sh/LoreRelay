@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- A whispered secret, and the GM's own notes about a person, are no longer sent to the GM while nobody who heard it can be at the scene. They come back when that person is addressed, is at the same place, travels along, or is part of the current talk.
+- Git Timeline: a turn is committed after its reply is in the history, not before, and the commit names the reply. Branching finds the right turn after an undo, works while other files in the folder have changes, and saves the current timeline before leaving it. World and settlement files belong to the timeline. Timelines from older versions still work.
+
+### Tests
+- Twelve existing tests that the runner never ran are now in its list. Two of them expected old line endings or an old panel width and were corrected.
+
 ### Added
 - World map (tile mode): two new looks beside the character map, a painted 2D map with pointer notes and a 3D model (prototype). Both follow the 3D town's eight styles and leave undiscovered land out of the data they are drawn from. Display only: saves and GM prompts are unchanged. Map markers of regions without coordinates now stand at their region instead of the top left corner.
 - Chinese style kit for the code-made 3D town (`china`): a wuxia river town, used when the world theme is wuxia, xianxia or Chinese. An eastern or Japanese theme still uses the Japanese kit.

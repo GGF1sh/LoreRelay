@@ -112,7 +112,7 @@ import {
 } from './utteranceScopeCore';
 import { tryExecuteDebugScenarioCommand } from './debugScenarioRunner';
 import { initOocSidekick, generateOocCommentary } from './oocSidekick';
-import { commitTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
+import { commitTurn, latestGmTurnId, waitForSavedTurn, branchFromTurn, getGitTimelineStatus, switchToBranch } from './gitManager';
 import {
     disposeGameStateWatcher,
     initGameStateSync,
@@ -1574,6 +1574,7 @@ async function handleAcceptedPlayerInput(
                     return;
                 }
 
+                const turnBefore = latestGmTurnId();
                 const ok = await invokeGmBridge(actionForGm, diceResult.ledger);
                 if (!ok) {
                     if (consumeGmBridgeCancellationRequest()) {
@@ -1582,11 +1583,10 @@ async function handleAcceptedPlayerInput(
                     await fallbackToClipboard(actionForGm, provider);
                     return;
                 }
-                const history = getGameEntryHistory();
-                const turnIndex = history.filter(e => e.role === 'gm').length;
                 const commitInterval = config.get<number>('gitAutoCommitInterval') ?? 1;
-                if (commitInterval > 0 && turnIndex > 0 && (turnIndex % commitInterval === 0)) {
-                    await commitTurn(turnIndex);
+                const turn = commitInterval > 0 ? await waitForSavedTurn(turnBefore) : undefined;
+                if (turn && turn.index % commitInterval === 0) {
+                    await commitTurn(turn.index, turn.id);
                 }
                 generateOocCommentary().catch(console.error);
             },

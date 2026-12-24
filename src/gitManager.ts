@@ -6,7 +6,10 @@ import { getWorkspacePath } from './workspacePaths';
 import {
     clearTurnResultRawHashAuthorityForEpochChange,
     getGameEntryHistory,
+    replaceHistoryFromDisk,
+    sendCurrentState,
 } from './gameStateSync';
+import { CHECKPOINT_MUTABLE_LEDGER_FILES } from './checkpointSnapshot';
 import * as fs from 'fs';
 import {
     clearCanonicalAcceptedTurnWitness,
@@ -18,8 +21,8 @@ function runGit(args: string[], cwd: string): Promise<{ stdout: string, stderr: 
         const child = spawn('git', args, { cwd, shell: false });
         let stdout = '';
         let stderr = '';
-        child.stdout?.on('data', d => stdout += d.toString());
-        child.stderr?.on('data', d => stderr += d.toString());
+        child.stdout?.setEncoding('utf8').on('data', d => stdout += d);
+        child.stderr?.setEncoding('utf8').on('data', d => stderr += d);
         child.on('close', code => {
             resolve({ stdout, stderr, code: code ?? 1 });
         });
@@ -79,6 +82,8 @@ async function runTimelineGitRestore(
     const result = await runAcceptedTurnTimelineRestoreTransaction(cwd, reason, async () => {
         clearTurnResultRawHashAuthorityForEpochChange();
         await restoreMutation();
+        // Memory still holds the other timeline. Saved now, it would write that story into this one.
+        replaceHistoryFromDisk();
         clearCanonicalAcceptedTurnWitness(cwd);
         return true;
     });
@@ -141,41 +146,167 @@ export async function ensureGitInit(): Promise<boolean> {
     return code === 0;
 }
 
-export async function commitTurn(turnIndex: number): Promise<boolean> {
+/** What makes up a moment of the story. Everything else in the folder is left to the player. */
+const timelinePaths = (): string[] => [
+    'game_state.json',
+    'game_history.json',
+    'party.json',
+    'characters',
+    PROFILE_MEMO_JOURNAL_FILE,
+    'dice_ledger.json',
+    'world_forge.json',
+    'state_journal.ndjson',
+    ...CHECKPOINT_MUTABLE_LEDGER_FILES,
+];
+/** Written into every commit that holds all of timelinePaths(). Older commits held fewer files. */
+const COMPLETE_TRAILER = 'LoreRelay-Timeline: 2';
+const entryTrailer = (entryId: string) => `LoreRelay-Entry: ${entryId}`;
+
+const listed = (output: string): string[] => output.split('\0').filter(Boolean);
+
+function latestGmTurn(): { index: number; id: string } | undefined {
+    const turns = getGameEntryHistory().filter(e => e.role === 'gm');
+    return turns.length ? { index: turns.length, id: turns[turns.length - 1].id } : undefined;
+}
+
+export function latestGmTurnId(): string | undefined {
+    return latestGmTurn()?.id;
+}
+
+/**
+ * An accepted reply reaches the history a moment after the GM is done. Waits until it is there, so that the
+ * commit holds the turn it is named after. Undefined = no new turn appeared.
+ */
+export async function waitForSavedTurn(previousId: string | undefined, tries = 20): Promise<{ index: number; id: string } | undefined> {
+    for (let i = 0; i < tries; i++) {
+        await sendCurrentState();
+        const latest = latestGmTurn();
+        if (latest && latest.id !== previousId) return latest;
+        await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    return undefined;
+}
+
+async function findEntryCommit(cwd: string, entryId: string): Promise<string> {
+    const log = await runGit(['log', '--fixed-strings', `--grep=${entryTrailer(entryId)}`, '--format=%H%x00%B%x01'], cwd);
+    for (const row of log.stdout.split('\x01')) {
+        const [hash, body = ''] = row.trim().split('\0');
+        if (body.split(/\r?\n/).includes(entryTrailer(entryId))) return hash;
+    }
+    return '';
+}
+
+/** Commits the story files as they are now. True also when there was nothing to commit. */
+async function commitTimeline(cwd: string, subject: string, entryId?: string): Promise<boolean> {
+    const paths = timelinePaths();
+    const tracked = new Set(listed((await runGit(['ls-files', '-z', '--', ...paths], cwd)).stdout)
+        .map(file => paths.find(p => file === p || file.startsWith(`${p}/`)) ?? file));
+    const present = paths.filter(p => fs.existsSync(path.join(cwd, p)));
+    // One ignored path would make "git add" refuse all of them.
+    const ignored = new Set(present.length
+        ? listed((await runGit(['check-ignore', '-z', '--', ...present], cwd)).stdout) : []);
+    const files = [...new Set([...tracked, ...present.filter(p => !ignored.has(p))])];
+    if (files.length === 0) return true;
+    const added = await runGit(['add', '-A', '--', ...files], cwd);
+    if (added.code !== 0) {
+        console.error('[LoreRelay] Git Timeline could not add the story files:', added.stderr);
+        return false;
+    }
+    const staged = await runGit(['diff', '--cached', '--quiet', '--', ...files], cwd);
+    if (staged.code === 0 && !entryId) return true;
+    const identity = (await runGit(['config', 'user.email'], cwd)).stdout.trim()
+        ? [] : ['-c', 'user.name=LoreRelay', '-c', 'user.email=lorerelay@localhost'];
+    const trailers = [COMPLETE_TRAILER, ...(entryId ? [entryTrailer(entryId)] : [])].join('\n');
+    // --only: whatever else the player has staged stays staged and out of this commit.
+    const { code, stderr } = staged.code === 0
+        ? await runGit([...identity, 'commit', '--allow-empty', '--only', '-m', subject, '-m', trailers], cwd)
+        : await runGit([...identity, 'commit', '-m', subject, '-m', trailers, '--only', '--', ...files], cwd);
+    if (code !== 0) console.error('[LoreRelay] Git Timeline could not commit:', stderr);
+    return code === 0;
+}
+
+export async function commitTurn(turnIndex: number, entryId?: string): Promise<boolean> {
     const cwd = getWorkspacePath();
     if (!cwd) return false;
 
     const ok = await ensureGitInit();
     if (!ok) return false;
+    return commitTimeline(cwd, `Turn ${turnIndex}`, entryId && !(await findEntryCommit(cwd, entryId)) ? entryId : undefined);
+}
 
-    const status = await runGit(['status', '--porcelain'], cwd);
-    if (!status.stdout.trim()) {
-        return true;
+/** Changes made since the last turn belong to this timeline. They are kept here, not carried over or lost. */
+async function saveBeforeLeaving(cwd: string): Promise<boolean> {
+    const latest = latestGmTurn();
+    const saved = latest && !(await findEntryCommit(cwd, latest.id)) && await lastGmEntryIn(cwd, '') === latest.id
+        ? await commitTimeline(cwd, `Turn ${latest.index}`, latest.id)
+        : await commitTimeline(cwd, 'Saved before changing timelines');
+    if (!saved) {
+        vscode.window.showErrorMessage('LoreRelay: Could not save the current timeline to Git, so it was not left.');
     }
+    return saved;
+}
 
-    // `git add` fails atomically (stages nothing) if ANY pathspec matches no
-    // files, so only pass paths that currently exist. World Forge / NPC
-    // Registry / party characters are optional features and may not exist
-    // yet, especially early in a game.
-    const candidatePaths = [
-        'game_state.json',
-        'game_history.json',
-        'party.json',
-        'characters/',
-        PROFILE_MEMO_JOURNAL_FILE,
-        'dice_ledger.json',
-        'world_forge.json',
-        'world_state.json',
-        'npc_registry.json'
-    ];
-    const existingPaths = candidatePaths.filter(p => fs.existsSync(path.join(cwd, p)));
-    if (existingPaths.length === 0) {
-        return true;
+/** Last GM entry of game_state.json in a commit, or on disk when commit is empty. */
+async function lastGmEntryIn(cwd: string, commit: string): Promise<string | undefined> {
+    try {
+        const raw = commit ? (await runGit(['show', `${commit}:./game_state.json`], cwd)).stdout
+            : fs.readFileSync(path.join(cwd, 'game_state.json'), 'utf8');
+        const entries: unknown = JSON.parse(raw).entries;
+        const last = Array.isArray(entries) ? entries.filter(e => e?.role === 'gm').pop() : undefined;
+        return typeof last?.id === 'string' ? last.id : undefined;
+    } catch {
+        return undefined;
     }
+}
 
-    await runGit(['add', ...existingPaths], cwd);
-    const { code } = await runGit(['commit', '-m', `Turn ${turnIndex}`], cwd);
-    return code === 0;
+/**
+ * Commits made before 1.93 carry no entry ID, and their number can be one off or repeated after an undo.
+ * They count only when the state inside ends with the turn that was asked for.
+ */
+async function findTurnCommit(cwd: string, entryId: string, turnIndex: number): Promise<string> {
+    const exact = await findEntryCommit(cwd, entryId);
+    if (exact) return exact;
+    for (const index of [turnIndex, turnIndex - 1, turnIndex + 1]) {
+        const log = await runGit(['log', '--grep', `^Turn ${index}$`, '--format=%H', '-n', '5'], cwd);
+        for (const hash of log.stdout.split('\n').map(line => line.trim()).filter(Boolean)) {
+            if (await lastGmEntryIn(cwd, hash) === entryId) return hash;
+        }
+    }
+    return '';
+}
+
+/** Files a checkout of target would overwrite although Git has no copy of what is in them now. */
+async function filesAtRisk(cwd: string, target: string): Promise<string[]> {
+    const edited = new Set(listed((await runGit(['diff', '--name-only', '-z', '--relative', 'HEAD'], cwd)).stdout));
+    const differing = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', 'HEAD', target], cwd)).stdout);
+    const added = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', '--diff-filter=A', 'HEAD', target], cwd)).stdout);
+    return [...new Set([...differing.filter(file => edited.has(file)), ...added.filter(file => fs.existsSync(path.join(cwd, file)))])];
+}
+
+/** Saves the current timeline and moves to target. checkoutArgs = arguments of "git checkout". */
+async function changeTimeline(cwd: string, reason: string, target: string, checkoutArgs: string[]): Promise<boolean> {
+    if (!(await saveBeforeLeaving(cwd))) return false;
+    // Checked before the replay epoch turns: a checkout that fails afterwards needs a manual repair.
+    const risk = await filesAtRisk(cwd, target);
+    if (risk.length > 0) {
+        vscode.window.showWarningMessage(
+            `LoreRelay: Changing timelines would overwrite files with changes that are not in Git: ${risk.slice(0, 5).join(', ')}. Commit or move them first.`
+        );
+        return false;
+    }
+    const left = (await runGit(['rev-parse', 'HEAD'], cwd)).stdout.trim();
+    const complete = (await runGit(['log', '-1', '--format=%B', target], cwd)).stdout.split(/\r?\n/).includes(COMPLETE_TRAILER);
+    return runTimelineGitRestore(cwd, reason, async () => {
+        const { code, stderr } = await runGit(['checkout', ...checkoutArgs], cwd);
+        if (code !== 0) {
+            throw new Error(`Failed to change timeline. ${stderr}`);
+        }
+        if (complete) return;
+        // An older commit never held these files. Without a past version, the present one is kept, not removed.
+        const missing = listed((await runGit(['diff', '--name-only', '-z', '--relative', '--no-renames', '--diff-filter=A', 'HEAD', left, '--',
+            'state_journal.ndjson', PROFILE_MEMO_JOURNAL_FILE, ...CHECKPOINT_MUTABLE_LEDGER_FILES], cwd)).stdout);
+        if (missing.length > 0) await runGit(['checkout', left, '--', ...missing], cwd);
+    });
 }
 
 export async function branchFromTurn(turnId: string): Promise<boolean> {
@@ -189,38 +320,25 @@ export async function branchFromTurn(turnId: string): Promise<boolean> {
         return false;
     }
 
-    const dirty = await runGit(['status', '--porcelain'], cwd);
-    if (dirty.stdout.trim()) {
-        vscode.window.showWarningMessage(
-            'LoreRelay: This workspace has uncommitted changes, so branching now could carry them onto the new branch. Wait for the next auto-commit (or take another turn) before branching from history.'
-        );
-        return false;
-    }
-
     const history = getGameEntryHistory();
     const entryIndex = history.findIndex(e => e.id === turnId);
     if (entryIndex === -1) {
         vscode.window.showErrorMessage(`LoreRelay: Cannot find turn with ID ${turnId}`);
         return false;
     }
-    
-    // Count how many GM turns exist up to this entry inclusive
-    const turnIndex = history.slice(0, entryIndex + 1).filter(e => e.role === 'gm').length;
-    
-    const log = await runGit(['log', '--grep', `^Turn ${turnIndex}$`, '--format=%H', '-n', '1'], cwd);
-    const hash = log.stdout.trim();
+
+    // The branch starts at the last GM reply up to this entry.
+    const turns = history.slice(0, entryIndex + 1).filter(e => e.role === 'gm');
+    const turnIndex = turns.length;
+    const isLatest = turnIndex > 0 && turns[turnIndex - 1].id === latestGmTurn()?.id;
+    if (isLatest && !(await saveBeforeLeaving(cwd))) return false;
+    const hash = turnIndex > 0 ? await findTurnCommit(cwd, turns[turnIndex - 1].id, turnIndex) : '';
     if (!hash) {
         vscode.window.showErrorMessage(`LoreRelay: Cannot find commit for Turn ${turnIndex}`);
         return false;
     }
     const branchName = `timeline/turn_${turnIndex}_${Date.now()}`;
-    const restored = await runTimelineGitRestore(cwd, 'git-branch-from-turn', async () => {
-        const { code, stderr } = await runGit(['checkout', '-b', branchName, hash], cwd);
-        if (code !== 0) {
-            throw new Error(`Failed to branch timeline. ${stderr}`);
-        }
-    });
-    if (!restored) {
+    if (!(await changeTimeline(cwd, 'git-branch-from-turn', hash, ['-b', branchName, hash]))) {
         return false;
     }
 
@@ -268,9 +386,8 @@ export async function getGitTimelineStatus(): Promise<GitTimelineStatus> {
 }
 
 /**
- * Checks out an existing `timeline/*` branch. Refuses to run if there are
- * uncommitted changes (never carries dirty state onto another branch) or if
- * the target isn't a real, already-existing timeline branch.
+ * Checks out an existing `timeline/*` branch. What changed since the last turn is saved on the
+ * current branch first. Refuses to run if the target isn't a real, already-existing timeline branch.
  */
 export async function switchToBranch(branchName: string): Promise<boolean> {
     if (!TIMELINE_BRANCH_RE.test(branchName)) {
@@ -286,25 +403,12 @@ export async function switchToBranch(branchName: string): Promise<boolean> {
         return false;
     }
 
-    const dirty = await runGit(['status', '--porcelain'], cwd);
-    if (dirty.stdout.trim()) {
-        vscode.window.showWarningMessage(
-            'LoreRelay: This workspace has uncommitted changes, so switching now could carry them onto the other branch. Wait for the next auto-commit (or take another turn) before switching.'
-        );
-        return false;
-    }
-
     const exists = await runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branchName}`], cwd);
     if (exists.code !== 0) {
         vscode.window.showErrorMessage(`LoreRelay: Branch "${branchName}" no longer exists.`);
         return false;
     }
-    const restored = await runTimelineGitRestore(cwd, 'git-switch-timeline-branch', async () => {
-        const { code, stderr } = await runGit(['checkout', branchName], cwd);
-        if (code !== 0) {
-            throw new Error(`Failed to switch branch. ${stderr}`);
-        }
-    });
+    const restored = await changeTimeline(cwd, 'git-switch-timeline-branch', branchName, [branchName]);
     if (!restored) {
         return false;
     }

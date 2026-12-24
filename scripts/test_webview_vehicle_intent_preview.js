@@ -6,7 +6,7 @@ const path = require('path');
 const assert = require('assert');
 
 const root = path.join(__dirname, '..');
-const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf-8');
+const read = (...parts) => fs.readFileSync(path.join(root, ...parts), 'utf-8').replace(/\r\n/g, '\n');
 
 console.log('Testing World Intent WI3a-1 Vehicle Preview (Tier 1) wiring...');
 

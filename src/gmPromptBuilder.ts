@@ -1,11 +1,12 @@
 import * as vscode from 'vscode';
 import {
     correctedSourceIds,
+    absentWhisperEntryIds,
     selectNarrativeContext,
     type NarrativeSelectionOptions,
     type NarrativeSelectionResult,
 } from './narrativeMemoryCore';
-import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
+import { readNarrativeKnowledge, reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import * as fs from 'fs';
 import { recordProfileMemoChanges } from './profileMemoJournal';
 import { CHARACTER_NOTE_PRIVACY } from './memoryBank';
@@ -607,7 +608,32 @@ export function selectPromptNarrativeContext(
         ...options,
         npcNames: options.npcNames ?? meta?.npcNames,
         npcLocations: options.npcLocations ?? meta?.npcLocations,
+        partyIds: options.partyIds ?? getPartyIdsReadOnly(),
+        characterNames: options.characterNames ?? collectNotedCharacterNames(state),
     });
+}
+
+/** Characters who have notes or were whispered to. Party members and guests are not in the NPC registry. */
+function collectNotedCharacterNames(state: Record<string, unknown>): Record<string, string> {
+    const whispered = readNarrativeKnowledge(state.narrativeKnowledge).knowledge.utterances
+        .flatMap((utterance) => utterance.scope === 'whisper' ? [utterance.targetId, utterance.speakerId] : [])
+        .filter((id): id is string => typeof id === 'string' && id !== '' && id !== 'player' && !id.startsWith('npc:'));
+    return Object.fromEntries([...new Set([...Object.keys(loadDynamicProfilesReadOnly()), ...whispered])]
+        .map((id) => [id, loadCharacterByIdReadOnly(id)?.name ?? ''])
+        .filter(([, name]) => name));
+}
+
+/** Memories without the secrets shared with someone who is not at the scene, and without that person's own notes. */
+function withoutAbsentSecrets(chunks: MemoryChunk[], playerAction: string, hint: string): MemoryChunk[] {
+    if (chunks.length === 0) { return chunks; }
+    const state = readGameStateForPrompt() ?? {};
+    const { isPresent } = selectPromptNarrativeContext(state, { playerAction, hint, maxChars: 0, surface: 'gm' });
+    const history = getGameEntryHistory();
+    const withheld = absentWhisperEntryIds(history, reconcileNarrativeKnowledge(state.narrativeKnowledge, history).utterances, isPresent);
+    return chunks.filter((chunk) => chunk.source === 'dynamic_profile' ? isPresent(chunk.id.replace(/^dynamic:/, ''))
+        : ![chunk.id, chunk.pairedReplyId].some((id) => id && withheld.has(id.replace(/^history:/, ''))))
+        .map((chunk) => chunk.followingEntryId && withheld.has(chunk.followingEntryId)
+            ? { ...chunk, followingExchange: undefined, followingEntryId: undefined } : chunk);
 }
 
 function buildMemoryContextForPrompt(ws: string, playerAction: string, hintText: string, policy: PromptBudgetPolicy): string {
@@ -1844,13 +1870,13 @@ function buildInspectorPromptAssembly(
 
 function resolveMemoryMatches(ws: string, playerAction: string, hint: string, policy: PromptBudgetPolicy): MemoryChunk[] {
     const backend = getMemoryBackendSetting();
+    // Ask for more than is sent, so a withheld secret does not cost another memory its place.
+    const limit = policy.memoryMatches * 3;
     const resolve = (query: string): MemoryChunk[] => {
-        const local = matchMemories(ws, query, policy.memoryMatches);
-        if (backend !== 'tfidf') {
-            const matches = resolveMemoriesViaPython(ws, query, backend, policy.memoryMatches);
-            return mergeMemoryMatches(loadMemoryChunks(ws), local, matches, policy.memoryMatches);
-        }
-        return local;
+        const local = matchMemories(ws, query, limit);
+        const found = backend === 'tfidf' ? local
+            : mergeMemoryMatches(loadMemoryChunks(ws), local, resolveMemoriesViaPython(ws, query, backend, limit), limit);
+        return withoutAbsentSecrets(found, playerAction, hint).slice(0, policy.memoryMatches);
     };
     // Using entire recent replies as the query makes them retrieve themselves,
     // crowding out the older promise the player is asking about now.

@@ -99,6 +99,10 @@ export interface TurnResult {
     narrativeKnowledgeProposals?: unknown[];
     /** Which offered event the reply used: {id, quote}. */
     initiative?: unknown;
+    /** Town or area at the end of the reply; empty on the road. */
+    area?: unknown;
+    /** A public event people may talk about: {content, quote, size}. */
+    news?: unknown;
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];

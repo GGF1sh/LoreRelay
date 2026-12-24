@@ -29,6 +29,7 @@ import { commitGameState } from './stateManager';
 import { appendNarrativeProposals } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
+import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { loadGameRules } from './gameRules';
@@ -109,6 +110,21 @@ function initiativeContextForTurn(): InitiativeContext {
     } catch (e) {
         console.error('[statePatch] People-acting record skipped', e);
         return off;
+    }
+}
+
+/** Same rule as above: read before the turn, and an unreadable file never costs the turn. */
+function worldTimeContextForTurn(people: InitiativeContext): WorldTimeContext {
+    try {
+        if (!loadGameRules().worldMovesOn) return { on: false, people };
+        // The message log may still mark a whisper that the save has lost.
+        const log = path.join(getWorkspacePath() ?? '', 'game_history.json');
+        const history: unknown = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
+        return { on: true, people: { ...people, history: Array.isArray(history) ? history : [] }, ...worldSources(isWorldStateEnabled() ? structuredClone(loadWorldState()) : undefined,
+            isWorldForgeEnabled() ? loadWorldForge() ?? undefined : undefined) };
+    } catch (e) {
+        console.error('[statePatch] Days and places record skipped', e);
+        return { on: false, people };
     }
 }
 
@@ -749,10 +765,11 @@ export function processTurnResult(
             ? state.narrativeKnowledge
             : undefined;
         // The offer was made from these. Later steps replace or extend them.
-        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeMemory: state.narrativeMemory,
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
             narrativeKnowledge: state.narrativeKnowledge, world: state.world,
             entries: Array.isArray(state.entries) ? [...state.entries] : [] };
         const initiativeContext = initiativeContextForTurn();
+        const worldTime = worldTimeContextForTurn(initiativeContext);
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
 
@@ -885,7 +902,16 @@ export function processTurnResult(
         );
         if (knowledge) commitState.narrativeKnowledge = knowledge;
         else delete commitState.narrativeKnowledge;
-        const initiative = applyInitiativeReport(beforeInitiative, commitState, turnResult.initiative, turnResult.turnId, initiativeContext);
+        const playerAction = turnResult.playerAction ?? '';
+        const worldTimeline = recordWorldTurn(beforeInitiative, commitState, {
+            area: turnResult.area, news: turnResult.news, elapsedDays: elapsedWorldTurns, playerAction,
+            worldDayAfter: worldTime.worldDay === undefined ? undefined : loadWorldState()?.worldTurn,
+            confided: turnResult.narrativeKnowledgeProposals?.some((p) => (p as { visibility?: unknown } | null)?.visibility !== 'public'),
+        }, turnResult.turnId, worldTime);
+        if (worldTimeline) commitState.narrativeWorld = worldTimeline;
+        else delete commitState.narrativeWorld;
+        const initiative = applyInitiativeReport(beforeInitiative, commitState, turnResult.initiative, turnResult.turnId, initiativeContext,
+            (id) => resolveWorldReport(beforeInitiative, commitState, id, turnResult.turnId, playerAction, worldTime));
         if (initiative) commitState.narrativeInitiative = initiative;
         else delete commitState.narrativeInitiative;
         const schemaErrors = validateGameState(commitState);

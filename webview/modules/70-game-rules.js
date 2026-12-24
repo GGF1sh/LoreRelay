@@ -54,7 +54,8 @@
         narrativeRepetition: document.getElementById('gr-narrative-repetition'),
         narrativeChoices: document.getElementById('gr-narrative-choices'),
         narrativeChapterSummary: document.getElementById('gr-narrative-chapter'),
-        npcInitiative: document.getElementById('gr-npc-initiative')
+        npcInitiative: document.getElementById('gr-npc-initiative'),
+        worldMovesOn: document.getElementById('gr-world-moves-on')
     };
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
@@ -67,6 +68,7 @@
             const fallback = controlFallback[key] || 'inherit';
             input.value = typeof value === 'string' && [...input.options].some(option => option.value === value) ? value : fallback;
         }
+        if (inputs.worldMovesOn) inputs.worldMovesOn.checked = rules?.worldMovesOn === true;
         controlReady = true;
     }
 
@@ -162,6 +164,7 @@
         };
         if (controlReady) {
             for (const key of controlKeys) if (inputs[key] && inputs[key].value) rules[key] = inputs[key].value;
+            if (inputs.worldMovesOn) rules.worldMovesOn = inputs.worldMovesOn.checked;
         }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();

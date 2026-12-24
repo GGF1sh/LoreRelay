@@ -28,7 +28,8 @@ const DUE_SOON_DAYS = 2;
 export type InitiativeTopic = 'memory' | 'recent' | 'each_other' | 'daily';
 export interface InitiativeEvent {
     turnId: string;
-    kind: 'contact' | 'talk';
+    /** The last two are offered by narrativeWorldCore and share this list. */
+    kind: 'contact' | 'talk' | 'rumor' | 'change';
     /** The words of the reply that showed it. When they are gone from the reply, so is the event. */
     quote: string;
     personId?: string;
@@ -36,6 +37,8 @@ export interface InitiativeEvent {
     topic?: InitiativeTopic;
     /** This reminder came because the deadline was near. */
     due?: true;
+    /** Where a rumor was heard or a change was seen. */
+    area?: string;
 }
 export interface NarrativeInitiative { version: 1; events: InitiativeEvent[] }
 
@@ -83,10 +86,11 @@ export interface InitiativeCandidate {
 }
 
 type State = Record<string, any>;
+const KINDS: readonly InitiativeEvent['kind'][] = ['contact', 'talk', 'rumor', 'change'];
 const TOPICS: readonly InitiativeTopic[] = ['memory', 'recent', 'each_other', 'daily'];
 const oneLine = (v: unknown, max: number): string => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 /** Models often change spacing or quotation marks when they repeat their own words. */
-const loose = (v: string): string => v.replace(/[\s「」『』"“”'‘’]/g, '');
+export const looseText = (v: string): string => v.replace(/[\s「」『』"“”'‘’]/g, '');
 
 export function reconcileNarrativeInitiative(raw: unknown, entries: readonly { id: string; role: string; content: string }[]): NarrativeInitiative {
     const doc = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as { events?: unknown } : {};
@@ -96,12 +100,13 @@ export function reconcileNarrativeInitiative(raw: unknown, entries: readonly { i
         if (!value || typeof value !== 'object') continue;
         const e = value as Record<string, unknown>, reply = replies.get(e.turnId as string);
         const quote = oneLine(e.quote, 200);
-        if (reply === undefined || (e.kind !== 'contact' && e.kind !== 'talk') || !quote || !loose(reply).includes(loose(quote))) continue;
-        events.push({ turnId: e.turnId as string, kind: e.kind, quote,
+        if (reply === undefined || !KINDS.includes(e.kind as InitiativeEvent['kind']) || !quote || !looseText(reply).includes(looseText(quote))) continue;
+        events.push({ turnId: e.turnId as string, kind: e.kind as InitiativeEvent['kind'], quote,
             ...(oneLine(e.personId, 120) ? { personId: oneLine(e.personId, 120) } : {}),
             ...(oneLine(e.recordId, 120) ? { recordId: oneLine(e.recordId, 120) } : {}),
             ...(TOPICS.includes(e.topic as InitiativeTopic) ? { topic: e.topic as InitiativeTopic } : {}),
-            ...(e.due === true ? { due: true as const } : {}) });
+            ...(e.due === true ? { due: true as const } : {}),
+            ...(oneLine(e.area, 60) ? { area: oneLine(e.area, 60) } : {}) });
     }
     return { version: 1, events };
 }
@@ -126,23 +131,29 @@ function placeChanged(history: InitiativeContext['history']): boolean {
     return places.length === 2 && Boolean(places[0] && places[1]) && places[0] !== places[1];
 }
 
-interface Pool { candidates: InitiativeCandidate[]; sinceLast: number; events: InitiativeEvent[]; level: Exclude<InitiativeLevel, 'off'> }
+export const isTravelOrPause = (said: string): boolean => PAUSE.test(said);
 
-/** Everything the records and the spacing allow, whatever the scene is. */
-function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
-    if (ctx.level === 'off') return undefined;
-    const spacing = INITIATIVE_SPACING[ctx.level];
+/** What the player typed, unless the moment is private, dangerous or over. */
+export function openScene(state: State, playerAction: string): string | undefined {
+    const said = playerWords(playerAction);
+    return !said || state.gameOver?.active
+        || /^\[(?:thought|covert|whisper:[^\]\n]+|Author's Note)/.test(said) || /^\[Author's Note: [^\n]*\]\s*$/.test(playerAction.trim())
+        || DANGER.test(said) || /battle|combat/i.test(String(state.mood ?? '')) ? undefined : said;
+}
+
+/** Replies up to the one about to be written since something was last offered and used. A changed place is scenery and does not count. */
+export function repliesSinceEvent(state: State): number {
+    const entries = narrativeEntries(state), replies = entries.filter(e => e.role === 'gm').map(e => e.id);
+    const last = reconcileNarrativeInitiative(state.narrativeInitiative, entries).events.filter(e => e.kind !== 'change').pop();
+    return replies.length + 1 - (last ? replies.indexOf(last.turnId) + 1 : 0);
+}
+
+/** Accepted memories and open promises that nobody whispered, thought or did in secret, and that are not brand new. */
+export function publicNarrativeRecords(state: State, ctx: Pick<InitiativeContext, 'history'>): NarrativeRecord[] {
     const entries = narrativeEntries(state);
     const replyNumber = new Map<string, number>();
     let replies = 0;
-    // A player's line belongs to the reply that follows it.
     for (const e of entries) replyNumber.set(e.id, e.role === 'gm' ? ++replies : replies + 1);
-    const events = reconcileNarrativeInitiative(state.narrativeInitiative, entries).events;
-    const last = events[events.length - 1];
-    // Counted up to the reply about to be written.
-    const sinceLast = replies + 1 - (last ? replyNumber.get(last.turnId)! : 0);
-    if (sinceLast < spacing.any) return undefined;
-
     const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
     const byId = new Map(memory.records.map(r => [r.id, r]));
     const uttered = new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u]));
@@ -158,8 +169,26 @@ function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
         }
         return true;
     };
-    const usable = activeNarrativeRecords(memory).filter(r => (r.kind === 'memory' || (r.kind === 'promise' && r.status === 'open'))
+    return activeNarrativeRecords(memory).filter(r => (r.kind === 'memory' || (r.kind === 'promise' && r.status === 'open'))
         && replies - (replyNumber.get(r.anchorId) ?? replies) >= MIN_RECORD_AGE && isPublic(r));
+}
+
+interface Pool { candidates: InitiativeCandidate[]; sinceLast: number; events: InitiativeEvent[]; level: Exclude<InitiativeLevel, 'off'> }
+
+/** Everything the records and the spacing allow, whatever the scene is. */
+function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
+    if (ctx.level === 'off') return undefined;
+    const spacing = INITIATIVE_SPACING[ctx.level];
+    const entries = narrativeEntries(state);
+    const replyNumber = new Map<string, number>();
+    let replies = 0;
+    // A player's line belongs to the reply that follows it.
+    for (const e of entries) replyNumber.set(e.id, e.role === 'gm' ? ++replies : replies + 1);
+    const events = reconcileNarrativeInitiative(state.narrativeInitiative, entries).events;
+    const sinceLast = repliesSinceEvent(state);
+    if (sinceLast < spacing.any) return undefined;
+
+    const usable = publicNarrativeRecords(state, ctx);
 
     const bare = (id: string): string => id.replace(/^npc:/, '');
     const companionIds = Object.keys(ctx.companions);
@@ -214,10 +243,8 @@ function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
 
 /** At most three things that could happen in the coming reply. Empty on most turns. */
 export function offerInitiative(state: State, playerAction: string, ctx: InitiativeContext): InitiativeCandidate[] {
-    const said = playerWords(playerAction);
-    if (ctx.level === 'off' || !said || state.gameOver?.active
-        || /^\[(?:thought|covert|whisper:[^\]\n]+|Author's Note)/.test(said) || /^\[Author's Note: [^\n]*\]\s*$/.test(playerAction.trim())
-        || SPEAKING.test(said) || DANGER.test(said) || /battle|combat/i.test(String(state.mood ?? ''))) return [];
+    const said = ctx.level === 'off' ? undefined : openScene(state, playerAction);
+    if (!said || SPEAKING.test(said)) return [];
     const names = [...Object.values(ctx.npcNames), ...Object.values(ctx.companions)];
     if (names.some(name => name && said.startsWith(name) && /^\s*[、，,!！:：…]/.test(said.slice(name.length)))) return [];
     const pool = eligible(state, ctx);
@@ -257,9 +284,11 @@ export function formatInitiativePrompt(candidates: readonly InitiativeCandidate[
 
 /**
  * Records a reported event. A wrong ID or a quote that is not in the reply is ignored; the reply itself always stands.
+ * `world` answers for the IDs of rumors and changed places.
  * `before` is the state the prompt was made from, `after` holds the accepted reply. `ctx` must be the one the offer was made with.
  */
-export function applyInitiativeReport(before: State, after: State, report: unknown, turnId: string, ctx: InitiativeContext): NarrativeInitiative | undefined {
+export function applyInitiativeReport(before: State, after: State, report: unknown, turnId: string, ctx: InitiativeContext,
+    world?: (id: string) => Omit<InitiativeEvent, 'turnId' | 'quote'> | undefined): NarrativeInitiative | undefined {
     const entries = narrativeEntries(after);
     const kept = reconcileNarrativeInitiative(before.narrativeInitiative, entries);
     const result = before.narrativeInitiative === undefined && kept.events.length === 0 ? undefined : kept;
@@ -267,8 +296,10 @@ export function applyInitiativeReport(before: State, after: State, report: unkno
     const { id, quote: rawQuote } = report as Record<string, unknown>;
     const quote = oneLine(rawQuote, 200);
     const reply = entries.find(e => e.id === turnId && e.role === 'gm');
-    if (typeof id !== 'string' || !reply || loose(quote).length < 2 || !loose(reply.content).includes(loose(quote))
+    if (typeof id !== 'string' || !reply || looseText(quote).length < 2 || !looseText(reply.content).includes(looseText(quote))
         || kept.events.some(e => e.turnId === turnId)) return result;
+    const seen = world?.(id);
+    if (seen) return { version: 1, events: [...kept.events, { turnId, quote, ...seen }].slice(-MAX_EVENTS) };
     const candidate = eligible({ ...before, entries: narrativeEntries(before).filter(e => e.id !== turnId) }, ctx)?.candidates.find(c => c.id === id);
     if (!candidate) return result;
     const event: InitiativeEvent = { turnId, kind: candidate.kind, quote,

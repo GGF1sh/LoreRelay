@@ -1,7 +1,7 @@
 # 1.95 設計 — 思い出の品と、冒険の振り返り
 
 Date: 2026-12-24 JST
-Status: IMPLEMENTED（2026-12-24、`feat/keepsakes-1.95`。独立レビューの指摘を反映済み）
+Status: IMPLEMENTED（1.95.0、PR #164。独立レビューの指摘を反映済み）
 調査した版: main `2e16d10`（1.94.0）
 
 ## 1. 目指す体験

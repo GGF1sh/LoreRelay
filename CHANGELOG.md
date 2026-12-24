@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [1.95.0] - 2026-12-24
+
 ### Added
 - **Keepsakes and a shelf** (game rule `keepsakeOffers`, on in new adventures, off in existing ones). When the protagonist comes to own something meaningful, the GM reports it and the player decides whether to keep it. Any message can also give a keepsake by hand, with the rule off too. Up to 12 stand on a shelf; choosing one opens the conversation it came from. They have no effect on the rules. The GM is reminded of one only when the player names it, and never of one from a whisper, a thought or a hidden act.
 - **The adventure so far**: a timeline of meetings, promises, memories, visits, rumors, changed places and keepsakes, by day and town, or by place where no days are counted. It is laid out from existing records without any AI call and is not sent to the GM. Every line opens its conversation, including conversations already made into a chapter. Design: `docs/KEEPSAKES_AND_RECAP_1_95_DESIGN.md`.

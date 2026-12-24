@@ -603,7 +603,7 @@
         },
         "textAdventure.gitAutoCommitInterval": {
           "type": "number",
-          "default": 1,
+          "default": 0,
           "description": "%config.textAdventure.gitAutoCommitInterval.description%"
         },
         "textAdventure.gmBridge.provider": {

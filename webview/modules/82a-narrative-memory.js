@@ -118,7 +118,7 @@
         if (msg.type === 'narrativeMemoryError') status(msg.error);
         if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; input.focus(); } }
         if (msg.type === 'gameStateUpdate') { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => send('view'), 120); }
-        if (msg.type === 'localeBundle') draw();
+        if (msg.type === 'localeBundle') setTimeout(draw, 0);
         receipt(msg);
     });
     window.addEventListener('DOMContentLoaded', () => send('view'));

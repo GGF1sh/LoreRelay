@@ -536,6 +536,18 @@ function holdsFiles(dir: string): boolean {
     catch (e) { return (e as NodeJS.ErrnoException).code !== 'ENOENT'; }
 }
 
+/** The save holds the story alone, no simulation whose past nobody wrote down. */
+export function isNarrativeOnly(ws: string): boolean {
+    const statePath = getGameStatePath();
+    const current = statePath ? readGameStateFromDisk(statePath) : null;
+    const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
+        'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies']);
+    return current !== null && !Object.keys(current).some(key => !narrativeKeys.has(key))
+        && !CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
+        && !['characters', 'settlements'].some(dir => holdsFiles(path.join(ws, dir)));
+}
+
 export async function handleRegenerateLastTurn(): Promise<void> {
     const { isGameOverActive } = requireDeps();
     const ws = getWorkspacePath();
@@ -551,14 +563,7 @@ export async function handleRegenerateLastTurn(): Promise<void> {
     // current assets could buy/pay/complete twice under a new acceptance epoch.
     // Until regeneration has a host-enforced narrative-only candidate contract,
     // keep it available only for saves that contain narrative state alone.
-    const statePath = getGameStatePath();
-    const current = statePath ? readGameStateFromDisk(statePath) : null;
-    const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
-        'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies']);
-    if (!current || Object.keys(current).some(key => !narrativeKeys.has(key))
-        || CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
-        || ['characters', 'settlements'].some(dir => holdsFiles(path.join(ws, dir)))) {
+    if (!isNarrativeOnly(ws)) {
         vscode.window.showWarningMessage(t('extension.warning.regenerateRequiresCheckpoint'));
         return;
     }

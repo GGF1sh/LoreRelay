@@ -25,6 +25,8 @@ export interface GameStateSyncDeps {
     processProfileUpdates(updates: ProfileUpdate[], entryId?: string): void;
     maybeSuggestArchive(): void;
     appendGmBridgeLog(line: string): void;
+    /** New messages are in the log and on disk. */
+    onHistoryGrown?(): void;
     onRelayRequestSettled?(requestId: string, outcome: 'accepted' | 'failed'): void;
 }
 
@@ -266,6 +268,14 @@ export function saveHistoryToDisk(): boolean {
         console.error('Error saving game_history.json:', e);
         return false;
     }
+}
+
+/** The folder now holds another story. Nothing of the one before may be shown or written again. */
+export function forgetStoryInMemory(): void {
+    lastGoodGameState = undefined;
+    trustedAcceptedModContextByEntryId.clear();
+    knownStateEntryIds.clear();
+    replaceHistoryFromDisk();
 }
 
 /** Saga アーカイブ後に game_history.json の変更をメモリ上の履歴へ反映する */
@@ -536,7 +546,7 @@ export async function sendCurrentState(retryCount = 0, fullHistory = false): Pro
                 });
             }
             if (historyUpdated) {
-                saveHistoryToDisk();
+                if (saveHistoryToDisk()) d.onHistoryGrown?.();
                 d.maybeSuggestArchive();
                 // Rendering/persisting history is not elapsed world time. World
                 // days are committed by Accepted Turn elapsedWorldTurns or the

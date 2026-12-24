@@ -228,6 +228,7 @@ function activateStatusPane(targetId) {
   if (targetId === 'pane-memory') {
     window.loadAdventureRecap?.();
     window.loadRelationChart?.();
+    window.loadWorldLines?.();
   }
   if (targetId === 'pane-world') {
     vscode.postMessage({ type: 'loadWorld' });

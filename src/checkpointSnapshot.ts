@@ -224,7 +224,7 @@ function restoreBeforeImage(image: BeforeImage): void {
     }
 }
 
-function clearCheckpointLedgerCaches(): void {
+export function clearCheckpointLedgerCaches(): void {
     clearWorldStateCache();
     clearNpcRegistryCache();
     clearVehicleStateCache();

@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [1.96.0] - 2026-12-25
+
 ### Added
 - **Relationship chart**: the protagonist in the middle, the people met around them, and what they are to each other. Opened from the Memory tab. Choosing a person shows promises, what was confided to them, gifts, ties and events, and every line opens its conversation. People known by name only are dotted; people never heard of do not appear, not even as a number. The player can reword, colour, add and remove ties and hide people. It makes no AI call. Design: `docs/RELATIONSHIP_CHART_DESIGN.md`.
 - **Ties between people** (game rule `tieReports`, on in new adventures, off in existing ones). When a reply shows what two people are to each other, the GM reports it with the words that show it, and the host records it only if the words are in the reply. The player's own wording is never overwritten. Ties learned in a whisper are locked and not sent to the GM. Undo, regenerate, restore and branches take ties along with their conversation.

@@ -29,6 +29,8 @@ export interface GameRules {
     narrativeMemoryMode?: 'auto' | 'review';
     /** Off when absent, so older adventures keep their prompts. */
     npcInitiative?: InitiativeLevel;
+    /** Days are counted, word travels and places change while away. Off when absent. */
+    worldMovesOn?: boolean;
     protagonistControl?: ControlPreset;
     controlDialogue?: ControlChoice;
     controlThought?: ControlChoice;
@@ -123,6 +125,7 @@ export interface GameRules {
 export const DEFAULT_GAME_RULES: GameRules = {
     narrativeMemoryMode: 'auto',
     npcInitiative: 'off',
+    worldMovesOn: false,
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
     controlThought: 'inherit',
@@ -345,6 +348,7 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
         narrativeMemoryMode: src.narrativeMemoryMode === 'review' || src.narrativeMemoryMode === 'auto'
             ? src.narrativeMemoryMode : base.narrativeMemoryMode ?? 'auto',
         npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
+        worldMovesOn: asBool(src.worldMovesOn, base.worldMovesOn ?? false),
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),

@@ -632,6 +632,8 @@
   "webview.gameRules.initiativeNormal": "Sometimes",
   "webview.gameRules.initiativeFrequent": "Often",
   "webview.gameRules.initiativeHint": "Someone you made a promise to may write or drop by, and companions chat while you rest or travel. Whispered secrets are never used.",
+  "webview.gameRules.worldMovesOn": "The world moves on with time",
+  "webview.gameRules.worldMovesOnHint": "Word of what you did reaches other towns after some days, and a place you left for a while has changed a little. Nothing happens while no days pass.",
   "webview.gameRules.narrativeRepetition": "Repetition suppression",
   "webview.gameRules.npcAgency": "Enable NPC Agency",
   "webview.gameRules.npcRegistry": "Enable NPC Memory & Disposition",

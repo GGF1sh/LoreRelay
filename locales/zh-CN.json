@@ -636,6 +636,8 @@
   "webview.gameRules.initiativeNormal": "适中",
   "webview.gameRules.initiativeFrequent": "频繁",
   "webview.gameRules.initiativeHint": "与你有约定的人可能来信或来访，同伴会在休息或旅途中闲聊。悄悄话中的秘密不会被使用。",
+  "webview.gameRules.worldMovesOn": "世界随时间变化",
+  "webview.gameRules.worldMovesOnHint": "引人注目的事件会经过若干天以传闻的形式传到其他城镇。离开一段时间后再回来，那里会有些变化。日子没有推进时什么都不会发生。",
   "webview.gameRules.narrativeRepetition": "抑制重复",
   "webview.gameRules.npcAgency": "Enable NPC Agency",
   "webview.gameRules.npcRegistry": "启用 NPC 记忆与好感度",

@@ -578,6 +578,11 @@
             "normal",
             "frequent"
           ]
+        },
+        "worldMovesOn": {
+          "type": "boolean",
+          "default": false,
+          "description": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨"
         }
       },
       "required": []

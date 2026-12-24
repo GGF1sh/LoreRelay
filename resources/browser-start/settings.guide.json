@@ -54,7 +54,8 @@
     "narrativeRepetition": "反復抑制。inherit、on、off。",
     "narrativeChoices": "選択肢を出すか。inherit、on、off。",
     "narrativeChapterSummary": "章末要約。inherit、on、off。",
-    "npcInitiative": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。"
+    "npcInitiative": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。",
+    "worldMovesOn": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨"
   },
   "settings": {
     "textAdventure.bgm.enabled": "BGMの再生。素材がなければ音は鳴らない。",
@@ -82,7 +83,8 @@
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
-        "npcInitiative": "subtle"
+        "npcInitiative": "subtle",
+        "worldMovesOn": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "compact",
@@ -108,7 +110,8 @@
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
-        "npcInitiative": "subtle"
+        "npcInitiative": "subtle",
+        "worldMovesOn": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "balanced"
@@ -130,7 +133,8 @@
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
-        "npcInitiative": "subtle"
+        "npcInitiative": "subtle",
+        "worldMovesOn": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto",
@@ -153,7 +157,8 @@
         "narrativeRepetition": "on",
         "narrativeChoices": "on",
         "narrativeChapterSummary": "off",
-        "npcInitiative": "subtle"
+        "npcInitiative": "subtle",
+        "worldMovesOn": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto"

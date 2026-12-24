@@ -627,6 +627,8 @@
   "webview.gameRules.initiativeNormal": "ふつう",
   "webview.gameRules.initiativeFrequent": "多め",
   "webview.gameRules.initiativeHint": "約束した相手から連絡や訪問があったり、休憩や移動中に仲間が話したりします。耳打ちした秘密は使いません。",
+  "webview.gameRules.worldMovesOn": "世界が時間とともに動く",
+  "webview.gameRules.worldMovesOnHint": "目立つ出来事は、日数をかけて噂として別の町へ届きます。しばらく離れた場所へ戻ると、少し変わっています。日数がたたない間は何も起きません。",
   "webview.gameRules.narrativeRepetition": "反復抑制",
   "webview.gameRules.npcAgency": "Enable NPC Agency",
   "webview.gameRules.npcRegistry": "NPCメモリ＆好感度を有効化",

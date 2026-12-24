@@ -42,6 +42,7 @@ import {
 import { loadGameRules } from './gameRules';
 import { narrativeGuidance } from './protagonistControlCore';
 import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
+import { formatWorldOffer, formatWorldTime, offerWorld, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { privateInputRule } from './utteranceScopeCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
 import { previewMarketTravel } from './deterministicMarketTravel';
@@ -849,21 +850,39 @@ function getActiveCharacterIdReadOnly(): string | undefined {
     return file && fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim() : undefined;
 }
 
-/** What people could do on their own in the coming reply. Reads only, so the Inspector shows what will be sent. */
+/** People, days and places as the host knows them now. Reads only, so the Inspector shows what will be sent. */
+function worldTimeContextReadOnly(): WorldTimeContext {
+    const members = getPartyIdsReadOnly().map((id) => ({ id, char: loadCharacterByIdReadOnly(id) }));
+    const worldState = isWorldStateEnabled() ? loadWorldState() : undefined;
+    return {
+        on: loadGameRules().worldMovesOn === true,
+        people: {
+            level: loadGameRules().npcInitiative ?? 'off',
+            ...collectNpcSelectionMetadata(),
+            ...initiativeParty(members, getActiveCharacterIdReadOnly()),
+            ...initiativeTalk(loadPartyDirectorReadOnly()),
+            worldDay: worldState?.worldTurn,
+            history: historyForSecrets() as InitiativeContext['history'],
+        },
+        ...worldSources(worldState ?? undefined, isWorldForgeEnabled() ? loadWorldForge() ?? undefined : undefined),
+    };
+}
+
+/** What could happen on its own in the coming reply: one kind of thing, or nothing. */
 function buildInitiativePromptContext(playerAction: string): string {
-    const level = loadGameRules().npcInitiative ?? 'off';
-    if (level === 'off') { return ''; }
+    if ((loadGameRules().npcInitiative ?? 'off') === 'off' && !loadGameRules().worldMovesOn) { return ''; }
     const state = readGameStateForPrompt();
     if (!state) { return ''; }
-    const members = getPartyIdsReadOnly().map((id) => ({ id, char: loadCharacterByIdReadOnly(id) }));
-    return formatInitiativePrompt(offerInitiative(state, playerAction, {
-        level,
-        ...collectNpcSelectionMetadata(),
-        ...initiativeParty(members, getActiveCharacterIdReadOnly()),
-        ...initiativeTalk(loadPartyDirectorReadOnly()),
-        worldDay: isWorldStateEnabled() ? loadWorldState()?.worldTurn : undefined,
-        history: historyForSecrets() as InitiativeContext['history'],
-    }));
+    const ctx = worldTimeContextReadOnly();
+    const world = offerWorld(state, playerAction, ctx);
+    const people = world.first ? '' : formatInitiativePrompt(offerInitiative(state, playerAction, ctx.people));
+    return people || formatWorldOffer(world);
+}
+
+/** Day, town and what to report about them. */
+function buildWorldTimePromptText(): string {
+    const state = loadGameRules().worldMovesOn ? readGameStateForPrompt() : undefined;
+    return state ? formatWorldTime(state, worldTimeContextReadOnly()) : '';
 }
 
 function formatTravelEncounterLine(enc: TravelEncounter): string {
@@ -1047,7 +1066,9 @@ function buildScenarioDirectorPromptContext(): string {
 
 function buildNarrativeTimePromptContext(): string {
     const rules = loadGameRules();
-    return buildNarrativeTimePromptBlock({ emergentSimulation: rules.enableEmergentSimulation });
+    const block = buildNarrativeTimePromptBlock({ emergentSimulation: rules.enableEmergentSimulation });
+    const now = buildWorldTimePromptText();
+    return now ? `${block}\n\n${now}` : block;
 }
 
 function buildDomainPromptContextForGm(playerAction: string): string {

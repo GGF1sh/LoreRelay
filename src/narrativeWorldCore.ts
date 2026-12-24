@@ -37,8 +37,8 @@ export interface NarrativeWorld {
     version: 1;
     marks: WorldMark[];
     news: WorldNews[];
-    /** What the marks dropped at the cap had shown. */
-    archive?: { seen: Record<string, number>; roads: [string, string, number][] };
+    /** What the marks dropped at the cap had shown. Gone when the last reply it covers is gone. */
+    archive?: { until: string; seen: Record<string, number>; roads: [string, string, number][] };
 }
 
 export interface WorldPlace { id: string; name: string; regionId?: string }
@@ -101,7 +101,8 @@ export function reconcileNarrativeWorld(raw: unknown, entries: readonly { id: st
         if (item.id && item.content && sourceOf(entries, n.turnId, item.quote)) news.push(item);
     }
     const seen = doc.archive?.seen, roads = doc.archive?.roads;
-    const archive = seen && typeof seen === 'object' && !Array.isArray(seen) ? {
+    const archive = isReply(doc.archive?.until) && seen && typeof seen === 'object' && !Array.isArray(seen) ? {
+        until: doc.archive.until as string,
         seen: Object.fromEntries(Object.entries(seen).filter(([a, d]) => line(a, MAX_AREA) && count(d))) as Record<string, number>,
         roads: (Array.isArray(roads) ? roads : []).filter((r: unknown): r is [string, string, number] =>
             Array.isArray(r) && Boolean(line(r[0], MAX_AREA) && line(r[1], MAX_AREA)) && count(r[2])).slice(0, 1000),
@@ -217,7 +218,7 @@ export function recordWorldTurn(before: State, after: State, report: WorldTurnRe
     const day = today(kept, ctx.worldDay) + passed;
     if (!last || last.day !== day || last.area !== area)
         kept.marks.push({ turnId, day, area, ...(report.worldDayAfter !== undefined ? { worldDay: report.worldDayAfter } : {}) });
-    const item = acceptNews(after, report, turnId, day, area || (last?.area ?? ''));
+    const item = acceptNews(after, report, turnId, day, area || (last?.area ?? ''), ctx.people.history);
     if (item && !kept.news.some(n => looseText(n.content) === looseText(item.content))) kept.news.push(item);
     kept.news = kept.news.slice(-MAX_NEWS);
     return kept.marks.length > MAX_MARKS ? shorten(kept) : kept;
@@ -233,17 +234,17 @@ function shorten(world: NarrativeWorld): NarrativeWorld {
         const id = [key(road[0]), key(road[1])].sort().join('|');
         if (road[2] < (roads.get(id)?.[2] ?? Infinity)) roads.set(id, road);
     }
-    return { ...world, marks: world.marks.slice(MAX_MARKS / 4), archive: { seen, roads: [...roads.values()].slice(-1000) } };
+    return { ...world, marks: world.marks.slice(MAX_MARKS / 4), archive: { until: old.marks[old.marks.length - 1].turnId, seen, roads: [...roads.values()].slice(-1000) } };
 }
 
-function acceptNews(after: State, report: WorldTurnReport, turnId: string, day: number, area: string): WorldNews | undefined {
+function acceptNews(after: State, report: WorldTurnReport, turnId: string, day: number, area: string, history: InitiativeContext['history']): WorldNews | undefined {
     if (!report.news || typeof report.news !== 'object' || Array.isArray(report.news) || report.confided) return undefined;
     const { content: rawContent, quote: rawQuote, size } = report.news as Record<string, unknown>;
     const content = line(rawContent, 200), quote = line(rawQuote, 200);
     const entries = narrativeEntries(after);
     const source = sourceOf(entries, turnId, quote);
-    if (!content || !source || /^\s*\[(?:thought|covert|whisper:)/.test(report.playerAction ?? '')) return undefined;
-    if (!openExchanges(after, undefined)(turnId) || HUSHED.test([content, quote, report.playerAction ?? '', source.content].join('\n'))) return undefined;
+    if (!content || !source || /^\s*\[(?:thought|covert|whisper:)/m.test(report.playerAction ?? '')) return undefined;
+    if (!openExchanges(after, history)(turnId) || HUSHED.test([content, quote, report.playerAction ?? '', source.content].join('\n'))) return undefined;
     return { id: 'nw_' + narrativeDigest([turnId, content]).slice(0, 16), turnId, quote, content, size: size === 'big' ? 'big' : 'small', day, area };
 }
 
@@ -251,7 +252,15 @@ function acceptNews(after: State, report: WorldTurnReport, turnId: string, day: 
 function openExchanges(state: State, history: InitiativeContext['history']): (turnId: string) => boolean {
     const logs = [narrativeEntries(state), narrativeEntries({ entries: history })].map(entries => ({ entries,
         uttered: new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u])) }));
-    return turnId => logs.every(({ entries, uttered }) => (exchangeUtterance(entries, uttered, turnId)?.scope ?? 'public') === 'public');
+    const own = logs[0].entries;
+    return (turnId) => {
+        // The log may not have the reply yet, so the line it answers is looked up too.
+        let at = own.findIndex(e => e.id === turnId) - 1;
+        while (at >= 0 && own[at].role !== 'user' && own[at].role !== 'gm') at -= 1;
+        const asked = at >= 0 && own[at].role === 'user' ? own[at].id : '';
+        return logs.every(({ entries, uttered }) => [exchangeUtterance(entries, uttered, turnId), uttered.get(asked)]
+            .every(u => !u || u.scope === 'public' || u.scope === 'direction'));
+    };
 }
 
 interface Heard { id: string; content: string; big: boolean; age: number; days: number | undefined; from: string }

@@ -117,7 +117,10 @@ function initiativeContextForTurn(): InitiativeContext {
 function worldTimeContextForTurn(people: InitiativeContext): WorldTimeContext {
     try {
         if (!loadGameRules().worldMovesOn) return { on: false, people };
-        return { on: true, people, ...worldSources(isWorldStateEnabled() ? structuredClone(loadWorldState()) : undefined,
+        // The message log may still mark a whisper that the save has lost.
+        const log = path.join(getWorkspacePath() ?? '', 'game_history.json');
+        const history: unknown = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];
+        return { on: true, people: { ...people, history: Array.isArray(history) ? history : [] }, ...worldSources(isWorldStateEnabled() ? structuredClone(loadWorldState()) : undefined,
             isWorldForgeEnabled() ? loadWorldForge() ?? undefined : undefined) };
     } catch (e) {
         console.error('[statePatch] Days and places record skipped', e);

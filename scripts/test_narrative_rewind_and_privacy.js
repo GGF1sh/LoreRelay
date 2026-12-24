@@ -109,6 +109,17 @@ async function main() {
         assert.deepEqual(h.read().narrativeWorld, { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }], news: [] }, 'days and news go with the turn');
         h.done();
     }
+    // 1a'. Writing the last reply again starts from the days and news before it, and is not refused because of them.
+    {
+        const travelled = threeTurns();
+        travelled.narrativeWorld = { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }, { turnId: 'turn-3', day: 4, area: '都' }],
+            news: [{ id: 'nw_1', turnId: 'turn-3', quote: '星がきれいだ', content: '星が降った', size: 'big', day: 4, area: '都' }] };
+        const h = harness(travelled);
+        await h.handlers.handleRegenerateLastTurn();
+        assert.deepEqual(h.sent, ['レンに会う']);
+        assert.deepEqual(h.read().narrativeWorld, { version: 1, marks: [{ turnId: 'turn-1', day: 1, area: '港町' }], news: [] });
+        h.done();
+    }
     // 1b. An undone whisper leaves no trace, an unanswered line goes with the turn before it, and the first turn can be undone.
     {
         const whispered = threeTurns();

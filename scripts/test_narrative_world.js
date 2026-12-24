@@ -121,6 +121,15 @@ const whisperedLog = at(saved, 1).entries.map(e => e.id === 'user-turn-1' ? { ..
 assert.deepEqual(heard(at(saved, 1), '噂を聞く').length, 1);
 assert.deepEqual(offer(at(saved, 1), '噂を聞く', { ...ctx(), people: { ...ctx().people, history: whisperedLog } }).candidates, [], 'only the message log knows of the whisper');
 
+{
+    const before = fresh(), asked = { id: 'user-turn-1', role: 'user', sender: 'P', content: '橋へ行く' };
+    const after = { ...before, entries: [asked, { id: 'turn-1', role: 'gm', sender: 'GM', content: RESCUE.reply }] };
+    const record = (history, playerAction = '橋へ行く') => core.recordWorldTurn(before, after, { elapsedDays: 0, playerAction, news: RESCUE.news, area: '港町' }, 'turn-1', { ...ctx(), people: { ...ctx().people, history } }).news.length;
+    assert.equal(record([asked]), 1);
+    assert.equal(record([{ ...asked, utterance: envelope('whisper', '手紙をなくした', 'npc:npc_mina') }]), 0, 'the log alone knows of the whisper, and has no reply yet');
+    assert.equal(record([asked], "[Author's Note: 静かに]\n[covert]\n橋へ行く"), 0, 'a note before the tag');
+}
+
 // Undo, edit, exclusion and correction take the talk and the days with them.
 const cut = (state, count) => { const entries = state.entries.slice(0, -2 * count); return { ...state, entries, narrativeWorld: core.reconcileNarrativeWorld(state.narrativeWorld, entries), narrativeInitiative: people.reconcileNarrativeInitiative(state.narrativeInitiative, entries) }; };
 assert.deepEqual(cut(far, 2).narrativeWorld, saved.narrativeWorld);
@@ -189,6 +198,10 @@ assert.ok(long.narrativeWorld.marks.length <= 400 && long.narrativeWorld.news.le
 assert.equal(core.daysBetween(long.narrativeWorld, '始まりの村', '港町', ctx()), 4);
 assert.equal(offer(long, '始まりの村へ戻る').candidates.length > 0, true);
 assert.ok(JSON.stringify(long.narrativeWorld).length < 80000);
+const early = long.entries.slice(0, 40);
+const rewound = core.reconcileNarrativeWorld(long.narrativeWorld, early);
+assert.equal(rewound.archive, undefined, 'journeys after the point of return are not remembered');
+assert.equal(core.reconcileNarrativeWorld(long.narrativeWorld, long.entries.slice(0, -2)).archive.until, long.narrativeWorld.archive.until);
 const one = Date.now(); offer(long, '噂を聞く'); assert.ok(Date.now() - one < 1500, `one offer took ${Date.now() - one} ms`);
 console.log(`460 turns in ${Date.now() - started} ms`);
 
@@ -238,6 +251,13 @@ assert.equal(read().narrativeWorld.marks.length, 2, 'the GM cannot rewrite the r
 assert.doesNotMatch(prompt.buildGmPromptContext('酒場で噂を聞く'), /Talk of the town/);
 fs.writeFileSync(path.join(ws, 'game_rules.json'), JSON.stringify({ worldMovesOn: true, npcInitiative: 'subtle' })); clearGameRulesCache();
 commit('t-4', '棚を調べる', '何もない。');
+{
+    // The save lost the mark of a whisper, the message log still has it.
+    const log = JSON.parse(fs.readFileSync(path.join(ws, 'game_history.json'), 'utf8'));
+    write('game_history.json', [...log, { id: 'u-t-4b', role: 'user', sender: 'P', content: '[whisper]', utterance: envelope('whisper', '手紙をなくした', 'npc:npc_mina') }]);
+    commit('t-4b', '橋へ行く', '橋が光った。', { news: { content: '橋が光った', quote: '橋が光った', size: 'big' } });
+    assert.equal(read().narrativeWorld.news.some(n => n.turnId === 't-4b'), false);
+}
 
 // A running simulation counts the days itself, and its map names the place.
 {

@@ -24,7 +24,8 @@
     backdrop?.classList.add('hidden');
     panel?.setAttribute('aria-hidden', 'true');
     backdrop?.setAttribute('aria-hidden', 'true');
-    document.getElementById('mod-manager-btn')?.focus();
+    // The button that opened it sits in the closed settings page.
+    document.getElementById('header-secondary-toggle')?.focus();
   };
   const text = (tag, className, value) => {
     const element = document.createElement(tag);
@@ -124,8 +125,8 @@
         && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none';
       let actionAccepted = false;
       if (message.action && ((panel?.dataset.semanticRevision || null) === message.expectedRevision
-        || ['header-secondary-toggle', 'mod-manager-btn', 'mod-manager-rescan'].includes(message.action.controlId))) {
-        const allowed = ['mod-manager-close', 'header-secondary-toggle', 'locale-select', 'mod-manager-btn', 'mod-manager-rescan', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle'];
+        || ['header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'mod-manager-btn', 'mod-manager-rescan'].includes(message.action.controlId))) {
+        const allowed = ['mod-manager-close', 'header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'locale-select', 'mod-manager-btn', 'mod-manager-rescan', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle'];
         const target = allowed.includes(message.action.controlId) ? document.getElementById(message.action.controlId) : null;
         if (message.action.event === 'click' && visible(target) && !target.disabled) {
           target.click(); actionAccepted = true;
@@ -137,7 +138,7 @@
       }
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const controls = {};
-        for (const id of ['header-secondary-toggle', 'locale-select', 'mod-manager-btn', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle']) {
+        for (const id of ['header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'locale-select', 'mod-manager-btn', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle']) {
           const el = document.getElementById(id);
           controls[id] = { visible: visible(el), enabled: !!el && !el.disabled, ...(id === 'locale-select' ? { selected: el?.value } : {}) };
         }

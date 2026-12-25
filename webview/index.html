@@ -226,6 +226,41 @@
       <div id="authors-note-row" hidden>
         <input type="text" id="authors-note-input" data-i18n-placeholder="webview.authorsNote.placeholder" placeholder="Author's Note (steers next GM turn only)" />
       </div>
+      <div id="dice-tray" role="group" data-i18n-aria-label="webview.settings.tray" aria-label="Dice and calculator" hidden>
+        <button type="button" id="dice-tray-close" data-i18n="webview.shell.closePanel">Close</button>
+        <div class="tray-part">
+          <h3 id="dice-header" data-i18n="webview.settings.diceTitle">Dice</h3>
+          <div id="dice-area">
+            <div id="dice-presets">
+              <button class="dice-btn" data-sides="4">d4</button>
+              <button class="dice-btn" data-sides="6">d6</button>
+              <button class="dice-btn" data-sides="8">d8</button>
+              <button class="dice-btn" data-sides="10">d10</button>
+              <button class="dice-btn" data-sides="12">d12</button>
+              <button class="dice-btn" data-sides="20">d20</button>
+              <button class="dice-btn" data-sides="100">d100</button>
+            </div>
+            <div id="dice-custom-row">
+              <input type="number" id="dice-count" value="1" min="1" max="99" />
+              <span>d</span>
+              <input type="number" id="dice-sides" value="6" min="2" max="9999" />
+              <button id="dice-custom-btn" data-i18n="webview.dice.roll">Roll</button>
+            </div>
+            <div id="dice-result">---</div>
+            <button id="dice-send-gm" type="button" data-i18n="webview.dice.sendGm" data-i18n-title="webview.dice.sendGmTitle">📤 Send to GM</button>
+            <div id="dice-log"></div>
+          </div>
+        </div>
+        <div class="tray-part">
+          <h3 id="calc-header" data-i18n="webview.settings.calcTitle">Calculator</h3>
+          <div id="calc-area">
+            <input type="text" id="calc-input" data-i18n-placeholder="webview.calc.placeholder" placeholder="e.g. 15 * 3 + 8" />
+            <button id="calc-btn" data-i18n="webview.calc.button">Calc</button>
+            <div id="calc-result">---</div>
+            <div id="calc-history"></div>
+          </div>
+        </div>
+      </div>
       <div id="input-area">
         <label class="utterance-scope-label" for="utterance-scope" data-i18n="webview.utterance.label">Scope</label>
         <select id="utterance-scope" aria-label="utterance scope">
@@ -265,9 +300,9 @@
     <div id="status-area" role="complementary" data-i18n-aria-label="webview.responsive.statusDrawer" aria-label="Adventure Status">
       <!-- タブヘッダー -->
       <h2 id="shell-side-title"></h2>
+      <button type="button" id="shell-side-close" hidden data-i18n="webview.shell.closePanel">Close</button>
       <div id="status-tabs" class="tabs-header">
-        <details id="presentation-tool-tabs"><summary data-i18n="webview.presentation.tools">Tools</summary></details>
-        <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
+                <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
         <button class="tab-btn" data-target="pane-people"><span class="tab-text" data-i18n="webview.tab.people">People met</span></button>
         <button class="tab-btn" data-target="pane-character"><span class="tab-icon">👤</span><span class="tab-text" data-i18n="webview.tab.character">You and your companions</span></button>
         <button class="tab-btn hidden" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Companion talk</span></button>
@@ -332,83 +367,6 @@
         <p class="now-save-hint" data-i18n="webview.checkpoint.savedUnderMemories">Saved places are under Memories.</p>
       </div>
 
-      <details class="status-tool-section">
-      <summary id="dice-header">
-        <span data-i18n="webview.dice.header">🎲 Dice Roller</span>
-      </summary>
-      <div id="dice-area">
-        <div id="dice-presets">
-          <button class="dice-btn" data-sides="4">d4</button>
-          <button class="dice-btn" data-sides="6">d6</button>
-          <button class="dice-btn" data-sides="8">d8</button>
-          <button class="dice-btn" data-sides="10">d10</button>
-          <button class="dice-btn" data-sides="12">d12</button>
-          <button class="dice-btn" data-sides="20">d20</button>
-          <button class="dice-btn" data-sides="100">d100</button>
-        </div>
-        <div id="dice-custom-row">
-          <input type="number" id="dice-count" value="1" min="1" max="99" />
-          <span>d</span>
-          <input type="number" id="dice-sides" value="6" min="2" max="9999" />
-          <button id="dice-custom-btn" data-i18n="webview.dice.roll">Roll</button>
-        </div>
-        <div id="dice-result">---</div>
-        <button id="dice-send-gm" type="button" data-i18n="webview.dice.sendGm" data-i18n-title="webview.dice.sendGmTitle">📤 Send to GM</button>
-        <div id="dice-log"></div>
-      </div>
-
-      </details>
-      <details class="status-tool-section">
-      <summary id="calc-header">
-        <span data-i18n="webview.calc.header">🔢 Calculator</span>
-      </summary>
-      <div id="calc-area">
-        <input type="text" id="calc-input" data-i18n-placeholder="webview.calc.placeholder" placeholder="e.g. 15 * 3 + 8" />
-        <button id="calc-btn" data-i18n="webview.calc.button">Calc</button>
-        <div id="calc-result">---</div>
-        <div id="calc-history"></div>
-      </div>
-
-      </details>
-      <details class="status-tool-section">
-      <summary id="bgm-header">
-        <span data-i18n="webview.bgm.header">🎵 BGM &amp; SE</span>
-        <span id="bgm-mode" data-i18n-title="webview.bgm.autoTitle" title="GM switches BGM automatically">AUTO</span>
-      </summary>
-      <div id="bgm-area">
-        <div id="bgm-now">♪ ---</div>
-        <div id="bgm-controls">
-          <button id="bgm-toggle" data-i18n-title="webview.bgm.playPause" title="Play / Pause">▶</button>
-          <input type="range" id="bgm-volume" min="0" max="100" value="50" data-i18n-title="webview.bgm.volume" title="BGM volume" />
-          <button id="bgm-mute" data-i18n-title="webview.bgm.mute" title="Toggle BGM mute">🔊</button>
-        </div>
-        <div id="bgm-list"></div>
-        <div id="bgm-empty" data-i18n="webview.bgm.empty">No bgm.json or no tracks registered</div>
-        <div id="sfx-row">
-          <span id="sfx-label" data-i18n="webview.sfx.label">🔔 SE</span>
-          <input type="range" id="sfx-volume" min="0" max="100" value="70" data-i18n-title="webview.sfx.volume" title="SFX volume" />
-          <button id="sfx-mute" data-i18n-title="webview.sfx.mute" title="Toggle SFX mute">🔔</button>
-        </div>
-      </div>
-
-      </details>
-      <details class="status-tool-section">
-      <summary id="theme-header">
-        <span data-i18n="webview.theme.header">🌍 World Theme</span>
-      </summary>
-      <div class="theme-selector">
-          <label data-i18n="webview.status.theme">Theme:</label>
-          <button class="theme-btn active" data-theme="fantasy" data-i18n="webview.theme.fantasy">Fantasy</button>
-          <button class="theme-btn" data-theme="cyberpunk" data-i18n="webview.theme.cyberpunk">Cyberpunk</button>
-          <button class="theme-btn" data-theme="scifi" data-i18n="webview.theme.scifi">Sci-Fi</button>
-          <button class="theme-btn" data-theme="postapoc" data-i18n="webview.theme.postapoc">Post-Apocalypse</button>
-          <button class="theme-btn" data-theme="modern" data-i18n="webview.theme.modern">Modern</button>
-          <button class="theme-btn" data-theme="eastern" data-i18n="webview.theme.eastern">Eastern</button>
-          <button class="theme-btn" data-theme="horror" data-i18n="webview.theme.horror">Horror</button>
-          <button class="theme-btn" data-theme="steampunk" data-i18n="webview.theme.steampunk">Steampunk</button>
-        </div>
-
-        </details>
       </div> <!-- /pane-status -->
 
       <div id="pane-people" class="tab-pane">
@@ -842,25 +800,7 @@
             <button type="button" id="inspector-chronicle-refresh-btn" class="small-btn" data-i18n="webview.inspector.chronicleRefresh">Refresh</button>
           </div>
         </details>
-        <details id="memory-search-tools">
-          <summary data-i18n="webview.memory.searchTools">Search memories (for people who build)</summary>
-          <div class="memory-toolbar">
-            <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
-            <select id="memory-backend-select">
-              <option value="auto">auto</option>
-              <option value="tfidf">tfidf</option>
-              <option value="chromadb">chromadb</option>
-            </select>
-            <button id="memory-rebuild-btn" type="button" class="small-btn" data-i18n="webview.memory.rebuild">Rebuild index</button>
-          </div>
-          <p id="memory-status-meta" class="empty-text"></p>
-          <div class="memory-search-row">
-            <input id="memory-hint-input" type="text" data-i18n-placeholder="webview.memory.hintPlaceholder" placeholder="Search hint (recent narrative + action)..." />
-            <button id="memory-search-btn" type="button" class="small-btn primary" data-i18n="webview.memory.search">Search</button>
-          </div>
-          <p id="memory-token-budget" class="empty-text"></p>
-          <div id="memory-search-results" class="memory-search-results"></div>
-        </details>
+        
       </div> <!-- /pane-memory -->
 
       <!-- ページ 4: OOC Sidekick -->
@@ -1063,83 +1003,673 @@
       <button type="button" class="rail-btn" data-group="memory" aria-controls="status-area" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/></svg><span data-i18n="webview.shell.memory">Memories</span></button>
       <span class="rail-gap"></span>
       <button type="button" class="rail-btn" id="shell-look-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span data-i18n="webview.shell.look">Look</span></button>
-      <details id="header-secondary">
-        <summary id="header-secondary-toggle" class="rail-btn" data-i18n-title="webview.responsive.moreControls" title="More controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span data-i18n="webview.shell.settings">Settings</span></summary>
-        <div id="header-secondary-body">
-          <label class="presentation-switch"><span data-i18n="webview.shell.look">Look</span>
-            <select id="shell-look-select">
-              <option value="night" data-i18n="webview.shell.lookNight">Night harbor</option>
-              <option value="book" data-i18n="webview.shell.lookBook">Book page</option>
-            </select>
-          </label>
-          <label class="presentation-switch"><span data-i18n="webview.presentation.display">Display</span>
-            <select id="presentation-select" disabled>
-              <option value="story" data-i18n="webview.presentation.story">Story</option>
-              <option value="management" data-i18n="webview.presentation.management">Management</option>
-              <option value="cinematic" data-i18n="webview.presentation.cinematic">Cinematic</option>
-            </select>
-          </label>
-          <div id="locale-wrap">
-            <label for="locale-select" data-i18n="webview.locale.label">🌐 Language</label>
-            <select id="locale-select" title="Language">
-              <option value="ja">日本語</option>
-              <option value="en">English</option>
-              <option value="zh-CN">简体中文</option>
-              <option value="zh-TW">繁體中文</option>
-            </select>
+      <div id="header-secondary">
+        <button type="button" class="rail-btn" id="header-secondary-toggle" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="webview.settings.title" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span data-i18n="webview.shell.settings">Settings</span></button>
+      </div>
+      
+    </nav>
+  </div>
+
+  <dialog id="settings-page" data-i18n-aria-label="webview.settings.title" aria-label="Settings">
+    <div class="set-head">
+      <h2 data-i18n="webview.settings.title">Settings</h2>
+      <input type="search" id="settings-search" autocomplete="off" data-i18n-placeholder="webview.settings.search" placeholder="Search settings" data-i18n-aria-label="webview.settings.search" aria-label="Search settings" />
+      <div id="game-rules-saved" class="img-gen-saved hidden" data-i18n="webview.gameRules.saved">Saved</div>
+      <button type="button" id="settings-close" data-i18n="webview.settings.back">Back to the story</button>
+    </div>
+    <div class="set-body">
+      <nav class="set-cats" data-i18n-aria-label="webview.settings.categories" aria-label="Categories">
+        <button type="button" id="settings-cat-story" data-cat="story" data-i18n="webview.settings.cat.story">How the story is told</button>
+        <button type="button" id="settings-cat-world" data-cat="world" data-i18n="webview.settings.cat.world">How the world moves</button>
+        <button type="button" id="settings-cat-play" data-cat="play" data-i18n="webview.settings.cat.play">Game systems</button>
+        <button type="button" id="settings-cat-gm" data-cat="gm" data-i18n="webview.settings.cat.gm">Connecting the GM</button>
+        <button type="button" id="settings-cat-look" data-cat="look" data-i18n="webview.settings.cat.look">Look and sound</button>
+        <button type="button" id="settings-cat-art" data-cat="art" data-i18n="webview.settings.cat.art">Making pictures</button>
+        <hr>
+        <button type="button" id="settings-cat-maker" data-cat="maker" data-i18n="webview.settings.cat.maker">For makers</button>
+        <div class="set-extra">
+          <div id="start-hub-home-wrap">
+            <button type="button" id="start-hub-home-btn" class="set-button hidden" data-i18n="webview.settings.startHub">Start screen</button>
           </div>
           <div id="quickstart-wrap">
-            <button id="quickstart-btn" class="glass-btn" title="AI Quickstart" onclick="window.LoreRelay.openQuickstart && window.LoreRelay.openQuickstart()">🚀</button>
-          </div>
-          <div id="start-hub-home-wrap">
-            <button id="start-hub-home-btn" class="glass-btn hidden" data-i18n="webview.startHub.home">Start Hub</button>
-          </div>
-          <div id="img-gen-wrap">
-            <button id="img-gen-settings-btn" class="glass-btn" data-i18n-title="webview.imageGen.open" title="Image Gen Settings">🎨</button>
-          </div>
-          <div id="game-rules-wrap">
-            <button id="game-rules-settings-btn" class="glass-btn" title="Game Rules">⚙️</button>
-          </div>
-          <div id="mod-manager-wrap">
-            <button id="mod-manager-btn" class="glass-btn" data-i18n-title="webview.modManager.open" title="MOD Manager">🧩</button>
-          </div>
-          <div id="remote-play-wrap">
-            <button id="remote-play-btn" class="glass-btn" data-i18n-title="webview.remotePlay.toggle" title="Remote Play">📱</button>
-          </div>
-          <div id="relay-toggle-wrap">
-            <button id="relay-toggle-btn" class="glass-btn" type="button" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
+            <button type="button" id="quickstart-btn" class="set-button" data-i18n="webview.settings.quickstart">Create from one line</button>
           </div>
           <div id="experience-profile-wrap">
-            <button id="experience-profile-btn" class="glass-btn" title="Parlor / Campaign">🎭</button>
-          </div>
-          <div id="parlor-settings-wrap" class="profile-parlor-only">
-            <button id="parlor-settings-btn" class="glass-btn" data-i18n-title="webview.parlor.settingsTitle" title="Parlor Settings">🎛️</button>
-          </div>
-          <div id="tts-wrap">
-            <button id="tts-toggle-btn" class="glass-btn" title="Voice Narration">🔊</button>
-            <div id="tts-menu" class="tts-menu-popup hidden">
-              <h4 data-i18n="webview.tts.title">Voice Narration</h4>
-              <div class="tts-menu-row">
-                <label for="tts-enabled-cb" data-i18n="webview.tts.enabled">Enabled</label>
-                <input type="checkbox" id="tts-enabled-cb" />
-              </div>
-              <div class="tts-menu-row">
-                <label for="tts-speed-slider" data-i18n="webview.tts.speed">Speed</label>
-                <input type="range" id="tts-speed-slider" min="0.5" max="2.0" step="0.1" value="1.0" />
-                <span id="tts-speed-val">1.0x</span>
-              </div>
-              <div class="tts-menu-row">
-                <label for="tts-volume-slider" data-i18n="webview.tts.volume">Volume</label>
-                <input type="range" id="tts-volume-slider" min="0" max="1" step="0.1" value="0.8" />
-                <span id="tts-volume-val">80%</span>
-              </div>
-              <div id="tts-npc-voice-count" class="tts-menu-hint hidden"></div>
-              <p class="inline-help" data-i18n="webview.tts.helpHint">まずはこの🔊メニューで有効化するだけで十分（ブラウザの読み上げ）。edge-tts や OpenAI は任意の上級設定です。</p>
-            </div>
+            <button type="button" id="experience-profile-btn" class="set-button" data-i18n-title="webview.settings.profileHint" title="Parlor / Campaign"></button>
           </div>
         </div>
-      </details>
-    </nav>
+      </nav>
+      <div class="set-main">
+        <p id="settings-none" role="status" hidden data-i18n="webview.settings.none">Nothing found. Try another word.</p>
+        <section data-cat="story">
+          <h3 data-i18n="webview.settings.cat.story">How the story is told</h3>
+          <p class="set-note" data-i18n="webview.settings.savedNext">Changes are saved at once and apply from the next reply.</p>
+          <div class="set-row" data-parlor="hide" data-alias="ゲームルール game rules">
+            <div class="set-text"><label class="set-name" for="gr-protagonist-control" data-i18n="webview.settings.protagonist">Who moves your character</label><small id="gr-protagonist-control-help" data-i18n="webview.settings.protagonistDesc">How much of your character’s words and actions the GM may write.</small></div>
+            <div class="set-control"><select id="gr-protagonist-control" aria-describedby="gr-protagonist-control-help" class="img-gen-input set-input" data-field="protagonistControl">
+                <option value="legacy" data-i18n="webview.gameRules.controlPresetLegacy" selected>As before</option>
+                <option value="manual" data-i18n="webview.gameRules.controlPresetManual">Only you</option>
+                <option value="standard" data-i18n="webview.gameRules.controlPresetStandard">GM adds small actions</option>
+                <option value="novel" data-i18n="webview.gameRules.controlPresetNovel">Like a novel</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-length" data-i18n="webview.settings.length">Length of replies</label><small id="gr-narrative-length-help" data-i18n="webview.settings.lengthDesc">Tells the GM how long its replies should be.</small></div>
+            <div class="set-control"><select id="gr-narrative-length" aria-describedby="gr-narrative-length-help" class="img-gen-input set-input" data-field="narrativeLength">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="short" data-i18n="webview.gameRules.styleShort">Short</option>
+                <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+                <option value="long" data-i18n="webview.gameRules.styleLong">Long</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-dialogue" data-i18n="webview.settings.dialogue">Amount of dialogue</label><small id="gr-narrative-dialogue-help" data-i18n="webview.settings.dialogueDesc">Tells the GM how much of a reply should be spoken lines.</small></div>
+            <div class="set-control"><select id="gr-narrative-dialogue" aria-describedby="gr-narrative-dialogue-help" class="img-gen-input set-input" data-field="narrativeDialogue">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="low" data-i18n="webview.gameRules.styleLow">Low</option>
+                <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+                <option value="high" data-i18n="webview.gameRules.styleHigh">High</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-density" data-i18n="webview.settings.density">Detail of description</label><small id="gr-narrative-density-help" data-i18n="webview.settings.densityDesc">Tells the GM how richly to describe places and moments.</small></div>
+            <div class="set-control"><select id="gr-narrative-density" aria-describedby="gr-narrative-density-help" class="img-gen-input set-input" data-field="narrativeDensity">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="light" data-i18n="webview.gameRules.styleLight">Light</option>
+                <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
+                <option value="dense" data-i18n="webview.gameRules.styleDense">Dense</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-pace" data-i18n="webview.settings.pace">Story speed</label><small id="gr-narrative-pace-help" data-i18n="webview.settings.paceDesc">Tells the GM how quickly things should happen.</small></div>
+            <div class="set-control"><select id="gr-narrative-pace" aria-describedby="gr-narrative-pace-help" class="img-gen-input set-input" data-field="narrativePace">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="slow" data-i18n="webview.gameRules.styleSlow">Slow</option>
+                <option value="steady" data-i18n="webview.gameRules.styleSteady">Steady</option>
+                <option value="fast" data-i18n="webview.gameRules.styleFast">Fast</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-repetition" data-i18n="webview.settings.repetition">Avoid repeated phrasing</label><small id="gr-narrative-repetition-help" data-i18n="webview.settings.repetitionDesc">Asks the GM not to keep using the same expressions.</small></div>
+            <div class="set-control"><select id="gr-narrative-repetition" aria-describedby="gr-narrative-repetition-help" class="img-gen-input set-input" data-field="narrativeRepetition">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+                <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-choices" data-i18n="webview.settings.choices">Suggested next actions</label><small id="gr-narrative-choices-help" data-i18n="webview.settings.choicesDesc">Tells the GM whether to offer things you could do next.</small></div>
+            <div class="set-control"><select id="gr-narrative-choices" aria-describedby="gr-narrative-choices-help" class="img-gen-input set-input" data-field="narrativeChoices">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+                <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-narrative-chapter" data-i18n="webview.settings.chapter">Summary at chapter end</label><small id="gr-narrative-chapter-help" data-i18n="webview.settings.chapterDesc">Tells the GM whether to sum up when a chapter ends.</small></div>
+            <div class="set-control"><select id="gr-narrative-chapter" aria-describedby="gr-narrative-chapter-help" class="img-gen-input set-input" data-field="narrativeChapterSummary">
+                <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Leave as is</option>
+                <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
+                <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
+              </select></div>
+          </div>
+          <details class="set-more">
+            <summary data-i18n="webview.settings.fine">Set in detail (6 items: dialogue, thoughts, romance and more)</summary>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-dialogue" data-i18n="webview.settings.ctlDialogue">Your character’s lines</label><small id="gr-control-dialogue-help" data-i18n="webview.settings.ctlDialogueDesc">Whether the GM may add lines you did not type.</small></div>
+              <div class="set-control"><select id="gr-control-dialogue" aria-describedby="gr-control-dialogue-help" class="img-gen-input set-input" data-field="controlDialogue">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-thought" data-i18n="webview.settings.ctlThought">Inner thoughts</label><small id="gr-control-thought-help" data-i18n="webview.settings.ctlThoughtDesc">Whether the GM may write what your character feels and thinks.</small></div>
+              <div class="set-control"><select id="gr-control-thought" aria-describedby="gr-control-thought-help" class="img-gen-input set-input" data-field="controlThought">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-body" data-i18n="webview.settings.ctlBody">Body reactions</label><small id="gr-control-body-help" data-i18n="webview.settings.ctlBodyDesc">Whether small reactions such as a shiver or a breath may be written.</small></div>
+              <div class="set-control"><select id="gr-control-body" aria-describedby="gr-control-body-help" class="img-gen-input set-input" data-field="controlBody">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-daily" data-i18n="webview.settings.ctlDaily">Everyday actions</label><small id="gr-control-daily-help" data-i18n="webview.settings.ctlDailyDesc">Whether plain actions such as walking or sitting may be written.</small></div>
+              <div class="set-control"><select id="gr-control-daily" aria-describedby="gr-control-daily-help" class="img-gen-input set-input" data-field="controlDaily">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-romance" data-i18n="webview.settings.ctlRomance">Romance</label><small id="gr-control-romance-help" data-i18n="webview.settings.ctlRomanceDesc">Whether the GM may move your character’s romance forward.</small></div>
+              <div class="set-control"><select id="gr-control-romance" aria-describedby="gr-control-romance-help" class="img-gen-input set-input" data-field="controlRomance">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+            <div class="set-row" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="gr-control-decision" data-i18n="webview.settings.ctlDecision">Important decisions</label><small id="gr-control-decision-help" data-i18n="webview.settings.ctlDecisionDesc">Whether the GM may decide things that change where the story goes.</small></div>
+              <div class="set-control"><select id="gr-control-decision" aria-describedby="gr-control-decision-help" class="img-gen-input set-input" data-field="controlDecision">
+                  <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow the choice above</option>
+                  <option value="allow" data-i18n="webview.gameRules.controlAllow">May write</option>
+                  <option value="forbid" data-i18n="webview.gameRules.controlForbid">Do not write</option>
+                </select></div>
+            </div>
+          </details>
+          <div class="set-row" data-parlor="only" data-watch="parlor-settings-btn">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.parlor">Who you talk with, and you</span><small id="parlor-settings-btn-help" data-i18n="webview.settings.parlorDesc">Change the character, the backdrop and who you are in the chat.</small></div>
+            <div class="set-control"><div id="parlor-settings-wrap" class="profile-parlor-only">
+                <button type="button" id="parlor-settings-btn" class="set-button" aria-describedby="parlor-settings-btn-help" data-i18n="webview.settings.open">Open</button>
+              </div></div>
+          </div>
+        </section>
+        <section data-cat="world">
+          <h3 data-i18n="webview.settings.cat.world">How the world moves</h3>
+          <p class="set-note" data-i18n="webview.settings.savedNow">Changes are saved at once.</p>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-npc-initiative" data-i18n="webview.settings.initiative">People act on their own</label><small id="gr-npc-initiative-help" data-i18n="webview.settings.initiativeDesc">Someone you made a promise to may write or visit, and companions chat. Whispered secrets are never used.</small></div>
+            <div class="set-control"><select id="gr-npc-initiative" aria-describedby="gr-npc-initiative-help" class="img-gen-input set-input" data-field="npcInitiative">
+                <option value="off" data-i18n="webview.gameRules.initiativeOff" selected>Off</option>
+                <option value="subtle" data-i18n="webview.gameRules.initiativeSubtle">Now and then</option>
+                <option value="normal" data-i18n="webview.gameRules.initiativeNormal">Sometimes</option>
+                <option value="frequent" data-i18n="webview.gameRules.initiativeFrequent">Often</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-world-moves-on" data-i18n="webview.settings.worldMoves">The world moves with time</label><small id="gr-world-moves-on-help" data-i18n="webview.settings.worldMovesDesc">As days pass, word reaches other towns, and places you left change a little.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-world-moves-on" aria-describedby="gr-world-moves-on-help" data-field="worldMovesOn" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-keepsake-offers" data-i18n="webview.settings.keepsakes">Ask about keepsakes</label><small id="gr-keepsake-offers-help" data-i18n="webview.settings.keepsakesDesc">When you get something meaningful, you are asked whether to keep it.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-keepsake-offers" aria-describedby="gr-keepsake-offers-help" data-field="keepsakeOffers" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-tie-reports" data-i18n="webview.settings.ties">Add ties to the chart</label><small id="gr-tie-reports-help" data-i18n="webview.settings.tiesDesc">Ties the story shows are added to the relationship chart. Each message to the GM grows by about 700 characters.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-tie-reports" aria-describedby="gr-tie-reports-help" data-field="tieReports" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-npc-registry" data-i18n="webview.settings.npcMemory">People remember you</label><small id="gr-npc-registry-help" data-i18n="webview.settings.npcMemoryDesc">Gives the GM what people remember and how they feel about you. Works where the adventure keeps records of people.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-npc-registry" aria-describedby="gr-npc-registry-help" data-field="enableNpcRegistry" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-npc-agency" data-i18n="webview.settings.npcAgency">People respond to events</label><small id="gr-npc-agency-help" data-i18n="webview.settings.npcAgencyDesc">Named people react to what happens in the world and in trade. Also needs “People remember you”.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-npc-agency" aria-describedby="gr-npc-agency-help" data-field="enableNpcAgency" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-npc-relationships" data-i18n="webview.settings.npcBonds">Ties between people change</label><small id="gr-npc-relationships-help" data-i18n="webview.settings.npcBondsDesc">Sharing a place or a crisis changes how people get along. Needs the two settings above.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-npc-relationships" aria-describedby="gr-npc-relationships-help" data-field="enableNpcRelationships" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-faction-reputation" data-i18n="webview.settings.reputation">Standing with factions</label><small id="gr-faction-reputation-help" data-i18n="webview.settings.reputationDesc">Quests and deeds change how each faction sees you. Shown with the factions on the map.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-faction-reputation" aria-describedby="gr-faction-reputation-help" data-field="enableFactionReputation" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-relationship-pace" data-i18n="webview.settings.bondPace">Speed of ties</label><small id="gr-relationship-pace-help" data-i18n="webview.settings.bondPaceDesc">How fast people’s ties change. “Stopped” keeps them as they are.</small></div>
+            <div class="set-control"><select id="gr-relationship-pace" aria-describedby="gr-relationship-pace-help"><option value="stopped" data-i18n="webview.gameRules.paceStopped">Stopped</option><option value="slow" data-i18n="webview.gameRules.paceSlow">Slow</option><option value="standard" selected data-i18n="webview.gameRules.paceStandard">Standard</option><option value="fast" data-i18n="webview.gameRules.paceFast">Fast</option></select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-pacing-preset" data-i18n="webview.settings.pacing">How the world runs</label><small id="gr-pacing-preset-help" data-i18n="webview.settings.pacingDesc">Picks how demanding life is, all at once. Takes effect from the next world day.</small></div>
+            <div class="set-control"><select id="gr-pacing-preset" aria-describedby="gr-pacing-preset-help" disabled>
+                <option value="changing" data-i18n="webview.gameRules.pacingChanging">Changing world</option>
+                <option value="stable" data-i18n="webview.gameRules.pacingStable">Stable life</option>
+                <option value="demanding" data-i18n="webview.gameRules.pacingDemanding">Demanding management</option>
+                <option value="custom" disabled data-i18n="webview.gameRules.pacingCustom">Custom</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-economy-profile" data-i18n="webview.settings.markets">Market plenty</label><small id="gr-economy-profile-help" data-i18n="webview.settings.marketsDesc">Changes how fast stock comes back and how hard prices swing.</small></div>
+            <div class="set-control"><select id="gr-economy-profile" aria-describedby="gr-economy-profile-help" data-field="economyProfile">
+                <option value="abundant" data-i18n="webview.gameRules.economyAbundant">Abundant</option>
+                <option value="plentiful" data-i18n="webview.gameRules.economyPlentiful">Plentiful</option>
+                <option value="normal" data-i18n="webview.gameRules.economyProfileNormal" selected>Normal</option>
+                <option value="scarce" data-i18n="webview.gameRules.economyScarce">Scarce</option>
+                <option value="barren" data-i18n="webview.gameRules.economyBarren">Barren</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-food-demand" data-i18n="webview.settings.food">Food eaten by towns</label><small id="gr-food-demand-help" data-i18n="webview.settings.foodDesc">In adventures with trade, multiplies how much towns eat. 0 means none is used up.</small></div>
+            <div class="set-control"><input id="gr-food-demand" aria-describedby="gr-food-demand-help" type="number" min="0" max="3" step="0.1" value="1" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-conflict-enabled" data-i18n="webview.settings.conflict">Fights between factions</label><small id="gr-conflict-enabled-help" data-i18n="webview.settings.conflictDesc">Whether factions carry on their conflicts.</small></div>
+            <div class="set-control"><input id="gr-conflict-enabled" aria-describedby="gr-conflict-enabled-help" type="checkbox" checked /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-conflict-enabled">
+            <div class="set-text"><label class="set-name" for="gr-conflict-active" data-i18n="webview.settings.conflictActive">Days a fight lasts</label><small id="gr-conflict-active-help" data-i18n="webview.settings.conflictActiveDesc">How many world days one spell of fighting lasts.</small></div>
+            <div class="set-control"><input id="gr-conflict-active" aria-describedby="gr-conflict-active-help" type="number" min="1" max="100" value="10" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-conflict-enabled">
+            <div class="set-text"><label class="set-name" for="gr-conflict-rest" data-i18n="webview.settings.conflictRest">Days of quiet</label><small id="gr-conflict-rest-help" data-i18n="webview.settings.conflictRestDesc">How many world days pass before fighting starts again.</small></div>
+            <div class="set-control"><input id="gr-conflict-rest" aria-describedby="gr-conflict-rest-help" type="number" min="1" max="100" value="20" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-emergent-sim" data-i18n="webview.settings.emergent">The world changes by itself</label><small id="gr-emergent-sim-help" data-i18n="webview.settings.emergentDesc">Every few replies, factions and supplies shift. Only for adventures with a world set up.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-emergent-sim" aria-describedby="gr-emergent-sim-help" data-field="enableEmergentSimulation" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-sim-interval" data-i18n="webview.settings.interval">Replies between changes</label><small id="gr-sim-interval-help" data-i18n="webview.settings.intervalDesc">How many replies pass between world changes. Used with “The world changes by itself”.</small></div>
+            <div class="set-control"><input type="number" id="gr-sim-interval" aria-describedby="gr-sim-interval-help" min="1" max="50" value="5" style="width:5rem;" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-bg-sim" data-i18n="webview.settings.background">Things happen while you wait</label><small id="gr-bg-sim-help" data-i18n="webview.settings.backgroundDesc">Asks the GM to let time pass and people act even when you do nothing.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-bg-sim" aria-describedby="gr-bg-sim-help" data-field="backgroundSimulation" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-world-observatory" data-i18n="webview.settings.observatory">Watch the world</label><small id="gr-world-observatory-help" data-i18n="webview.settings.observatoryDesc">Adds price charts and a timeline to the map, and lets you move the world on without a reply.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-world-observatory" aria-describedby="gr-world-observatory-help" data-field="enableWorldObservatory" /></div>
+          </div>
+        </section>
+        <section data-cat="play">
+          <h3 data-i18n="webview.settings.cat.play">Game systems</h3>
+          <p class="set-note" data-i18n="webview.settings.savedNow">Changes are saved at once.</p>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-enable-rpg" data-i18n="webview.settings.hpmp">Use HP and MP</label><small id="gr-enable-rpg-help" data-i18n="webview.settings.hpmpDesc">HP and MP go up and down as numbers in the story.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-enable-rpg" aria-describedby="gr-enable-rpg-help" data-field="enableRpgMechanics" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-enable-rpg">
+            <div class="set-text"><label class="set-name" for="gr-default-hp" data-i18n="webview.settings.hp">Starting maximum HP</label><small id="gr-default-hp-help" data-i18n="webview.settings.hpDesc">The HP figure the GM is given as the baseline.</small></div>
+            <div class="set-control"><input type="number" id="gr-default-hp" aria-describedby="gr-default-hp-help" class="img-gen-input set-input" data-field="defaultMaxHp" min="1" max="9999" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-enable-rpg">
+            <div class="set-text"><label class="set-name" for="gr-default-mp" data-i18n="webview.settings.mp">Starting maximum MP</label><small id="gr-default-mp-help" data-i18n="webview.settings.mpDesc">The MP figure the GM is given as the baseline.</small></div>
+            <div class="set-control"><input type="number" id="gr-default-mp" aria-describedby="gr-default-mp-help" class="img-gen-input set-input" data-field="defaultMaxMp" min="0" max="9999" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-dice-diff" data-i18n="webview.settings.dice">How hard the dice are</label><small id="gr-dice-diff-help" data-i18n="webview.settings.diceDesc">Tells the GM how strictly to judge rolls. Used when HP and MP are on.</small></div>
+            <div class="set-control"><select id="gr-dice-diff" aria-describedby="gr-dice-diff-help" class="img-gen-input set-input" data-field="diceDifficulty">
+                <option value="Easy" data-i18n="webview.settings.diceEasy">Easy</option>
+                <option value="Normal" data-i18n="webview.settings.diceNormal" selected>Normal</option>
+                <option value="Hard" data-i18n="webview.settings.diceHard">Hard</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-skill-commentary" data-i18n="webview.settings.skillVoice">Skills speak up</label><small id="gr-skill-commentary-help" data-i18n="webview.settings.skillVoiceDesc">Your skills comment on the scene as voices in your head.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-skill-commentary" aria-describedby="gr-skill-commentary-help" data-field="skillCommentary" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-story-combat" data-i18n="webview.settings.battle">Battle screen</label><small id="gr-story-combat-help" data-i18n="webview.settings.battleDesc">When the GM marks that the story has turned to a fight, a battle screen opens.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-story-combat" aria-describedby="gr-story-combat-help" data-field="enableStoryCombat" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-commerce" data-i18n="webview.settings.trade">Shops and trading</label><small id="gr-commerce-help" data-i18n="webview.settings.tradeDesc">Carry goods, buy and sell, and use up food on the road. Needs a map with trade set up.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-commerce" aria-describedby="gr-commerce-help" data-field="enableCommerce" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-commerce">
+            <div class="set-text"><label class="set-name" for="gr-commerce-ui" data-i18n="webview.settings.tradeButtons">Buy and sell buttons</label><small id="gr-commerce-ui-help" data-i18n="webview.settings.tradeButtonsDesc">Shows buttons for buying and selling at markets on the map.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-commerce-ui" aria-describedby="gr-commerce-ui-help" data-field="enableCommerceUi" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-commerce">
+            <div class="set-text"><label class="set-name" for="gr-player-role" data-i18n="webview.settings.role">Your role in trade</label><small id="gr-player-role-help" data-i18n="webview.settings.roleDesc">The role you take in an adventure that has not set one yet.</small></div>
+            <div class="set-control"><select id="gr-player-role" aria-describedby="gr-player-role-help" data-field="playerRole">
+                <option value="merchant" data-i18n="webview.gameRules.playerRoleMerchant">Merchant</option>
+                <option value="adventurer" data-i18n="webview.gameRules.playerRoleAdventurer">Adventurer</option>
+                <option value="retainer" data-i18n="webview.gameRules.playerRoleRetainer">Retainer</option>
+                <option value="smith" data-i18n="webview.gameRules.playerRoleSmith">Smith</option>
+                <option value="ruler" data-i18n="webview.gameRules.playerRoleRuler">Ruler</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-travel-encounters" data-i18n="webview.settings.travel">Events on the road</label><small id="gr-travel-encounters-help" data-i18n="webview.settings.travelDesc">Things happen while you travel, according to how risky the region is. Needs a map.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-travel-encounters" aria-describedby="gr-travel-encounters-help" data-field="enableTravelEncounters" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-travel-encounters">
+            <div class="set-text"><label class="set-name" for="gr-travel-density" data-i18n="webview.settings.travelAmount">How many road events</label><small id="gr-travel-density-help" data-i18n="webview.settings.travelAmountDesc">How often things happen on the road.</small></div>
+            <div class="set-control"><select id="gr-travel-density" aria-describedby="gr-travel-density-help" data-field="travelEncounterDensity">
+                <option value="low" data-i18n="webview.gameRules.travelDensityLow">Few</option>
+                <option value="medium" data-i18n="webview.gameRules.travelDensityMedium">Normal</option>
+                <option value="high" data-i18n="webview.gameRules.travelDensityHigh">Many</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-domain-mode" data-i18n="webview.settings.domain">Rule a domain</label><small id="gr-domain-mode-help" data-i18n="webview.settings.domainDesc">Set a policy each month and deal with what happens. Only for adventures with a domain.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-domain-mode" aria-describedby="gr-domain-mode-help" data-field="enableDomainMode" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-domain-mode">
+            <div class="set-text"><label class="set-name" for="gr-domain-audience" data-i18n="webview.settings.audience">Hear petitions</label><small id="gr-domain-audience-help" data-i18n="webview.settings.audienceDesc">People bring petitions each month, and you rule on them in conversation.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-domain-audience" aria-describedby="gr-domain-audience-help" data-field="enableDomainAudience" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-domain-mode">
+            <div class="set-text"><label class="set-name" for="gr-domain-rivals" data-i18n="webview.settings.rivals">Neighbouring lords</label><small id="gr-domain-rivals-help" data-i18n="webview.settings.rivalsDesc">Neighbouring lords govern, trade and invade month by month.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-domain-rivals" aria-describedby="gr-domain-rivals-help" data-field="enableDomainRivals" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-domain-mode">
+            <div class="set-text"><label class="set-name" for="gr-domain-missions" data-i18n="webview.settings.missions">Send officers out</label><small id="gr-domain-missions-help" data-i18n="webview.settings.missionsDesc">Send your appointed officers on missions of one to three months.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-domain-missions" aria-describedby="gr-domain-missions-help" data-field="enableDomainMissions" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-domain-mode">
+            <div class="set-text"><label class="set-name" for="gr-mass-battle" data-i18n="webview.settings.war">Command in war</label><small id="gr-mass-battle-help" data-i18n="webview.settings.warDesc">When attacked, you fight it out in three rounds of orders. Also needs “Neighbouring lords”.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-mass-battle" aria-describedby="gr-mass-battle-help" data-field="enableMassBattle" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-guild-mode" data-i18n="webview.settings.guild">Run a guild</label><small id="gr-guild-mode-help" data-i18n="webview.settings.guildDesc">Look after the request board as the head of an adventurers’ guild.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-guild-mode" aria-describedby="gr-guild-mode-help" data-field="enableGuildMode" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-guild-mode">
+            <div class="set-text"><label class="set-name" for="gr-guild-requests" data-i18n="webview.settings.clients">Hear clients</label><small id="gr-guild-requests-help" data-i18n="webview.settings.clientsDesc">Clients line up at the board, and you decide in conversation.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-guild-requests" aria-describedby="gr-guild-requests-help" data-field="enableGuildRequests" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-guild-mode">
+            <div class="set-text"><label class="set-name" for="gr-guild-parties" data-i18n="webview.settings.parties">Send adventurers</label><small id="gr-guild-parties-help" data-i18n="webview.settings.partiesDesc">Send adventurers on accepted requests; their return tells how it went.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-guild-parties" aria-describedby="gr-guild-parties-help" data-field="enableGuildParties" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-campaign-kit" data-i18n="webview.settings.loop">Base and expedition play</label><small id="gr-campaign-kit-help" data-i18n="webview.settings.loopDesc">Tells the GM to run play as: take jobs at a base, explore, bring back finds.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-campaign-kit" aria-describedby="gr-campaign-kit-help" data-field="enableCampaignKit" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-parent="gr-campaign-kit">
+            <div class="set-text"><label class="set-name" for="gr-campaign-kit-id" data-i18n="webview.settings.loopKind">Kind of play</label><small id="gr-campaign-kit-id-help" data-i18n="webview.settings.loopKindDesc">Choose the setting that flow is shaped for.</small></div>
+            <div class="set-control"><select id="gr-campaign-kit-id" aria-describedby="gr-campaign-kit-id-help" data-field="campaignKitId">
+                <option value="" data-i18n="webview.gameRules.campaignKitAuto">Automatic</option>
+                <option value="postapoc_scavenger" data-i18n="webview.gameRules.campaignKitPostApoc">Post-apocalyptic scavenger</option>
+                <option value="classic_fantasy_guild" data-i18n="webview.gameRules.campaignKitFantasy">Classic fantasy guild</option>
+                <option value="space_frontier" data-i18n="webview.gameRules.campaignKitSpace">Space frontier</option>
+                <option value="eastern_fantasy" data-i18n="webview.gameRules.campaignKitEastern">Eastern fantasy</option>
+                <option value="cyberpunk_courier" data-i18n="webview.gameRules.campaignKitCyber">Cyberpunk courier</option>
+                <option value="modern_occult" data-i18n="webview.gameRules.campaignKitOccult">Modern occult investigators</option>
+                <option value="survival_horror" data-i18n="webview.gameRules.campaignKitHorror">Survival horror</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-world-forge" data-i18n="webview.settings.worldData">Use the map and world notes</label><small id="gr-world-forge-help" data-i18n="webview.settings.worldDataDesc">Gives the GM the geography, factions and lore. Only for adventures with a world set up.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-world-forge" aria-describedby="gr-world-forge-help" data-field="enableWorldForge" /></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide" data-parent="gr-domain-mode">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.domainEvents">Domain events</span><small id="gr-domain-events-list-help" data-i18n="webview.settings.domainEventsDesc">Unchecked events will not happen.</small></div>
+            <div class="set-control"><details class="gr-event-group">
+                <summary><span data-i18n="webview.settings.eventList">List</span> (<span id="gr-domain-count">0</span>)</summary>
+                <div id="gr-domain-events-list" class="gr-event-list"></div>
+              </details></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide" data-parent="gr-guild-mode">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.guildEvents">Guild events</span><small id="gr-guild-events-list-help" data-i18n="webview.settings.guildEventsDesc">Unchecked events will not happen.</small></div>
+            <div class="set-control"><details class="gr-event-group">
+                <summary><span data-i18n="webview.settings.eventList">List</span> (<span id="gr-guild-count">0</span>)</summary>
+                <div id="gr-guild-events-list" class="gr-event-list"></div>
+              </details></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide" data-parent="gr-domain-audience">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.petitions">Kinds of petition</span><small id="gr-audience-events-list-help" data-i18n="webview.settings.petitionsDesc">Unchecked petitions will not be brought to you.</small></div>
+            <div class="set-control"><details class="gr-event-group">
+                <summary><span data-i18n="webview.settings.eventList">List</span> (<span id="gr-audience-count">0</span>)</summary>
+                <div id="gr-audience-events-list" class="gr-event-list"></div>
+              </details></div>
+          </div>
+        </section>
+        <section data-cat="gm">
+          <h3 data-i18n="webview.settings.cat.gm">Connecting the GM</h3>
+          <div class="set-row" data-alias="relay GM model effort">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.connection">AI connections</span><small id="settings-ai-connection-btn-help" data-i18n="webview.settings.connectionDesc">Choose the AI that acts as GM, or connect an adviser.</small></div>
+            <div class="set-control"><button type="button" id="settings-ai-connection-btn" class="set-button" aria-describedby="settings-ai-connection-btn-help" data-host="aiConnection" data-i18n="webview.settings.choose">Choose</button></div>
+          </div>
+          <div class="set-row" data-alias="relay Antigravity Relay">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.relay">Reply through Antigravity</span><small id="relay-toggle-btn-help" data-i18n="webview.settings.relayDesc">Your action is prepared as a request that you process in Antigravity. Nothing is sent by itself.</small></div>
+            <div class="set-control"><div id="relay-toggle-wrap">
+                <button id="relay-toggle-btn" class="set-button" type="button" aria-describedby="relay-toggle-btn-help" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
+              </div></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-alias="リモートプレイ remote play LAN">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.remote">Play together from a phone</span><small id="remote-play-btn-help" data-i18n="webview.settings.remoteDesc">Shows an address that devices on the same network can join.</small></div>
+            <div class="set-control"><div id="remote-play-wrap">
+                <button type="button" id="remote-play-btn" class="set-button" aria-describedby="remote-play-btn-help" data-i18n-title="webview.remotePlay.toggle" title="Remote Play" data-i18n="webview.settings.open">Open</button>
+              </div></div>
+          </div>
+        </section>
+        <section data-cat="look">
+          <h3 data-i18n="webview.settings.cat.look">Look and sound</h3>
+          <div class="set-row">
+            <div class="set-text"><label class="set-name" for="shell-look-select" data-i18n="webview.settings.look">Look</label><small id="shell-look-select-help" data-i18n="webview.settings.lookDesc">Choose the colours and lettering. The story stays the same.</small></div>
+            <div class="set-control"><select id="shell-look-select" aria-describedby="shell-look-select-help">
+                <option value="night" data-i18n="webview.shell.lookNight">Night harbor</option>
+                <option value="book" data-i18n="webview.shell.lookBook">Book page</option>
+              </select></div>
+          </div>
+          <div class="set-row">
+            <div class="set-text"><label class="set-name" for="presentation-select" data-i18n="webview.settings.display">Screen layout</label><small id="presentation-select-help" data-i18n="webview.settings.displayDesc">Focus on reading, keep the side panel open, or show the backdrop large.</small></div>
+            <div class="set-control"><select id="presentation-select" aria-describedby="presentation-select-help" disabled>
+                <option value="story" data-i18n="webview.presentation.story">Story</option>
+                <option value="management" data-i18n="webview.presentation.management">Management</option>
+                <option value="cinematic" data-i18n="webview.presentation.cinematic">Cinematic</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-alias="language 言語 语言 語言">
+            <div class="set-text"><label class="set-name" for="locale-select" data-i18n="webview.settings.language">Language</label><small id="locale-select-help" data-i18n="webview.settings.languageDesc">Choose the language of the screen.</small></div>
+            <div class="set-control"><div id="locale-wrap">
+                <select id="locale-select" aria-describedby="locale-select-help" title="Language">
+                            <option value="ja">日本語</option>
+                            <option value="en">English</option>
+                            <option value="zh-CN">简体中文</option>
+                            <option value="zh-TW">繁體中文</option>
+                          </select>
+              </div></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide" data-alias="テーマ theme">
+            <div class="set-text" id="theme-header"><span class="set-name" data-i18n="webview.settings.theme">World mood</span><small id="theme-header-help" data-i18n="webview.settings.themeDesc">Choose accent colours and ornaments to suit the world.</small></div>
+            <div class="set-control"><div class="theme-selector">
+                <button class="theme-btn active" data-theme="fantasy" data-i18n="webview.theme.fantasy">Fantasy</button>
+                <button class="theme-btn" data-theme="cyberpunk" data-i18n="webview.theme.cyberpunk">Cyberpunk</button>
+                <button class="theme-btn" data-theme="scifi" data-i18n="webview.theme.scifi">Sci-Fi</button>
+                <button class="theme-btn" data-theme="postapoc" data-i18n="webview.theme.postapoc">Post-Apocalypse</button>
+                <button class="theme-btn" data-theme="modern" data-i18n="webview.theme.modern">Modern</button>
+                <button class="theme-btn" data-theme="eastern" data-i18n="webview.theme.eastern">Eastern</button>
+                <button class="theme-btn" data-theme="horror" data-i18n="webview.theme.horror">Horror</button>
+                <button class="theme-btn" data-theme="steampunk" data-i18n="webview.theme.steampunk">Steampunk</button>
+              </div></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide" data-alias="BGM SE">
+            <div class="set-text" id="bgm-header"><span class="set-name" data-i18n="webview.settings.music">Music and sounds</span> <span id="bgm-mode" data-i18n-title="webview.bgm.autoTitle" title="GM switches BGM automatically">AUTO</span> <small id="bgm-header-help" data-i18n="webview.settings.musicDesc">Play or stop the music and set how loud it is.</small></div>
+            <div class="set-control"><div id="bgm-area">
+                <div id="bgm-now">♪ ---</div>
+                <div id="bgm-controls">
+                  <button id="bgm-toggle" data-i18n-title="webview.bgm.playPause" title="Play / Pause">▶</button>
+                  <input type="range" id="bgm-volume" min="0" max="100" value="50" data-i18n-title="webview.bgm.volume" title="BGM volume" />
+                  <button type="button" id="bgm-mute" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.bgm.mute" title="Mute the music">Mute</button>
+                </div>
+                <div id="bgm-list"></div>
+                <div id="bgm-empty" data-i18n="webview.bgm.empty">No bgm.json or no tracks registered</div>
+                <div id="sfx-row">
+                  <span id="sfx-label" data-i18n="webview.sfx.label">Sound effects</span>
+                  <input type="range" id="sfx-volume" min="0" max="100" value="70" data-i18n-title="webview.sfx.volume" title="SFX volume" />
+                  <button type="button" id="sfx-mute" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.sfx.mute" title="Mute the sound effects">Mute</button>
+                </div>
+              </div></div>
+          </div>
+          <div id="tts-wrap">
+          <button type="button" id="tts-toggle-btn" hidden></button>
+          <div id="tts-menu">
+          <div class="set-row" data-alias="TTS 音声 voice">
+            <div class="set-text"><label class="set-name" for="tts-enabled-cb" data-i18n="webview.settings.speak">Read replies aloud</label><small id="tts-enabled-cb-help" data-i18n="webview.settings.speakDesc">Reads the GM’s replies in a voice.</small></div>
+            <div class="set-control"><input type="checkbox" id="tts-enabled-cb" aria-describedby="tts-enabled-cb-help" /></div>
+          </div>
+          <div class="set-row">
+            <div class="set-text"><label class="set-name" for="tts-speed-slider" data-i18n="webview.settings.speakSpeed">Reading speed</label><small id="tts-speed-slider-help" data-i18n="webview.settings.speakSpeedDesc">How fast the voice reads.</small></div>
+            <div class="set-control"><input type="range" id="tts-speed-slider" aria-describedby="tts-speed-slider-help" min="0.5" max="2.0" step="0.1" value="1.0" />
+              <span id="tts-speed-val">1.0x</span></div>
+          </div>
+          <div class="set-row">
+            <div class="set-text"><label class="set-name" for="tts-volume-slider" data-i18n="webview.settings.speakVolume">Reading volume</label><small id="tts-volume-slider-help" data-i18n="webview.settings.speakVolumeDesc">How loud the voice is.</small></div>
+            <div class="set-control"><input type="range" id="tts-volume-slider" aria-describedby="tts-volume-slider-help" min="0" max="1" step="0.1" value="0.8" />
+              <span id="tts-volume-val">80%</span></div>
+          </div>
+          <div id="tts-npc-voice-count" class="tts-menu-hint hidden"></div>
+          <p class="set-note" data-i18n="webview.tts.helpHint">To begin with, just turn this on.</p>
+          </div>
+          </div>
+        </section>
+        <section data-cat="art">
+          <h3 data-i18n="webview.settings.cat.art">Making pictures</h3>
+          <p class="set-note" data-i18n="webview.settings.savedPicture">Changes are saved at once and apply from the next picture.</p>
+          <div id="img-gen-panel">
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-workflow-template" data-i18n="webview.settings.sceneFlow">How scenes are drawn</label><small id="ig-workflow-template-help" data-i18n="webview.settings.sceneFlowDesc">Choose the recipe used for pictures of scenes.</small></div>
+            <div class="set-control"><select id="ig-workflow-template" aria-describedby="ig-workflow-template-help" class="img-gen-select"></select>
+              <p id="ig-workflow-template-summary" class="img-gen-hint"></p>
+              <p id="ig-resolved-size" class="img-gen-hint"></p>
+              <p id="ig-ignored-stale-size" class="img-gen-hint hidden"></p></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-cartography-template" data-i18n="webview.settings.mapFlow">How maps are drawn</label><small id="ig-cartography-template-help" data-i18n="webview.settings.mapFlowDesc">Used only for world maps; scene pictures are not affected.</small></div>
+            <div class="set-control"><select id="ig-cartography-template" aria-describedby="ig-cartography-template-help" class="img-gen-select"></select>
+              <p id="ig-cartography-template-summary" class="img-gen-hint"></p></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-profile" data-i18n="webview.settings.artProfile">Picture base</label><small id="ig-profile-help" data-i18n="webview.settings.artProfileDesc">Choose the base set-up pictures are made with.</small></div>
+            <div class="set-control"><select id="ig-profile" aria-describedby="ig-profile-help">
+                <option value="" data-i18n="webview.imageGen.profileUnresolved">Unresolved legacy/custom</option>
+                <option value="sdxl-illustrious-simple">SDXL Simple / Illustrious</option>
+                <option value="pony-sdxl-simple">Pony / SDXL Simple</option>
+                <option value="sdxl-generic-simple">SDXL Simple / Generic</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-model-family" data-i18n="webview.settings.modelKind">Model family</label><small id="ig-model-family-help" data-i18n="webview.settings.modelKindDesc">While this is unknown, no picture is made.</small></div>
+            <div class="set-control"><select id="ig-model-family" aria-describedby="ig-model-family-help">
+                <option value="unknown" data-i18n="webview.imageGen.familyUnknown">Unknown (generation blocked)</option>
+                <option value="sdxl">SDXL</option>
+                <option value="pony">Pony (SDXL-compatible)</option>
+                <option value="anima">Anima</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-checkpoint" data-i18n="webview.settings.model">Drawing model</label><small id="ig-checkpoint-help" data-i18n="webview.settings.modelDesc">The name of the model to use. It can suggest from the ones you have.</small></div>
+            <div class="set-control"><input type="text" id="ig-checkpoint" aria-describedby="ig-checkpoint-help" class="img-gen-input set-input" data-field="checkpoint" />
+              <button type="button" id="ig-suggest-models" class="glass-btn img-gen-suggest-btn" data-i18n="webview.imageGen.suggestFromLocal">Suggest from local models</button>
+              <p id="ig-suggest-status" class="img-gen-hint"></p>
+              <div id="ig-suggest-list" class="img-gen-suggest-list"></div></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-mode" data-i18n="webview.settings.promptStyle">Prompt style</label><small id="ig-mode-help" data-i18n="webview.settings.promptStyleDesc">Switches how the drawing request is worded to suit the model.</small></div>
+            <div class="set-control"><select id="ig-mode" aria-describedby="ig-mode-help" class="img-gen-input set-input" data-field="mode">
+                <option value="illustrious">illustrious</option>
+                <option value="pony">pony</option>
+                <option value="natural">natural</option>
+                <option value="standard">standard</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-steps" data-i18n="webview.settings.steps">Drawing steps</label><small id="ig-steps-help" data-i18n="webview.settings.stepsDesc">More takes longer. 0 uses the recipe’s own value.</small></div>
+            <div class="set-control"><input type="number" id="ig-steps" aria-describedby="ig-steps-help" class="img-gen-input set-input" data-field="steps" min="0" max="150" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-cfg" data-i18n="webview.settings.cfg">Faithfulness to the request</label><small id="ig-cfg-help" data-i18n="webview.settings.cfgDesc">Higher follows the request more closely. 0 uses the default.</small></div>
+            <div class="set-control"><input type="number" id="ig-cfg" aria-describedby="ig-cfg-help" class="img-gen-input set-input" data-field="cfg" min="0" max="30" step="0.5" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-width" data-i18n="webview.settings.width">Picture width</label><small id="ig-width-help" data-i18n="webview.settings.widthDesc">How wide the picture is. 0 uses the default.</small></div>
+            <div class="set-control"><input type="number" id="ig-width" aria-describedby="ig-width-help" class="img-gen-input set-input" data-field="width" min="0" max="2048" step="64" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-height" data-i18n="webview.settings.height">Picture height</label><small id="ig-height-help" data-i18n="webview.settings.heightDesc">How tall the picture is. 0 uses the default.</small></div>
+            <div class="set-control"><input type="number" id="ig-height" aria-describedby="ig-height-help" class="img-gen-input set-input" data-field="height" min="0" max="2048" step="64" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-sampler" data-i18n="webview.settings.sampler">Sampling method</label><small id="ig-sampler-help" data-i18n="webview.settings.samplerDesc">Changes how the picture comes out. Empty uses the default.</small></div>
+            <div class="set-control"><input type="text" id="ig-sampler" aria-describedby="ig-sampler-help" class="img-gen-input set-input" data-field="samplerName" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-scheduler" data-i18n="webview.settings.scheduler">Step schedule</label><small id="ig-scheduler-help" data-i18n="webview.settings.schedulerDesc">Changes how the steps are spread. Empty uses the default.</small></div>
+            <div class="set-control"><input type="text" id="ig-scheduler" aria-describedby="ig-scheduler-help" class="img-gen-input set-input" data-field="scheduler" /></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-pos-prefix" data-i18n="webview.settings.prefix">Words added before</label><small id="ig-pos-prefix-help" data-i18n="webview.settings.prefixDesc">Added to the start of every request to keep a consistent style.</small></div>
+            <div class="set-control"><textarea id="ig-pos-prefix" aria-describedby="ig-pos-prefix-help" class="img-gen-textarea" data-field="positivePrefix" rows="2"></textarea></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-pos-suffix" data-i18n="webview.settings.suffix">Words added after</label><small id="ig-pos-suffix-help" data-i18n="webview.settings.suffixDesc">Added to the end of every request.</small></div>
+            <div class="set-control"><textarea id="ig-pos-suffix" aria-describedby="ig-pos-suffix-help" class="img-gen-textarea" data-field="positiveSuffix" rows="2"></textarea></div>
+          </div>
+          <div class="set-row set-wide" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="ig-negative" data-i18n="webview.settings.negative">Keep out of pictures</label><small id="ig-negative-help" data-i18n="webview.settings.negativeDesc">List what you do not want to appear.</small></div>
+            <div class="set-control"><textarea id="ig-negative" aria-describedby="ig-negative-help" class="img-gen-textarea" data-field="negativePrompt" rows="3"></textarea></div>
+          </div>
+          <details class="set-more">
+            <summary data-i18n="webview.settings.templates">Request templates (4 items)</summary>
+            <div class="set-row set-wide" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="ig-tpl-scene" data-i18n="webview.settings.tplScene">Scene request</label><small id="ig-tpl-scene-help" data-i18n="webview.settings.tplSceneDesc">The wording used to ask for a scene.</small></div>
+              <div class="set-control"><textarea id="ig-tpl-scene" aria-describedby="ig-tpl-scene-help" class="img-gen-textarea" data-tpl="scene" rows="2"></textarea></div>
+            </div>
+            <div class="set-row set-wide" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="ig-tpl-portrait" data-i18n="webview.settings.tplPortrait">Portrait request</label><small id="ig-tpl-portrait-help" data-i18n="webview.settings.tplPortraitDesc">The wording used to ask for a portrait.</small></div>
+              <div class="set-control"><textarea id="ig-tpl-portrait" aria-describedby="ig-tpl-portrait-help" class="img-gen-textarea" data-tpl="portrait" rows="2"></textarea></div>
+            </div>
+            <div class="set-row set-wide" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="ig-tpl-background" data-i18n="webview.settings.tplBackground">Backdrop request</label><small id="ig-tpl-background-help" data-i18n="webview.settings.tplBackgroundDesc">The wording used to ask for a backdrop.</small></div>
+              <div class="set-control"><textarea id="ig-tpl-background" aria-describedby="ig-tpl-background-help" class="img-gen-textarea" data-tpl="background" rows="2"></textarea></div>
+            </div>
+            <div class="set-row set-wide" data-parlor="hide">
+              <div class="set-text"><label class="set-name" for="ig-tpl-freeform" data-i18n="webview.settings.tplFree">Free request</label><small id="ig-tpl-freeform-help" data-i18n="webview.settings.tplFreeDesc">The wording used when you ask in your own words.</small></div>
+              <div class="set-control"><textarea id="ig-tpl-freeform" aria-describedby="ig-tpl-freeform-help" class="img-gen-textarea" data-tpl="freeform" rows="2"></textarea></div>
+            </div>
+          </details>
+          <div id="img-gen-saved" class="img-gen-saved hidden" data-i18n="webview.imageGen.saved">Saved</div>
+          <button type="button" id="img-gen-panel-close" hidden></button>
+          </div>
+        </section>
+        <section data-cat="maker">
+          <h3 data-i18n="webview.settings.cat.maker">For makers</h3>
+          <div class="set-row" data-alias="lorebook lore book ロアブック">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.lorebook">Lore book</span><small id="settings-open-lorebook-help" data-i18n="webview.settings.lorebookDesc">Write the words and explanations you want the GM to recall.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-lorebook" class="set-button" aria-describedby="settings-open-lorebook-help" data-open-pane="pane-lorebook" data-i18n="webview.settings.open">Open</button></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-alias="inspector インスペクター debug デバッグ">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.inspector">Inside the last reply</span><small id="settings-open-inspector-help" data-i18n="webview.settings.inspectorDesc">Check the dice, the changes and the lore that was used.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-inspector" class="set-button" aria-describedby="settings-open-inspector-help" data-open-pane="pane-inspector" data-i18n="webview.settings.open">Open</button></div>
+          </div>
+          <div class="set-row" data-parlor="hide" data-alias="director ディレクター">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.director">Scene plan</span><small id="settings-open-director-help" data-i18n="webview.settings.directorDesc">Set the objective and how scenes unfold by hand.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-director" class="set-button" aria-describedby="settings-open-director-help" data-open-pane="pane-director" data-i18n="webview.settings.open">Open</button></div>
+          </div>
+          <div class="set-row set-wide" data-alias="メモリ memory">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.memorySearch">Search memories</span><small id="memory-search-tools-help" data-i18n="webview.settings.memorySearchDesc">Try out which past events would be handed to the GM.</small></div>
+            <div class="set-control"><details id="memory-search-tools">
+                <summary data-i18n="webview.settings.open">Open</summary>
+                <div class="memory-toolbar">
+                  <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
+                  <select id="memory-backend-select">
+                    <option value="auto">auto</option>
+                    <option value="tfidf">tfidf</option>
+                    <option value="chromadb">chromadb</option>
+                  </select>
+                  <button id="memory-rebuild-btn" type="button" class="small-btn" data-i18n="webview.memory.rebuild">Rebuild index</button>
+                </div>
+                <p id="memory-status-meta" class="empty-text"></p>
+                <div class="memory-search-row">
+                  <input id="memory-hint-input" type="text" data-i18n-placeholder="webview.memory.hintPlaceholder" placeholder="Search hint (recent narrative + action)..." />
+                  <button id="memory-search-btn" type="button" class="small-btn primary" data-i18n="webview.memory.search">Search</button>
+                </div>
+                <p id="memory-token-budget" class="empty-text"></p>
+                <div id="memory-search-results" class="memory-search-results"></div>
+              </details></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-auto-lore" data-i18n="webview.settings.newWords">Have new things explained</label><small id="gr-auto-lore-help" data-i18n="webview.settings.newWordsDesc">Asks the GM to explain new places and items within the story.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-auto-lore" aria-describedby="gr-auto-lore-help" data-field="autoLorebookGrowth" /></div>
+          </div>
+          <div class="set-row">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.mods">Add-on packs (MOD)</span><small id="mod-manager-btn-help" data-i18n="webview.settings.modsDesc">See the add-on packs you have and choose which to use.</small></div>
+            <div class="set-control"><div id="mod-manager-wrap">
+                <button type="button" id="mod-manager-btn" class="set-button" aria-describedby="mod-manager-btn-help" data-i18n-title="webview.modManager.open" title="MOD Manager" data-i18n="webview.settings.open">Open</button>
+              </div></div>
+          </div>
+          <div class="set-row">
+            <div class="set-text"><span class="set-name" data-i18n="webview.settings.vscode">VS Code settings</span><small id="settings-vscode-btn-help" data-i18n="webview.settings.vscodeDesc">Opens this add-on’s detailed settings in VS Code.</small></div>
+            <div class="set-control"><button type="button" id="settings-vscode-btn" class="set-button" aria-describedby="settings-vscode-btn-help" data-host="vscode" data-i18n="webview.settings.open">Open</button></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <div id="settings-openers" hidden>
+    <div id="game-rules-wrap"><button type="button" id="game-rules-settings-btn"></button></div>
+    <div id="img-gen-wrap"><button type="button" id="img-gen-settings-btn"></button></div>
+    <div id="img-gen-backdrop"></div>
   </div>
 
   <div id="remote-play-backdrop" class="img-gen-backdrop hidden"></div>
@@ -1166,94 +1696,6 @@
         <div id="remote-play-clients" class="remote-play-clients"></div>
       </div>
       <button type="button" id="remote-play-stop-btn" class="small-btn" data-i18n="webview.remotePlay.stop">Stop server</button>
-    </div>
-  </aside>
-
-  <div id="img-gen-backdrop" class="img-gen-backdrop hidden"></div>
-  <aside id="img-gen-panel" class="img-gen-panel hidden" aria-hidden="true">
-    <div class="img-gen-panel-header">
-      <h3 data-i18n="webview.imageGen.title">Image Gen Settings</h3>
-      <button type="button" id="img-gen-panel-close" class="glass-btn" data-i18n-title="webview.imageGen.close" title="Close">✕</button>
-    </div>
-    <div class="img-gen-panel-body">
-      <p class="img-gen-hint" data-i18n="webview.imageGen.hint">Saved to image_gen_config.json in your workspace. 0 = workflow default.</p>
-      <label data-i18n="webview.imageGen.useTemplate">Use template</label>
-      <select id="ig-workflow-template" class="img-gen-select"></select>
-      <p id="ig-workflow-template-summary" class="img-gen-hint"></p>
-      <p id="ig-resolved-size" class="img-gen-hint"></p>
-      <p id="ig-ignored-stale-size" class="img-gen-hint hidden"></p>
-      <label data-i18n="webview.imageGen.cartographyTemplate">Map template</label>
-      <select id="ig-cartography-template" class="img-gen-select"></select>
-      <p id="ig-cartography-template-summary" class="img-gen-hint"></p>
-      <p class="img-gen-hint" data-i18n="webview.imageGen.mapHint">Map templates are used by world-map generation. They do not replace the scene workflow.</p>
-      <label data-i18n="webview.imageGen.profile">Media Profile</label>
-      <select id="ig-profile">
-        <option value="" data-i18n="webview.imageGen.profileUnresolved">Unresolved legacy/custom</option>
-        <option value="sdxl-illustrious-simple">SDXL Simple / Illustrious</option>
-        <option value="pony-sdxl-simple">Pony / SDXL Simple</option>
-        <option value="sdxl-generic-simple">SDXL Simple / Generic</option>
-      </select>
-      <label data-i18n="webview.imageGen.modelFamily">Checkpoint family</label>
-      <select id="ig-model-family">
-        <option value="unknown" data-i18n="webview.imageGen.familyUnknown">Unknown (generation blocked)</option>
-        <option value="sdxl">SDXL</option>
-        <option value="pony">Pony (SDXL-compatible)</option>
-        <option value="anima">Anima</option>
-      </select>
-      <label data-i18n="webview.imageGen.checkpoint">Checkpoint</label>
-      <input type="text" id="ig-checkpoint" class="img-gen-input" data-field="checkpoint" />
-      <button type="button" id="ig-suggest-models" class="glass-btn img-gen-suggest-btn" data-i18n="webview.imageGen.suggestFromLocal">Suggest from local models</button>
-      <p id="ig-suggest-status" class="img-gen-hint"></p>
-      <div id="ig-suggest-list" class="img-gen-suggest-list"></div>
-      <label data-i18n="webview.imageGen.mode">Mode</label>
-      <select id="ig-mode" class="img-gen-input" data-field="mode">
-        <option value="illustrious">illustrious</option>
-        <option value="pony">pony</option>
-        <option value="natural">natural</option>
-        <option value="standard">standard</option>
-      </select>
-      <div class="img-gen-row">
-        <div>
-          <label data-i18n="webview.imageGen.steps">Steps</label>
-          <input type="number" id="ig-steps" class="img-gen-input" data-field="steps" min="0" max="150" />
-        </div>
-        <div>
-          <label data-i18n="webview.imageGen.cfg">CFG</label>
-          <input type="number" id="ig-cfg" class="img-gen-input" data-field="cfg" min="0" max="30" step="0.5" />
-        </div>
-      </div>
-      <div class="img-gen-row">
-        <div>
-          <label data-i18n="webview.imageGen.width">Width</label>
-          <input type="number" id="ig-width" class="img-gen-input" data-field="width" min="0" max="2048" step="64" />
-        </div>
-        <div>
-          <label data-i18n="webview.imageGen.height">Height</label>
-          <input type="number" id="ig-height" class="img-gen-input" data-field="height" min="0" max="2048" step="64" />
-        </div>
-      </div>
-      <label data-i18n="webview.imageGen.sampler">Sampler</label>
-      <input type="text" id="ig-sampler" class="img-gen-input" data-field="samplerName" />
-      <label data-i18n="webview.imageGen.scheduler">Scheduler</label>
-      <input type="text" id="ig-scheduler" class="img-gen-input" data-field="scheduler" />
-      <label data-i18n="webview.imageGen.positivePrefix">Positive prefix</label>
-      <textarea id="ig-pos-prefix" class="img-gen-textarea" data-field="positivePrefix" rows="2"></textarea>
-      <label data-i18n="webview.imageGen.positiveSuffix">Positive suffix</label>
-      <textarea id="ig-pos-suffix" class="img-gen-textarea" data-field="positiveSuffix" rows="2"></textarea>
-      <label data-i18n="webview.imageGen.negative">Negative prompt</label>
-      <textarea id="ig-negative" class="img-gen-textarea" data-field="negativePrompt" rows="3"></textarea>
-      <details class="img-gen-templates">
-        <summary data-i18n="webview.imageGen.templates">Prompt templates</summary>
-        <label data-i18n="webview.imageGen.tplScene">Scene</label>
-        <textarea id="ig-tpl-scene" class="img-gen-textarea" data-tpl="scene" rows="2"></textarea>
-        <label data-i18n="webview.imageGen.tplPortrait">Portrait</label>
-        <textarea id="ig-tpl-portrait" class="img-gen-textarea" data-tpl="portrait" rows="2"></textarea>
-        <label data-i18n="webview.imageGen.tplBackground">Background</label>
-        <textarea id="ig-tpl-background" class="img-gen-textarea" data-tpl="background" rows="2"></textarea>
-        <label data-i18n="webview.imageGen.tplFreeform">Freeform</label>
-        <textarea id="ig-tpl-freeform" class="img-gen-textarea" data-tpl="freeform" rows="2"></textarea>
-      </details>
-      <div id="img-gen-saved" class="img-gen-saved hidden" data-i18n="webview.imageGen.saved">Saved</div>
     </div>
   </aside>
 
@@ -1353,369 +1795,6 @@
           </div>
         </div>
       </section>
-    </div>
-  </aside>
-
-  <div id="game-rules-backdrop" class="img-gen-backdrop hidden"></div>
-  <aside id="game-rules-panel" class="img-gen-panel hidden" aria-hidden="true">
-    <div class="img-gen-panel-header">
-      <h3 data-i18n="webview.gameRules.title">Game Rules</h3>
-      <button type="button" id="game-rules-panel-close" class="glass-btn" data-i18n-title="webview.gameRules.close" title="Close">✕</button>
-    </div>
-    <div class="img-gen-panel-body">
-      <p class="img-gen-hint" data-i18n="webview.gameRules.hint">Saved to game_rules.json in your workspace.</p>
-
-      <div class="img-gen-row" style="margin-top: 0.5rem;">
-        <h4 style="margin: 0 0 0.5rem 0;" data-i18n="webview.gameRules.protagonistSection">Protagonist and narration</h4>
-      </div>
-      <label for="gr-protagonist-control" data-i18n="webview.gameRules.protagonistControl">Protagonist control</label>
-      <select id="gr-protagonist-control" class="img-gen-input" data-field="protagonistControl">
-        <option value="legacy" data-i18n="webview.gameRules.controlPresetLegacy" selected>Previous</option>
-        <option value="manual" data-i18n="webview.gameRules.controlPresetManual">Manual</option>
-        <option value="standard" data-i18n="webview.gameRules.controlPresetStandard">Standard</option>
-        <option value="novel" data-i18n="webview.gameRules.controlPresetNovel">Novel</option>
-      </select>
-      <label for="gr-control-dialogue" data-i18n="webview.gameRules.controlDialogue">Dialogue</label>
-      <select id="gr-control-dialogue" class="img-gen-input" data-field="controlDialogue">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-control-thought" data-i18n="webview.gameRules.controlThought">Inner thought</label>
-      <select id="gr-control-thought" class="img-gen-input" data-field="controlThought">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-control-body" data-i18n="webview.gameRules.controlBody">Body reaction</label>
-      <select id="gr-control-body" class="img-gen-input" data-field="controlBody">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-control-daily" data-i18n="webview.gameRules.controlDaily">Ordinary action</label>
-      <select id="gr-control-daily" class="img-gen-input" data-field="controlDaily">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-control-romance" data-i18n="webview.gameRules.controlRomance">Romance</label>
-      <select id="gr-control-romance" class="img-gen-input" data-field="controlRomance">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-control-decision" data-i18n="webview.gameRules.controlDecision">Important decision</label>
-      <select id="gr-control-decision" class="img-gen-input" data-field="controlDecision">
-        <option value="inherit" data-i18n="webview.gameRules.controlInherit" selected>Follow preset</option>
-        <option value="allow" data-i18n="webview.gameRules.controlAllow">Allow</option>
-        <option value="forbid" data-i18n="webview.gameRules.controlForbid">Forbid</option>
-      </select>
-      <label for="gr-narrative-length" data-i18n="webview.gameRules.narrativeLength">Length</label>
-      <select id="gr-narrative-length" class="img-gen-input" data-field="narrativeLength">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="short" data-i18n="webview.gameRules.styleShort">Short</option>
-        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
-        <option value="long" data-i18n="webview.gameRules.styleLong">Long</option>
-      </select>
-      <label for="gr-narrative-dialogue" data-i18n="webview.gameRules.narrativeDialogue">Dialogue ratio</label>
-      <select id="gr-narrative-dialogue" class="img-gen-input" data-field="narrativeDialogue">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="low" data-i18n="webview.gameRules.styleLow">Low</option>
-        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
-        <option value="high" data-i18n="webview.gameRules.styleHigh">High</option>
-      </select>
-      <label for="gr-narrative-density" data-i18n="webview.gameRules.narrativeDensity">Description density</label>
-      <select id="gr-narrative-density" class="img-gen-input" data-field="narrativeDensity">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="light" data-i18n="webview.gameRules.styleLight">Light</option>
-        <option value="medium" data-i18n="webview.gameRules.styleMedium">Medium</option>
-        <option value="dense" data-i18n="webview.gameRules.styleDense">Dense</option>
-      </select>
-      <label for="gr-narrative-pace" data-i18n="webview.gameRules.narrativePace">Pace</label>
-      <select id="gr-narrative-pace" class="img-gen-input" data-field="narrativePace">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="slow" data-i18n="webview.gameRules.styleSlow">Slow</option>
-        <option value="steady" data-i18n="webview.gameRules.styleSteady">Steady</option>
-        <option value="fast" data-i18n="webview.gameRules.styleFast">Fast</option>
-      </select>
-      <label for="gr-narrative-repetition" data-i18n="webview.gameRules.narrativeRepetition">Repetition suppression</label>
-      <select id="gr-narrative-repetition" class="img-gen-input" data-field="narrativeRepetition">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
-        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
-      </select>
-      <label for="gr-narrative-choices" data-i18n="webview.gameRules.narrativeChoices">Choices</label>
-      <select id="gr-narrative-choices" class="img-gen-input" data-field="narrativeChoices">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
-        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
-      </select>
-      <label for="gr-narrative-chapter" data-i18n="webview.gameRules.narrativeChapterSummary">Chapter-end summary</label>
-      <select id="gr-narrative-chapter" class="img-gen-input" data-field="narrativeChapterSummary">
-        <option value="inherit" data-i18n="webview.gameRules.styleInherit" selected>Preset</option>
-        <option value="on" data-i18n="webview.gameRules.styleOn">On</option>
-        <option value="off" data-i18n="webview.gameRules.styleOff">Off</option>
-      </select>
-
-      <label for="gr-npc-initiative" data-i18n="webview.gameRules.npcInitiative">People act on their own</label>
-      <select id="gr-npc-initiative" class="img-gen-input" data-field="npcInitiative">
-        <option value="off" data-i18n="webview.gameRules.initiativeOff" selected>Off</option>
-        <option value="subtle" data-i18n="webview.gameRules.initiativeSubtle">Now and then</option>
-        <option value="normal" data-i18n="webview.gameRules.initiativeNormal">Sometimes</option>
-        <option value="frequent" data-i18n="webview.gameRules.initiativeFrequent">Often</option>
-      </select>
-      <p class="img-gen-hint" data-i18n="webview.gameRules.initiativeHint">Someone you made a promise to may write or drop by, and companions chat while you rest or travel. Whispered secrets are never used.</p>
-
-      <div class="img-gen-row" style="align-items: center;">
-        <label for="gr-world-moves-on" data-i18n="webview.gameRules.worldMovesOn">The world moves on with time</label>
-        <input type="checkbox" id="gr-world-moves-on" data-field="worldMovesOn" />
-      </div>
-      <p class="img-gen-hint" data-i18n="webview.gameRules.worldMovesOnHint">Word of what you did reaches other towns after some days, and a place you left for a while has changed a little. Nothing happens while no days pass.</p>
-
-      <div class="img-gen-row" style="align-items: center;">
-        <label for="gr-keepsake-offers" data-i18n="webview.gameRules.keepsakeOffers">Let the GM point out keepsakes</label>
-        <input type="checkbox" id="gr-keepsake-offers" data-field="keepsakeOffers" />
-      </div>
-      <p class="img-gen-hint" data-i18n="webview.gameRules.keepsakeOffersHint">When you get something meaningful, you are asked whether to keep it. You can keep things from any message by hand even when this is off.</p>
-
-      <div class="img-gen-row" style="align-items: center;">
-        <label for="gr-tie-reports" data-i18n="webview.gameRules.tieReports">Let the GM report how people are related</label>
-        <input type="checkbox" id="gr-tie-reports" data-field="tieReports" />
-      </div>
-      <p class="img-gen-hint" data-i18n="webview.gameRules.tieReportsHint">What the story shows two people to be to each other goes on the relationship chart. The chart works without this, from your records and your own words. Each message to the GM gets about 700 characters longer.</p>
-
-      <div class="img-gen-row" style="align-items: center;">
-        <label for="gr-enable-rpg" data-i18n="webview.gameRules.enableRpg">Enable RPG Mechanics (HP/MP)</label>
-        <input type="checkbox" id="gr-enable-rpg" data-field="enableRpgMechanics" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-story-combat" data-i18n="webview.gameRules.storyCombat" data-i18n-title="webview.gameRules.tipStoryCombat">Enable Story Combat</label>
-        <input type="checkbox" id="gr-story-combat" data-field="enableStoryCombat" />
-      </div>
-
-      <div class="img-gen-row">
-        <div>
-          <label data-i18n="webview.gameRules.defaultHp">Default Max HP</label>
-          <input type="number" id="gr-default-hp" class="img-gen-input" data-field="defaultMaxHp" min="1" max="9999" />
-        </div>
-        <div>
-          <label data-i18n="webview.gameRules.defaultMp">Default Max MP</label>
-          <input type="number" id="gr-default-mp" class="img-gen-input" data-field="defaultMaxMp" min="0" max="9999" />
-        </div>
-      </div>
-
-      <label data-i18n="webview.gameRules.diceDifficulty">Dice Difficulty</label>
-      <select id="gr-dice-diff" class="img-gen-input" data-field="diceDifficulty">
-        <option value="Easy">Easy</option>
-        <option value="Normal" selected>Normal</option>
-        <option value="Hard">Hard</option>
-      </select>
-
-      <div class="img-gen-row" style="margin-top: 1rem; border-top: 1px solid var(--vscode-panel-border); padding-top: 0.5rem;">
-        <h4 style="margin: 0 0 0.5rem 0;" data-i18n="webview.gameRules.advanced">Advanced AI Rules</h4>
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-skill-commentary" data-i18n="webview.gameRules.skillCommentary" data-i18n-title="webview.gameRules.tipSkillCommentary">Enable Skill Commentary</label>
-        <input type="checkbox" id="gr-skill-commentary" data-field="skillCommentary" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-bg-sim" data-i18n="webview.gameRules.bgSim" data-i18n-title="webview.gameRules.tipBgSim">Enable Background Simulation</label>
-        <input type="checkbox" id="gr-bg-sim" data-field="backgroundSimulation" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-auto-lore" data-i18n="webview.gameRules.autoLore" data-i18n-title="webview.gameRules.tipAutoLore">Enable Auto Lorebook Growth</label>
-        <input type="checkbox" id="gr-auto-lore" data-field="autoLorebookGrowth" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-npc-registry" data-i18n="webview.gameRules.npcRegistry" data-i18n-title="webview.gameRules.tipNpcRegistry">Enable NPC Memory &amp; Disposition</label>
-        <input type="checkbox" id="gr-npc-registry" data-field="enableNpcRegistry" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-world-forge" data-i18n="webview.gameRules.worldForge" data-i18n-title="webview.gameRules.tipWorldForge">Enable World Forge</label>
-        <input type="checkbox" id="gr-world-forge" data-field="enableWorldForge" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-emergent-sim" data-i18n="webview.gameRules.emergentSim" data-i18n-title="webview.gameRules.tipEmergentSim">Enable Emergent Simulation</label>
-        <input type="checkbox" id="gr-emergent-sim" data-field="enableEmergentSimulation" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-faction-reputation" data-i18n="webview.gameRules.factionReputation" data-i18n-title="webview.gameRules.tipFactionReputation">Enable Faction Reputation</label>
-        <input type="checkbox" id="gr-faction-reputation" data-field="enableFactionReputation" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-campaign-kit" data-i18n="webview.gameRules.campaignKit" data-i18n-title="webview.gameRules.tipCampaignKit">Enable Campaign Kit (genre loop)</label>
-        <input type="checkbox" id="gr-campaign-kit" data-field="enableCampaignKit" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-world-observatory" data-i18n="webview.gameRules.worldObservatory" data-i18n-title="webview.gameRules.tipWorldObservatory">Enable World Observatory (watch the world change)</label>
-        <input type="checkbox" id="gr-world-observatory" data-field="enableWorldObservatory" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-campaign-kit-id" data-i18n="webview.gameRules.campaignKitId">Campaign Kit preset</label>
-        <select id="gr-campaign-kit-id" data-field="campaignKitId">
-          <option value="" data-i18n="webview.gameRules.campaignKitAuto">Auto (theme / campaign_kit.json)</option>
-          <option value="postapoc_scavenger" data-i18n="webview.gameRules.campaignKitPostApoc">Post-apocalyptic scavenger</option>
-          <option value="classic_fantasy_guild" data-i18n="webview.gameRules.campaignKitFantasy">Classic fantasy guild</option>
-          <option value="space_frontier" data-i18n="webview.gameRules.campaignKitSpace">Space frontier</option>
-          <option value="eastern_fantasy" data-i18n="webview.gameRules.campaignKitEastern">Eastern fantasy</option>
-          <option value="cyberpunk_courier" data-i18n="webview.gameRules.campaignKitCyber">Cyberpunk courier</option>
-          <option value="modern_occult" data-i18n="webview.gameRules.campaignKitOccult">Modern occult investigators</option>
-          <option value="survival_horror" data-i18n="webview.gameRules.campaignKitHorror">Survival horror</option>
-        </select>
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-commerce" data-i18n="webview.gameRules.commerce" data-i18n-title="webview.gameRules.tipCommerce">Enable Commerce (trade/cargo)</label>
-        <input type="checkbox" id="gr-commerce" data-field="enableCommerce" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-commerce-ui" data-i18n="webview.gameRules.commerceUi" data-i18n-title="webview.gameRules.tipCommerceUi">Enable Commerce UI (buy/sell buttons)</label>
-        <input type="checkbox" id="gr-commerce-ui" data-field="enableCommerceUi" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-economy-profile" data-i18n="webview.gameRules.economyProfile" data-i18n-title="webview.gameRules.tipEconomyProfile">Economy Profile</label>
-        <select id="gr-economy-profile" data-field="economyProfile">
-          <option value="abundant" data-i18n="webview.gameRules.economyAbundant">Abundant</option>
-          <option value="plentiful" data-i18n="webview.gameRules.economyPlentiful">Plentiful</option>
-          <option value="normal" data-i18n="webview.gameRules.economyProfileNormal" selected>Normal</option>
-          <option value="scarce" data-i18n="webview.gameRules.economyScarce">Scarce</option>
-          <option value="barren" data-i18n="webview.gameRules.economyBarren">Barren</option>
-        </select>
-      </div>
-
-      <section class="world-pacing-controls" aria-labelledby="gr-pacing-label">
-      <div class="img-gen-row">
-        <label id="gr-pacing-label" for="gr-pacing-preset" data-i18n="webview.gameRules.worldPacing">World pacing</label>
-        <select id="gr-pacing-preset" disabled>
-          <option value="changing" data-i18n="webview.gameRules.pacingChanging">Changing world</option>
-          <option value="stable" data-i18n="webview.gameRules.pacingStable">Stable life</option>
-          <option value="demanding" data-i18n="webview.gameRules.pacingDemanding">Demanding management</option>
-          <option value="custom" disabled data-i18n="webview.gameRules.pacingCustom">Custom</option>
-        </select>
-      </div>
-      <p data-i18n="webview.gameRules.pacingHint">Applies on the next world day. Does not enable systems or reset your world.</p>
-      <div class="img-gen-row"><label for="gr-food-demand" data-i18n="webview.gameRules.foodDemand">Food demand multiplier (0 stops consumption)</label><input id="gr-food-demand" type="number" min="0" max="3" step="0.1" value="1" /></div>
-      <div class="img-gen-row"><label for="gr-conflict-enabled" data-i18n="webview.gameRules.conflictEnabled">Faction conflict activity</label><input id="gr-conflict-enabled" type="checkbox" checked /></div>
-      <div class="img-gen-row"><label for="gr-conflict-active" data-i18n="webview.gameRules.conflictActive">Active world days</label><input id="gr-conflict-active" type="number" min="1" max="100" value="10" /></div>
-      <div class="img-gen-row"><label for="gr-conflict-rest" data-i18n="webview.gameRules.conflictRest">Rest world days</label><input id="gr-conflict-rest" type="number" min="1" max="100" value="20" /></div>
-      <div class="img-gen-row"><label for="gr-relationship-pace" data-i18n="webview.gameRules.relationshipPace">Personal relationships</label>
-        <select id="gr-relationship-pace"><option value="stopped" data-i18n="webview.gameRules.paceStopped">Stopped</option><option value="slow" data-i18n="webview.gameRules.paceSlow">Slow</option><option value="standard" selected data-i18n="webview.gameRules.paceStandard">Standard</option><option value="fast" data-i18n="webview.gameRules.paceFast">Fast</option></select>
-      </div>
-      </section>
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-player-role" data-i18n="webview.gameRules.playerRole">Default Player Role</label>
-        <select id="gr-player-role" data-field="playerRole">
-          <option value="merchant" data-i18n="webview.gameRules.playerRoleMerchant">Merchant</option>
-          <option value="adventurer" data-i18n="webview.gameRules.playerRoleAdventurer">Adventurer</option>
-          <option value="retainer" data-i18n="webview.gameRules.playerRoleRetainer">Retainer</option>
-          <option value="smith" data-i18n="webview.gameRules.playerRoleSmith">Smith</option>
-          <option value="ruler" data-i18n="webview.gameRules.playerRoleRuler">Ruler</option>
-        </select>
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-npc-agency" data-i18n="webview.gameRules.npcAgency" data-i18n-title="webview.gameRules.tipNpcAgency">Enable NPC Agency</label>
-        <input type="checkbox" id="gr-npc-agency" data-field="enableNpcAgency" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-domain-mode" data-i18n="webview.gameRules.domainMode" data-i18n-title="webview.gameRules.tipDomainMode">Enable Domain Mode (lordship)</label>
-        <input type="checkbox" id="gr-domain-mode" data-field="enableDomainMode" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-domain-audience" data-i18n="webview.gameRules.domainAudience" data-i18n-title="webview.gameRules.tipDomainAudience">Enable Audience Hall (F7)</label>
-        <input type="checkbox" id="gr-domain-audience" data-field="enableDomainAudience" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-domain-rivals" data-i18n="webview.gameRules.domainRivals" data-i18n-title="webview.gameRules.tipDomainRivals">Enable Rival Lords (F8)</label>
-        <input type="checkbox" id="gr-domain-rivals" data-field="enableDomainRivals" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-domain-missions" data-i18n="webview.gameRules.domainMissions" data-i18n-title="webview.gameRules.tipDomainMissions">Enable Officer Missions (F9)</label>
-        <input type="checkbox" id="gr-domain-missions" data-field="enableDomainMissions" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-mass-battle" data-i18n="webview.gameRules.massBattle" data-i18n-title="webview.gameRules.tipMassBattle">Enable Mass Battle (F10)</label>
-        <input type="checkbox" id="gr-mass-battle" data-field="enableMassBattle" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-guild-mode" data-i18n="webview.gameRules.guildMode" data-i18n-title="webview.gameRules.tipGuildMode">Enable Guild Master Mode (F11)</label>
-        <input type="checkbox" id="gr-guild-mode" data-field="enableGuildMode" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-guild-requests" data-i18n="webview.gameRules.guildRequests" data-i18n-title="webview.gameRules.tipGuildRequests">Enable Request Board (G2)</label>
-        <input type="checkbox" id="gr-guild-requests" data-field="enableGuildRequests" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem; margin-left: 1.2rem;">
-        <label for="gr-guild-parties" data-i18n="webview.gameRules.guildParties" data-i18n-title="webview.gameRules.tipGuildParties">Enable Party Dispatch (G3)</label>
-        <input type="checkbox" id="gr-guild-parties" data-field="enableGuildParties" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-npc-relationships" data-i18n="webview.gameRules.npcRelationships" data-i18n-title="webview.gameRules.tipNpcRelationships">Enable NPC Bonds (LW3)</label>
-        <input type="checkbox" id="gr-npc-relationships" data-field="enableNpcRelationships" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-travel-encounters" data-i18n="webview.gameRules.travelEncounters" data-i18n-title="webview.gameRules.tipTravelEncounters">Enable Travel Encounters</label>
-        <input type="checkbox" id="gr-travel-encounters" data-field="enableTravelEncounters" />
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-travel-density" data-i18n="webview.gameRules.travelDensity">Travel Encounter Density</label>
-        <select id="gr-travel-density" data-field="travelEncounterDensity">
-          <option value="low" data-i18n="webview.gameRules.travelDensityLow">Low</option>
-          <option value="medium" data-i18n="webview.gameRules.travelDensityMedium">Medium</option>
-          <option value="high" data-i18n="webview.gameRules.travelDensityHigh">High</option>
-        </select>
-      </div>
-
-      <div class="img-gen-row" style="align-items: center; margin-bottom: 0.5rem;">
-        <label for="gr-sim-interval" data-i18n="webview.gameRules.simInterval">Sim Interval (turns)</label>
-        <input type="number" id="gr-sim-interval" min="1" max="50" value="5" style="width:5rem;" />
-      </div>
-
-      <div class="img-gen-row" style="margin-top: 1rem; border-top: 1px solid var(--vscode-panel-border); padding-top: 0.5rem;">
-        <h4 style="margin: 0 0 0.5rem 0;" data-i18n="webview.gameRules.eventManagement">Event Management</h4>
-      </div>
-
-      <details class="gr-event-group">
-        <summary><span data-i18n="webview.gameRules.domainEvents">Domain Events</span> (<span id="gr-domain-count">0</span> enabled)</summary>
-        <div id="gr-domain-events-list" class="gr-event-list"></div>
-      </details>
-      
-      <details class="gr-event-group">
-        <summary><span data-i18n="webview.gameRules.guildEvents">Guild Events</span> (<span id="gr-guild-count">0</span> enabled)</summary>
-        <div id="gr-guild-events-list" class="gr-event-list"></div>
-      </details>
-
-      <details class="gr-event-group">
-        <summary><span data-i18n="webview.gameRules.audiencePetitions">Audience Petitions</span> (<span id="gr-audience-count">0</span> enabled)</summary>
-        <div id="gr-audience-events-list" class="gr-event-list"></div>
-      </details>
-
-      <div id="game-rules-saved" class="img-gen-saved hidden" data-i18n="webview.gameRules.saved">Saved</div>
     </div>
   </aside>
 

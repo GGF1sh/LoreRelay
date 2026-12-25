@@ -23,7 +23,7 @@ const targets = [...html.matchAll(/class="tab-btn[^"]*"[^>]*data-target="([^"]+)
 const placed = [...source.match(/const GROUPS = \{([\s\S]*?)\n {2}\};/)[1].matchAll(/'(pane-[a-z]+)'/g)].map(m => m[1]);
 assert(targets.length >= 9);
 assert.deepEqual([...targets].sort(), [...placed].sort(), 'every pane belongs to exactly one place');
-assert.deepEqual([...html.matchAll(/class="rail-btn"[^>]*data-group="([a-z]+)"/g)].map(m => m[1]), ['now', 'people', 'map', 'memory']);
+assert.deepEqual([...html.matchAll(/class="rail-btn"[^>]*data-group="([a-z]+)"/g)].map(m => m[1]), ['now', 'people', 'map', 'memory'], 'the makers\u2019 panes have no rail button');
 for (const id of ['qr-undo', 'qr-retry', 'turn-fork', 'turn-keep', 'qr-genimage', 'note-open-btn', 'dice-open-btn', 'qr-forcespeak', 'qr-checkpoint',
   'qr-summary', 'qr-archive', 'qr-questflow', 'qr-relations', 'qr-export', 'qr-loadpack', 'shell-look-btn', 'shell-look-select', 'presentation-select', 'game-rules-settings-btn']) {
   assert.equal(html.split(`id="${id}"`).length, 2, `${id} is on the page once`);
@@ -152,6 +152,14 @@ assert.deepEqual(p.rail.map(b => b.hidden), [true, false, true, false], 'places 
 assert.equal(p.node('shell-where').textContent, 'ミナ', 'a character chat does not show where the adventure is'); assert.equal(p.node('shell-when').textContent, '');
 assert.equal(page().node('shell-where').textContent, '灯台の麓');
 
+// The makers' panes are reached from the settings page and left with their own close button.
+p = page();
+p.context.activateStatusPane('pane-inspector'); p.context.window.LoreRelayShell.reveal();
+assert.equal(p.root.dataset.side, 'maker'); assert.equal(p.node('shell-side-close').hidden, false);
+assert(p.rail.every(b => b.attributes['aria-expanded'] === 'false'));
+p.fire('shell-side-close', 'click');
+assert.equal(p.root.dataset.side, ''); assert.equal(p.node('header-secondary-toggle').focused, true);
+
 p = page({ note: '' });
 assert.equal(p.node('authors-note-row').hidden, true);
 p.fire('note-open-btn', 'click');
@@ -172,11 +180,11 @@ function once(id) {
 }
 assert.deepEqual([...html.matchAll(/\bid="(pane-[a-z]+)"/g)].map(m => m[1]), placed, 'pane order follows the four places');
 const home = {
-  'pane-status': ['now-objective', 'world-quests-details', 'checkpoint-save-btn', 'dice-header', 'calc-header', 'bgm-header', 'theme-header'],
+  'pane-status': ['now-objective', 'world-quests-details', 'checkpoint-save-btn'],
   'pane-people': ['people-status', 'people-panel', 'world-npc-whereabouts-details', 'world-npc-bonds-details'],
   'pane-powers': ['world-domain-details', 'world-guild-details', 'world-campaign-kit-details', 'world-factions-details'],
   'pane-world': ['world-empty', 'world-gen-details', 'world-gen-mount', 'world-commerce-details', 'world-markets-details', 'world-logistics-details'],
-  'pane-memory': ['keepsake-status', 'adventure-recap', 'keepsake-shelf', 'narrative-memory-slot', 'gallery', 'archive-suggest-banner', 'summary-container', 'story-summary', 'world-lines-panel', 'checkpoint-header', 'rewind-select', 'checkpoint-list', 'inspector-replay-section', 'inspector-chronicle-section', 'memory-search-tools'],
+  'pane-memory': ['keepsake-status', 'adventure-recap', 'keepsake-shelf', 'narrative-memory-slot', 'gallery', 'archive-suggest-banner', 'summary-container', 'story-summary', 'world-lines-panel', 'checkpoint-header', 'rewind-select', 'checkpoint-list', 'inspector-replay-section', 'inspector-chronicle-section'],
 };
 for (const [pane, ids] of Object.entries(home)) {
   const slice = paneHtml(pane);
@@ -197,7 +205,11 @@ for (const id of ['inspector-replay-section', 'inspector-chronicle-section']) {
   assert(html.slice(at - 220, at).includes('story-only'), `${id} stays out of a character chat`);
 }
 assert(/<details class="status-tool-section story-only">\s*<summary id="gallery-header">/.test(html), 'the scene gallery stays out of a character chat');
-assert(!html.slice(html.indexOf('id="memory-search-tools"') - 40, html.indexOf('id="memory-search-tools"') + 30).includes('story-only'), 'memory search stays in a character chat');
+once('memory-search-tools');
+{
+  const at = html.indexOf('id="memory-search-tools"'), row = html.slice(html.lastIndexOf('<div class="set-row', at), at);
+  assert(row && !row.includes('data-parlor') && !row.includes('story-only'), 'memory search stays in a character chat');
+}
 assert(css.includes('body.profile-parlor .story-only'), 'a character chat hides story-only blocks');
 const worldJs = read('webview/modules/85-world.js');
 const bound = worldJs.slice(worldJs.indexOf('WORLD_BOUND_SECTIONS'), worldJs.indexOf('function hideSectionsWhenWorldOff'));

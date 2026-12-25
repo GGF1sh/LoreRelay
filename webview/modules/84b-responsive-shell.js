@@ -264,6 +264,7 @@ function lrShellPersistWidthFromElement() {
 function lrShellHasHigherPriorityEscapeOwner() {
   if (typeof document === 'undefined') { return false; }
   if (document.querySelector('.wv-confirm-backdrop')) { return true; }
+  if (document.getElementById('settings-page')?.open) { return true; }
   const genesis = document.getElementById('genesis-guide-modal');
   if (genesis && !genesis.classList.contains('hidden')) { return true; }
   const parlor = document.getElementById('parlor-settings-panel');

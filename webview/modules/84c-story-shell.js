@@ -6,7 +6,9 @@
     now: ['pane-status'],
     people: ['pane-people', 'pane-character', 'pane-party'],
     map: ['pane-world', 'pane-powers', 'pane-vehicles'],
-    memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
+    memory: ['pane-memory', 'pane-ooc'],
+    // For people who make adventures: no rail button, opened from the settings page.
+    maker: ['pane-lorebook', 'pane-inspector', 'pane-director'],
   };
   const LOOKS = { night: 'lookNight', book: 'lookBook' };
   const root = document.documentElement;
@@ -36,7 +38,7 @@
   function focusPlace(pane) {
     const single = el('status-tabs')?.classList.contains('single');
     const tab = single ? null : tabs().find(item => item.dataset.target === pane);
-    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`))?.focus();
+    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`) || el('header-secondary-toggle'))?.focus();
   }
 
   function sync() {
@@ -83,6 +85,8 @@
       tools.hidden = !shown.some(tab => tools.contains(tab));
       if (shown.some(tab => tools.contains(tab) && tab.dataset.target === pane)) tools.open = true;
     }
+    const leaveMaker = el('shell-side-close');
+    if (leaveMaker) leaveMaker.hidden = !(open && group === 'maker');
     const title = el('shell-side-title');
     if (title) title.textContent = label(group);
     for (const button of document.querySelectorAll('#shell-rail [data-group]')) {
@@ -169,7 +173,7 @@
 
   window.LoreRelayShell = {
     sync, reveal, showNote,
-    railButton: () => document.querySelector(`#shell-rail [data-group="${groupOf(paneShown())}"]`),
+    railButton: () => document.querySelector(`#shell-rail [data-group="${groupOf(paneShown())}"]`) || el('header-secondary-toggle'),
     followPresentation: preset => {
       if (preset === 'management' && !isOpen()) reveal();
       if (preset === 'cinematic' && isOpen()) close();
@@ -195,18 +199,30 @@
     el('turn-keep')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.keepAsKeepsake?.(entry.id); });
     el('note-open-btn')?.addEventListener('click', showNote);
     el('authors-note-input')?.addEventListener('blur', () => { noteOpen = false; syncNote(); });
+    // Dice and calculator sit in a small tray directly above the input.
+    const tray = el('dice-tray');
+    const closeTray = () => {
+      tray.hidden = true;
+      document.querySelector('#presentation-action-tools > summary')?.focus();
+    };
     el('dice-open-btn')?.addEventListener('click', () => {
-      open('now');
-      const section = el('dice-header')?.closest('details');
-      if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+      if (!tray) return;
+      tray.hidden = false;
+      el('dice-custom-btn')?.focus();
     });
+    el('dice-tray-close')?.addEventListener('click', closeTray);
+    tray?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeTray();
+    });
+    el('shell-side-close')?.addEventListener('click', () => { close(); el('header-secondary-toggle')?.focus(); });
     // Menus close once something in them has been chosen, or when the player goes elsewhere.
     document.addEventListener('click', event => {
-      for (const menu of [el('presentation-action-tools'), el('header-secondary')]) {
-        if (!menu?.open || !(event.target instanceof Element)) continue;
-        const choice = menu.id === 'presentation-action-tools' && event.target.closest('button');
-        if (!menu.contains(event.target) || choice) menu.open = false;
-      }
+      const menu = el('presentation-action-tools');
+      if (!menu?.open || !(event.target instanceof Element)) return;
+      if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
     });
 
     const watch = (id, run) => { if (el(id)) new MutationObserver(run).observe(el(id), { childList: true, characterData: true, subtree: true }); };

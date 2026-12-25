@@ -258,16 +258,9 @@ function scheduleImageGenConfigSave() {
   }, 400);
 }
 
+// The picture settings are one category of the settings page, which asks the host for them when it opens.
 function setImageGenPanelOpen(open) {
-  const panel = document.getElementById('img-gen-panel');
-  const backdrop = document.getElementById('img-gen-backdrop');
-  if (!panel || !backdrop) { return; }
-  panel.classList.toggle('hidden', !open);
-  backdrop.classList.toggle('hidden', !open);
-  panel.setAttribute('aria-hidden', open ? 'false' : 'true');
-  if (open) {
-    vscode.postMessage({ type: 'requestImageGenConfig' });
-  }
+  if (open) { window.LoreRelaySettings?.open('art'); } else { window.LoreRelaySettings?.close(); }
 }
 
 function renderImageGenSuggestions(payload) {

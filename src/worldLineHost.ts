@@ -25,8 +25,8 @@ import { initiativeParty } from './narrativeInitiativeCore';
 import { readExchange } from './narrativeRecapCore';
 import { buildWorldMap, commonMessages, compareLines, type LineStory } from './worldLineMapCore';
 import { readGitTimeline } from './worldLineGitImport';
-import { addLine, bindPrompt, changeTo, clearReturnPoint, currentLineId, findTurn, finishPending, firstWords, forgetLeaving, holdReplies, importTurn, isWorldLineId, lastReply, lineText, loadIndex, MAX_LINE_NAME, MAX_LINE_NOTE, messagesOf,
-    nameFrom, noteLeaving, readLeaving, readPending, readTurn, recordNow, removeLine, saveIndex, storyLeft, turnFiles, turnReader, WorldLineError, type Leaving, type Message, type Recorded,
+import { addLine, bindPrompt, changeTo, changingSince, clearReturnPoint, currentLineId, findTurn, finishPending, firstWords, forgetLeaving, holdReplies, importTurn, isWorldLineId, lastReply, lineText, loadIndex, MAX_LINE_NAME, MAX_LINE_NOTE, messagesOf,
+    nameFrom, noteLeaving, readLeaving, readPending, readTurn, recordNow, removeLine, repliesHeld, saveIndex, storyLeft, turnFiles, turnReader, WorldLineError, type Leaving, type Message, type Recorded,
     type WorldLine, type WorldLineIndex, type WorldTurn } from './worldLineStoreCore';
 import { t } from './i18n';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
@@ -169,13 +169,14 @@ async function complete(ws: string): Promise<void> {
 /** Before the game is read. False when that was not possible. */
 export async function finishWorldLineChange(): Promise<boolean> {
     const ws = getWorkspacePath();
-    if (!ws) return true;
+    // A change that is going on in this very window looks after itself.
+    if (!ws || repliesHeld(ws)) return true;
     const cut = unfinished(ws) || isMarked(ws), leaving = readLeaving(ws);
     // The note alone may be that of another window which is just changing the story.
     if (!cut && (!leaving || !settled(ws) || !owns(ws))) return true;
     try {
         const change = readPending(ws);
-        await keepingReplies(ws, async () => { if (cut) await complete(ws); }, leaving ?? { at: Date.now(), line: change?.drop ? change.line : change ? currentLineId(ws) : '' });
+        await keepingReplies(ws, async () => { if (cut) await complete(ws); }, leaving ?? { at: changingSince(ws), line: change?.drop ? change.line : change ? currentLineId(ws) : '' });
         resetGmBridgeSessions();
         return true;
     } catch (error) {
@@ -192,6 +193,8 @@ export async function finishWorldLineChange(): Promise<boolean> {
  * resumed: what was being left when the game was closed in the middle.
  */
 async function keepingReplies<T>(ws: string, run: () => Promise<T>, resumed?: Leaving): Promise<T> {
+    // One change at a time: a second one would take the reply for its own.
+    if (repliesHeld(ws)) refuse('busy');
     // While a change is still to be finished, the story that was left first counts.
     const leaving = resumed ?? (settled(ws) ? undefined : readLeaving(ws)) ?? noteLeaving(ws);
     holdReplies(ws, true);
@@ -317,7 +320,9 @@ export async function restoreCheckpointInItsLine(checkpointId: string): Promise<
     const ws = getWorkspacePath();
     if (!ws || !deps) return handleRestoreCheckpoint(checkpointId);
     // In its own line it takes the story back, and a reply to what is taken back goes with it.
-    return checkpointFromOtherLine(checkpointId) ? keepingReplies(ws, () => restoreCheckpoint(ws, checkpointId, true)) : restoreCheckpoint(ws, checkpointId, false);
+    if (!checkpointFromOtherLine(checkpointId)) return restoreCheckpoint(ws, checkpointId, false);
+    try { return await keepingReplies(ws, () => restoreCheckpoint(ws, checkpointId, true)); }
+    catch (error) { void vscode.window.showErrorMessage(explain(error)); return false; }
 }
 async function restoreCheckpoint(ws: string, checkpointId: string, other: boolean): Promise<boolean | undefined> {
     let begun = false;

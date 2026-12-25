@@ -452,6 +452,7 @@ export function finishPending(ws: string, ready?: () => void): boolean {
 /** No reply may be let in while this is so. */
 export function isBeingChanged(ws: string): boolean { return held.has(ws) || fs.existsSync(dir(ws, 'pending.json')); }
 const held = new Set<string>();
+export function repliesHeld(ws: string): boolean { return held.has(ws); }
 export function holdReplies(ws: string, hold: boolean): void { if (hold) held.add(ws); else held.delete(ws); }
 /** The line has been filled. */
 export function clearReturnPoint(ws: string): void { fs.rmSync(dir(ws, 'pending.json'), { force: true }); }
@@ -471,6 +472,8 @@ export function readLeaving(ws: string): Leaving | undefined {
         return typeof at === 'number' ? { at, line: isWorldLineId(line) ? line : undefined } : undefined;
     } catch { return undefined; }
 }
+/** Without the note, from a version that did not write it: a little before the change itself began. */
+export function changingSince(ws: string): number { try { return fs.statSync(dir(ws, 'pending.json')).mtimeMs - 10_000; } catch { return Date.now(); } }
 export function forgetLeaving(ws: string): void { fs.rmSync(leavingFile(ws), { force: true }); }
 
 // ── A prompt that was copied for a GM outside ──

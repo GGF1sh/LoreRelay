@@ -282,13 +282,28 @@ const current = () => store.loadIndex(ws).current;
     try { await act('switch', { line: store.loadIndex(ws).lines[0].id }); } finally { onPost = undefined; }
     assert.equal((await early).accepted, false); assert.notEqual(entries().at(-1).content, '間の悪い返事。');
     assert.equal(offers(), sofar + 2, 'the player is asked'); assert.ok(!fs.existsSync(file('turn_result.json')));
+    // Another change that is asked for in that moment is refused, and leaves the reply alone.
+    assert.equal(await act('fork', { entryId: 'g1' }), undefined);
+    let second2; const wrong = '人違いの返事。';
+    onPost = (m) => { if (!second2 && m.type === 'gameStateUpdate' && !store.readPending(ws)) { result('w2d', wrong);
+        second2 = Promise.all([host.handleWorldLines({ type: 'worldLines', action: 'switch', line: store.loadIndex(ws).lines[0].id }), host.finishWorldLineChange()]); } };
+    try { await act('switch', { line: store.loadIndex(ws).lines[0].id }); } finally { onPost = undefined; }
+    await second2; await sync.sendCurrentState(); await recording;
+    assert.ok(!entries().some(e => e.content === wrong)); assert.equal(offers(), sofar + 3); assert.equal(store.readLeaving(ws), undefined);
+    // Cut off by a version that left no note.
+    assert.equal(await act('fork', { entryId: 'g1' }), undefined); await turn(2, '岬へ行く', '岬。');
+    const cut = store.recordNow(ws, store.loadIndex(ws).lines[0].campaign), first3 = store.loadIndex(ws).lines[0];
+    result('w2e', '昔の版の返事。'); guard.quarantineRetainedTurnResult(ws, 'world-line-change'); await new Promise(r => setTimeout(r, 20));
+    write('.text-adventure/worldlines/pending.json', { from: cut.turn.id, to: first3.tip, line: first3.id });
+    assert.equal(await host.finishWorldLineChange(), true); assert.equal(current(), first3.id); assert.equal(offers(), sofar + 4);
+    sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk(); await act('remove', { line: cut.line.id });
     // The game was closed after the change was made, but before anybody looked for a reply.
     const leaving = store.noteLeaving(ws);
     result('w2c', '閉じる前の返事。'); guard.quarantineRetainedTurnResult(ws, 'world-line-change');
     write('.text-adventure/worldlines/leaving.json', { ...leaving, line: aside });
-    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 3, 'the player is asked at the next start');
+    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 5, 'the player is asked at the next start');
     assert.equal(store.readLeaving(ws), undefined);
-    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 3, 'once');
+    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 5, 'once');
     // The same on a plain change of lines, and the player lets it in.
     assert.equal(await act('fork', { entryId: 'g1' }), undefined);
     result('w3', '岬の返事。');
@@ -296,7 +311,7 @@ const current = () => store.loadIndex(ws).current;
     await act('switch', { line: store.loadIndex(ws).lines[0].id });
     for (let i = 0; i < 100 && entries().at(-1).content !== '岬の返事。'; i += 1) await new Promise(r => setTimeout(r, 20));
     answer = undefined;
-    assert.equal(offers(), sofar + 4); assert.equal(entries().at(-1).content, '岬の返事。'); assert.equal(entries().length, 10);
+    assert.equal(offers(), sofar + 6); assert.equal(entries().at(-1).content, '岬の返事。'); assert.equal(entries().length, 10);
     await sync.sendCurrentState(); await recording;
 
     // ── A chat outside still knows what was taken back ──

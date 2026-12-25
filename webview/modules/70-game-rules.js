@@ -59,6 +59,8 @@
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
     let controlReady = false;
+    // Until the saved rules have arrived the form holds nothing but defaults, and saving would write those.
+    let rulesReady = false;
     function showControl(rules) {
         for (const key of controlKeys) {
             const input = inputs[key];
@@ -114,6 +116,7 @@
     }
 
     function triggerSave() {
+        if (!rulesReady) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,
@@ -174,6 +177,7 @@
     window.addEventListener('message', event => {
         const message = event.data;
         if (message.type === 'gameRules' && message.rules) {
+            rulesReady = true;
             const rules = message.rules;
             pacingPresets = message.pacingPresets || pacingPresets;
             pacingPreset.disabled = Object.keys(pacingPresets).length === 0;

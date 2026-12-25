@@ -4,7 +4,10 @@ let remotePlayActive = false;
 function updateRemotePlayButton(status) {
   const btn = document.getElementById('remote-play-btn');
   if (!btn) { return; }
+  const wasActive = remotePlayActive;
   remotePlayActive = Boolean(status && status.running);
+  // The settings page would cover the panel that opens now.
+  if (remotePlayActive && !wasActive) { window.LoreRelaySettings?.close(); }
   btn.classList.toggle('active', remotePlayActive);
   const clients = status && typeof status.clientCount === 'number' ? status.clientCount : 0;
   btn.title = remotePlayActive
@@ -79,25 +82,22 @@ function renderRemotePlayPanel(status) {
 
   btn.addEventListener('click', () => {
     if (remotePlayActive && panel) {
-      panel.classList.toggle('hidden');
+      panel.classList.remove('hidden');
       syncRemotePlayBackdrop();
+      closeBtn?.focus();
       return;
     }
     vscode.postMessage({ type: 'toggleRemotePlay' });
   });
 
-  if (closeBtn && panel) {
-    closeBtn.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
-  if (backdrop && panel) {
-    backdrop.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
+  const closePanel = () => {
+    panel?.classList.add('hidden');
+    syncRemotePlayBackdrop();
+    // The button that opened it sits in the closed settings page.
+    document.getElementById('header-secondary-toggle')?.focus();
+  };
+  closeBtn?.addEventListener('click', closePanel);
+  backdrop?.addEventListener('click', closePanel);
   if (stopBtn) {
     stopBtn.addEventListener('click', () => {
       vscode.postMessage({ type: 'toggleRemotePlay' });

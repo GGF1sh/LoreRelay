@@ -241,9 +241,9 @@
               <button class="dice-btn" data-sides="100">d100</button>
             </div>
             <div id="dice-custom-row">
-              <input type="number" id="dice-count" value="1" min="1" max="99" />
+              <input type="number" id="dice-count" data-i18n-aria-label="webview.dice.count" aria-label="Number of dice" value="1" min="1" max="99" />
               <span>d</span>
-              <input type="number" id="dice-sides" value="6" min="2" max="9999" />
+              <input type="number" id="dice-sides" data-i18n-aria-label="webview.dice.sides" aria-label="Sides" value="6" min="2" max="9999" />
               <button id="dice-custom-btn" data-i18n="webview.dice.roll">Roll</button>
             </div>
             <div id="dice-result">---</div>
@@ -1165,9 +1165,9 @@
             </div>
           </details>
           <div class="set-row" data-parlor="only" data-watch="parlor-settings-btn">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.parlor">Who you talk with, and you</span><small id="parlor-settings-btn-help" data-i18n="webview.settings.parlorDesc">Change the character, the backdrop and who you are in the chat.</small></div>
+            <div class="set-text"><span class="set-name" id="parlor-settings-btn-name" data-i18n="webview.settings.parlor">Who you talk with, and you</span><small id="parlor-settings-btn-help" data-i18n="webview.settings.parlorDesc">Change the character, the backdrop and who you are in the chat.</small></div>
             <div class="set-control"><div id="parlor-settings-wrap" class="profile-parlor-only">
-                <button type="button" id="parlor-settings-btn" class="set-button" aria-describedby="parlor-settings-btn-help" data-i18n="webview.settings.open">Open</button>
+                <button type="button" id="parlor-settings-btn" class="set-button" aria-labelledby="parlor-settings-btn-name parlor-settings-btn" aria-describedby="parlor-settings-btn-help" data-i18n="webview.settings.open">Open</button>
               </div></div>
           </div>
         </section>
@@ -1406,19 +1406,19 @@
         <section data-cat="gm">
           <h3 data-i18n="webview.settings.cat.gm">Connecting the GM</h3>
           <div class="set-row" data-alias="relay GM model effort">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.connection">AI connections</span><small id="settings-ai-connection-btn-help" data-i18n="webview.settings.connectionDesc">Choose the AI that acts as GM, or connect an adviser.</small></div>
-            <div class="set-control"><button type="button" id="settings-ai-connection-btn" class="set-button" aria-describedby="settings-ai-connection-btn-help" data-host="aiConnection" data-i18n="webview.settings.choose">Choose</button></div>
+            <div class="set-text"><span class="set-name" id="settings-ai-connection-btn-name" data-i18n="webview.settings.connection">AI connections</span><small id="settings-ai-connection-btn-help" data-i18n="webview.settings.connectionDesc">Choose the AI that acts as GM, or connect an adviser.</small></div>
+            <div class="set-control"><button type="button" id="settings-ai-connection-btn" class="set-button" aria-labelledby="settings-ai-connection-btn-name settings-ai-connection-btn" aria-describedby="settings-ai-connection-btn-help" data-host="aiConnection" data-i18n="webview.settings.choose">Choose</button></div>
           </div>
           <div class="set-row" data-alias="relay Antigravity Relay">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.relay">Reply through Antigravity</span><small id="relay-toggle-btn-help" data-i18n="webview.settings.relayDesc">Your action is prepared as a request that you process in Antigravity. Nothing is sent by itself.</small></div>
+            <div class="set-text"><span class="set-name" id="relay-toggle-btn-name" data-i18n="webview.settings.relay">Reply through Antigravity</span><small id="relay-toggle-btn-help" data-i18n="webview.settings.relayDesc">Your action is prepared as a request that you process in Antigravity. Nothing is sent by itself.</small></div>
             <div class="set-control"><div id="relay-toggle-wrap">
-                <button id="relay-toggle-btn" class="set-button" type="button" aria-describedby="relay-toggle-btn-help" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
+                <button id="relay-toggle-btn" class="set-button" type="button" aria-labelledby="relay-toggle-btn-name relay-toggle-btn" aria-describedby="relay-toggle-btn-help" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
               </div></div>
           </div>
           <div class="set-row" data-parlor="hide" data-alias="リモートプレイ remote play LAN">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.remote">Play together from a phone</span><small id="remote-play-btn-help" data-i18n="webview.settings.remoteDesc">Shows an address that devices on the same network can join.</small></div>
+            <div class="set-text"><span class="set-name" id="remote-play-btn-name" data-i18n="webview.settings.remote">Play together from a phone</span><small id="remote-play-btn-help" data-i18n="webview.settings.remoteDesc">Shows an address that devices on the same network can join.</small></div>
             <div class="set-control"><div id="remote-play-wrap">
-                <button type="button" id="remote-play-btn" class="set-button" aria-describedby="remote-play-btn-help" data-i18n-title="webview.remotePlay.toggle" title="Remote Play" data-i18n="webview.settings.open">Open</button>
+                <button type="button" id="remote-play-btn" class="set-button" aria-labelledby="remote-play-btn-name remote-play-btn" aria-describedby="remote-play-btn-help" data-i18n-title="webview.remotePlay.toggle" title="Remote Play" data-i18n="webview.settings.open">Open</button>
               </div></div>
           </div>
         </section>
@@ -1468,16 +1468,16 @@
             <div class="set-control"><div id="bgm-area">
                 <div id="bgm-now">♪ ---</div>
                 <div id="bgm-controls">
-                  <button id="bgm-toggle" data-i18n-title="webview.bgm.playPause" title="Play / Pause">▶</button>
-                  <input type="range" id="bgm-volume" min="0" max="100" value="50" data-i18n-title="webview.bgm.volume" title="BGM volume" />
-                  <button type="button" id="bgm-mute" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.bgm.mute" title="Mute the music">Mute</button>
+                  <button id="bgm-toggle" data-i18n-aria-label="webview.bgm.playPause" aria-label="Play / Pause" data-i18n-title="webview.bgm.playPause" title="Play / Pause">▶</button>
+                  <input type="range" id="bgm-volume" data-i18n-aria-label="webview.bgm.volume" aria-label="BGM volume" min="0" max="100" value="50" data-i18n-title="webview.bgm.volume" title="BGM volume" />
+                  <button type="button" id="bgm-mute" data-i18n-aria-label="webview.bgm.mute" aria-label="Mute the music" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.bgm.mute" title="Mute the music">Mute</button>
                 </div>
                 <div id="bgm-list"></div>
                 <div id="bgm-empty" data-i18n="webview.bgm.empty">No bgm.json or no tracks registered</div>
                 <div id="sfx-row">
                   <span id="sfx-label" data-i18n="webview.sfx.label">Sound effects</span>
-                  <input type="range" id="sfx-volume" min="0" max="100" value="70" data-i18n-title="webview.sfx.volume" title="SFX volume" />
-                  <button type="button" id="sfx-mute" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.sfx.mute" title="Mute the sound effects">Mute</button>
+                  <input type="range" id="sfx-volume" data-i18n-aria-label="webview.sfx.volume" aria-label="SFX volume" min="0" max="100" value="70" data-i18n-title="webview.sfx.volume" title="SFX volume" />
+                  <button type="button" id="sfx-mute" data-i18n-aria-label="webview.sfx.mute" aria-label="Mute the sound effects" aria-pressed="false" data-i18n="webview.settings.mute" data-i18n-title="webview.sfx.mute" title="Mute the sound effects">Mute</button>
                 </div>
               </div></div>
           </div>
@@ -1529,7 +1529,7 @@
               </select></div>
           </div>
           <div class="set-row" data-parlor="hide">
-            <div class="set-text"><label class="set-name" for="ig-model-family" data-i18n="webview.settings.modelKind">Model family</label><small id="ig-model-family-help" data-i18n="webview.settings.modelKindDesc">While this is unknown, no picture is made.</small></div>
+            <div class="set-text"><label class="set-name" for="ig-model-family" data-i18n="webview.settings.modelKind">Model family</label><small id="ig-model-family-help" data-i18n="webview.settings.modelKindDesc">If the model name does not tell the kind either, no picture is made.</small></div>
             <div class="set-control"><select id="ig-model-family" aria-describedby="ig-model-family-help">
                 <option value="unknown" data-i18n="webview.imageGen.familyUnknown">Unknown (generation blocked)</option>
                 <option value="sdxl">SDXL</option>
@@ -1615,16 +1615,16 @@
         <section data-cat="maker">
           <h3 data-i18n="webview.settings.cat.maker">For makers</h3>
           <div class="set-row" data-alias="lorebook lore book ロアブック">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.lorebook">Lore book</span><small id="settings-open-lorebook-help" data-i18n="webview.settings.lorebookDesc">Write the words and explanations you want the GM to recall.</small></div>
-            <div class="set-control"><button type="button" id="settings-open-lorebook" class="set-button" aria-describedby="settings-open-lorebook-help" data-open-pane="pane-lorebook" data-i18n="webview.settings.open">Open</button></div>
+            <div class="set-text"><span class="set-name" id="settings-open-lorebook-name" data-i18n="webview.settings.lorebook">Lore book</span><small id="settings-open-lorebook-help" data-i18n="webview.settings.lorebookDesc">Write the words and explanations you want the GM to recall.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-lorebook" class="set-button" aria-labelledby="settings-open-lorebook-name settings-open-lorebook" aria-describedby="settings-open-lorebook-help" data-open-pane="pane-lorebook" data-i18n="webview.settings.open">Open</button></div>
           </div>
           <div class="set-row" data-parlor="hide" data-alias="inspector インスペクター debug デバッグ">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.inspector">Inside the last reply</span><small id="settings-open-inspector-help" data-i18n="webview.settings.inspectorDesc">Check the dice, the changes and the lore that was used.</small></div>
-            <div class="set-control"><button type="button" id="settings-open-inspector" class="set-button" aria-describedby="settings-open-inspector-help" data-open-pane="pane-inspector" data-i18n="webview.settings.open">Open</button></div>
+            <div class="set-text"><span class="set-name" id="settings-open-inspector-name" data-i18n="webview.settings.inspector">Inside the last reply</span><small id="settings-open-inspector-help" data-i18n="webview.settings.inspectorDesc">Check the dice, the changes and the lore that was used.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-inspector" class="set-button" aria-labelledby="settings-open-inspector-name settings-open-inspector" aria-describedby="settings-open-inspector-help" data-open-pane="pane-inspector" data-i18n="webview.settings.open">Open</button></div>
           </div>
           <div class="set-row" data-parlor="hide" data-alias="director ディレクター">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.director">Scene plan</span><small id="settings-open-director-help" data-i18n="webview.settings.directorDesc">Set the objective and how scenes unfold by hand.</small></div>
-            <div class="set-control"><button type="button" id="settings-open-director" class="set-button" aria-describedby="settings-open-director-help" data-open-pane="pane-director" data-i18n="webview.settings.open">Open</button></div>
+            <div class="set-text"><span class="set-name" id="settings-open-director-name" data-i18n="webview.settings.director">Scene plan</span><small id="settings-open-director-help" data-i18n="webview.settings.directorDesc">Shows the objective and how the scene is going.</small></div>
+            <div class="set-control"><button type="button" id="settings-open-director" class="set-button" aria-labelledby="settings-open-director-name settings-open-director" aria-describedby="settings-open-director-help" data-open-pane="pane-director" data-i18n="webview.settings.open">Open</button></div>
           </div>
           <div class="set-row set-wide" data-alias="メモリ memory">
             <div class="set-text"><span class="set-name" data-i18n="webview.settings.memorySearch">Search memories</span><small id="memory-search-tools-help" data-i18n="webview.settings.memorySearchDesc">Try out which past events would be handed to the GM.</small></div>
@@ -1653,14 +1653,14 @@
             <div class="set-control"><input type="checkbox" id="gr-auto-lore" aria-describedby="gr-auto-lore-help" data-field="autoLorebookGrowth" /></div>
           </div>
           <div class="set-row">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.mods">Add-on packs (MOD)</span><small id="mod-manager-btn-help" data-i18n="webview.settings.modsDesc">See the add-on packs you have and choose which to use.</small></div>
+            <div class="set-text"><span class="set-name" id="mod-manager-btn-name" data-i18n="webview.settings.mods">Add-on packs (MOD)</span><small id="mod-manager-btn-help" data-i18n="webview.settings.modsDesc">See the add-on packs you have and choose which to use.</small></div>
             <div class="set-control"><div id="mod-manager-wrap">
-                <button type="button" id="mod-manager-btn" class="set-button" aria-describedby="mod-manager-btn-help" data-i18n-title="webview.modManager.open" title="MOD Manager" data-i18n="webview.settings.open">Open</button>
+                <button type="button" id="mod-manager-btn" class="set-button" aria-labelledby="mod-manager-btn-name mod-manager-btn" aria-describedby="mod-manager-btn-help" data-i18n-title="webview.modManager.open" title="MOD Manager" data-i18n="webview.settings.open">Open</button>
               </div></div>
           </div>
           <div class="set-row">
-            <div class="set-text"><span class="set-name" data-i18n="webview.settings.vscode">VS Code settings</span><small id="settings-vscode-btn-help" data-i18n="webview.settings.vscodeDesc">Opens this add-on’s detailed settings in VS Code.</small></div>
-            <div class="set-control"><button type="button" id="settings-vscode-btn" class="set-button" aria-describedby="settings-vscode-btn-help" data-host="vscode" data-i18n="webview.settings.open">Open</button></div>
+            <div class="set-text"><span class="set-name" id="settings-vscode-btn-name" data-i18n="webview.settings.vscode">VS Code settings</span><small id="settings-vscode-btn-help" data-i18n="webview.settings.vscodeDesc">Opens this add-on’s detailed settings in VS Code.</small></div>
+            <div class="set-control"><button type="button" id="settings-vscode-btn" class="set-button" aria-labelledby="settings-vscode-btn-name settings-vscode-btn" aria-describedby="settings-vscode-btn-help" data-host="vscode" data-i18n="webview.settings.open">Open</button></div>
           </div>
         </section>
       </div>

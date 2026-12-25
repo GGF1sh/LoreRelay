@@ -122,12 +122,15 @@ function page({ parlor = false, locale = 'ja' } = {}) {
     document: { getElementById: byId, querySelector: q => doc.querySelector(q), createElement: tag => new Node(tag), body, documentElement: doc.querySelector('html') },
     vscode: { postMessage: message => posts.push(JSON.parse(JSON.stringify(message))) },
     T: key => locales[locale][key] ?? key,
+    applyMediaTemplate() {},
     activateStatusPane: pane => { context.pane = pane; },
-    MutationObserver: class { observe() {} },
+    MutationObserver: class { constructor(run) { context.bodyChanged = run; } observe() {} },
     setTimeout: run => run(), clearTimeout() {},
     window: { addEventListener: (type, run) => (windowListeners[type] ??= []).push(run), LoreRelay: { openQuickstart: () => { context.quickstart = true; } } },
   };
   vm.createContext(context);
+  const pictures = read('webview/modules/60-tts-quickreply-imagegen.js');
+  vm.runInContext(pictures.slice(pictures.indexOf('let imageGenConfigDraft'), pictures.indexOf('function speakText(')), context);
   vm.runInContext(read('webview/modules/70-game-rules.js'), context);
   vm.runInContext(read('webview/modules/70b-settings-page.js'), context);
   const dialog = byId('settings-page');
@@ -208,8 +211,15 @@ for (const id of [...Object.values(homes).flat(), ...traySide, ...elsewhere]) as
   p.open();
   assert.equal(p.visible('gr-default-hp'), false, 'HP is folded away while HP and MP are off');
   p.category('play');
+  p.set('gr-enable-rpg', true);
+  p.byId('gr-protagonist-control').fire('blur');
+  assert.equal(p.saved(), undefined, 'before the saved rules arrive nothing is written over them');
+  p.message({ type: 'gameRules', rules: { enableRpgMechanics: false } });
   p.set('gr-enable-rpg', false);
-  assert.deepEqual(p.saved(), {
+  const { protagonistControl, npcInitiative, worldMovesOn, keepsakeOffers, tieReports, ...others } = p.saved().rules;
+  assert(protagonistControl && npcInitiative && [worldMovesOn, keepsakeOffers, tieReports].every(v => v === false));
+  const inOld = Object.fromEntries(Object.entries(others).filter(([key]) => !/^(control|narrative)[A-Z]/.test(key)));
+  assert.deepEqual({ type: p.saved().type, rules: inOld }, {
     type: 'updateGameRules',
     rules: {
       worldPacing: { foodDemandMultiplier: 1, conflictEnabled: true, conflictActiveDays: 10, conflictRestDays: 20, relationshipPace: 'standard' },
@@ -267,6 +277,38 @@ for (const id of [...Object.values(homes).flat(), ...traySide, ...elsewhere]) as
   p.search('HP');
   assert.equal(p.visible('gr-enable-rpg'), false, 'search does not bring back what a character chat lacks');
   assert(!p.posts.some(m => m.type === 'requestImageGenConfig'));
+}
+
+// ----- The picture form is saved only after it was filled -----
+{
+  const p = page({ parlor: true });
+  const sent = () => p.posts.filter(m => ['updateImageGenConfig', 'selectImageGenTemplate'].includes(m.type)).length;
+  const asked = () => p.posts.filter(m => m.type === 'requestImageGenConfig').length;
+  p.open();
+  p.context.document.body.classList.remove('profile-parlor');
+  p.context.bodyChanged();
+  assert.equal(asked(), 1, 'leaving a character chat with the page open asks for the settings');
+  for (const id of ['ig-negative', 'ig-model-family', 'ig-workflow-template', 'ig-cartography-template']) { p.byId(id).fire('blur'); p.byId(id).fire('change'); }
+  assert.equal(sent(), 0, 'blanks are never written');
+  vm.runInContext('imageGenConfigDraft = {}', p.context);
+  p.byId('ig-negative').fire('change');
+  assert.equal(sent(), 1);
+  p.byId('settings-close').click(); p.open();
+  p.byId('ig-negative').fire('blur');
+  assert.equal(sent(), 1, 'opening again waits for the file again');
+}
+{
+  const p = page();
+  p.open(); p.search('HP');
+  p.byId('settings-search').fire('keydown', { key: 'Escape', isComposing: true });
+  assert.equal(p.byId('settings-search').value, 'HP', 'Escape during composition keeps the words');
+  p.byId('settings-search').fire('keydown', { key: 'Escape' });
+  assert.equal(p.byId('settings-search').value, '');
+  // Buttons that all say "Open" carry the name of their setting.
+  for (const button of p.dialog.querySelectorAll('.set-control button.set-button')) {
+    const ids = words(button.attrs['aria-labelledby'] || '');
+    assert(ids.length === 2 && ids.every(id => p.byId(id)), `${button.id} is named`);
+  }
 }
 
 // ----- What the buttons do -----

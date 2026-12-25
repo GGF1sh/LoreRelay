@@ -64,9 +64,9 @@
             backdrop.classList.add('hidden');
             backdrop.setAttribute('aria-hidden', 'true');
         }
-        if (restoreFocus && wasOpen && settingsBtn && typeof settingsBtn.focus === 'function') {
-            settingsBtn.focus();
-        }
+        // The launcher sits in the settings page, which is closed by now.
+        const back = document.getElementById('header-secondary-toggle') || settingsBtn;
+        if (restoreFocus && wasOpen && back && typeof back.focus === 'function') back.focus();
     }
 
     // Availability (the launcher is Parlor-only) and open state are separate.

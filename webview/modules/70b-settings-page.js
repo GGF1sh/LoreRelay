@@ -1,4 +1,4 @@
-/* global T, vscode, activateStatusPane */
+/* global vscode, activateStatusPane, requestImageGenForm */
 // The settings page. The controls keep their ids and handlers; this file only shows, hides and searches their rows.
 // A hidden row keeps its controls and their values: the game rules are saved by reading every one of them.
 (() => {
@@ -10,6 +10,7 @@
     let category = 'story';
     // What the folded parts looked like before a search opened them.
     let folds = null;
+    let wasParlor = false;
 
     const parlor = () => document.body.classList.contains('profile-parlor');
     const gone = node => node.classList.contains('hidden') || node.style.display === 'none';
@@ -69,7 +70,8 @@
         if (!page.open) {
             page.showModal();
             // The picture form is filled from the file each time, so that saving it never writes blanks.
-            if (!parlor()) vscode.postMessage({ type: 'requestImageGenConfig' });
+            wasParlor = parlor();
+            if (!wasParlor) requestImageGenForm();
         }
         toggle?.setAttribute('aria-expanded', 'true');
         render();
@@ -87,7 +89,8 @@
     el('settings-close')?.addEventListener('click', leave);
     // Escape: first empties the search box, then closes the page.
     search.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !search.value) return;
+        // While an input method is composing, Escape belongs to it.
+        if (event.key !== 'Escape' || event.isComposing || !search.value) return;
         event.preventDefault();
         search.value = '';
         render();
@@ -126,7 +129,13 @@
     }
 
     // Availability and words change from outside the page: profile, language, relay mode, loaded rules.
-    const watcher = new MutationObserver(() => { if (page.open) render(); });
+    const watcher = new MutationObserver(() => {
+        if (!page.open) return;
+        // Leaving a character chat brings the picture settings back, not yet filled.
+        if (wasParlor && !parlor()) requestImageGenForm();
+        wasParlor = parlor();
+        render();
+    });
     watcher.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     for (const id of new Set(all('.set-row[data-watch]').map(row => row.dataset.watch))) {

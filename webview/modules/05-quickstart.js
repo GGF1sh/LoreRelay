@@ -11,13 +11,17 @@
 
   if (!modal) return;
 
+  let openedFrom = null;
   function openQuickstart() {
+    openedFrom = document.activeElement;
     modal.classList.remove('hidden');
     promptInput.focus();
   }
 
   function closeQuickstart() {
     modal.classList.add('hidden');
+    openedFrom?.focus?.();
+    openedFrom = null;
   }
 
   // Global exposure

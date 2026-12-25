@@ -201,7 +201,7 @@ const bundledRoot = path.join(root, 'comfyui');
     const ctx = vm.createContext({
         document: { getElementById: id => ['ig-workflow-template', 'ig-cartography-template'].includes(id)
             ? { value: 'selected', addEventListener: (event, cb) => { handlers[id] = cb; } } : null },
-        imageGenSaveTimer: 1, imageGenManualSize: true, clearTimeout() {},
+        imageGenSaveTimer: 1, imageGenConfigDraft: {}, imageGenManualSize: true, clearTimeout() {},
         collectImageGenConfigFromForm: () => ({ checkpoint: 'unsaved', width: 768 }),
         vscode: { postMessage: m => messages.push(m) },
     });

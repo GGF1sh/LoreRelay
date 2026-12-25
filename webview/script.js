@@ -257,13 +257,17 @@ function findGalleryIndexByImagePath(imagePath) {
 
   if (!modal) return;
 
+  let openedFrom = null;
   function openQuickstart() {
+    openedFrom = document.activeElement;
     modal.classList.remove('hidden');
     promptInput.focus();
   }
 
   function closeQuickstart() {
     modal.classList.add('hidden');
+    openedFrom?.focus?.();
+    openedFrom = null;
   }
 
   // Global exposure
@@ -4050,7 +4054,10 @@ let remotePlayActive = false;
 function updateRemotePlayButton(status) {
   const btn = document.getElementById('remote-play-btn');
   if (!btn) { return; }
+  const wasActive = remotePlayActive;
   remotePlayActive = Boolean(status && status.running);
+  // The settings page would cover the panel that opens now.
+  if (remotePlayActive && !wasActive) { window.LoreRelaySettings?.close(); }
   btn.classList.toggle('active', remotePlayActive);
   const clients = status && typeof status.clientCount === 'number' ? status.clientCount : 0;
   btn.title = remotePlayActive
@@ -4125,25 +4132,22 @@ function renderRemotePlayPanel(status) {
 
   btn.addEventListener('click', () => {
     if (remotePlayActive && panel) {
-      panel.classList.toggle('hidden');
+      panel.classList.remove('hidden');
       syncRemotePlayBackdrop();
+      closeBtn?.focus();
       return;
     }
     vscode.postMessage({ type: 'toggleRemotePlay' });
   });
 
-  if (closeBtn && panel) {
-    closeBtn.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
-  if (backdrop && panel) {
-    backdrop.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
+  const closePanel = () => {
+    panel?.classList.add('hidden');
+    syncRemotePlayBackdrop();
+    // The button that opened it sits in the closed settings page.
+    document.getElementById('header-secondary-toggle')?.focus();
+  };
+  closeBtn?.addEventListener('click', closePanel);
+  backdrop?.addEventListener('click', closePanel);
   if (stopBtn) {
     stopBtn.addEventListener('click', () => {
       vscode.postMessage({ type: 'toggleRemotePlay' });
@@ -4414,7 +4418,16 @@ function collectImageGenConfigFromForm() {
   };
 }
 
+/** Asks for the saved picture settings. Until they arrive the form is not saved: it would write blanks. */
+function requestImageGenForm() {
+  // A save on its way answers with the settings itself.
+  if (imageGenSaveTimer) { return; }
+  imageGenConfigDraft = null;
+  vscode.postMessage({ type: 'requestImageGenConfig' });
+}
+
 function scheduleImageGenConfigSave() {
+  if (!imageGenConfigDraft) { return; }
   if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); }
   imageGenSaveTimer = setTimeout(() => {
     imageGenSaveTimer = null;
@@ -4511,12 +4524,14 @@ function renderImageGenSuggestions(payload) {
   document.getElementById('ig-model-family')?.addEventListener('change', scheduleImageGenConfigSave);
 
   sceneSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     const config = collectImageGenConfigFromForm();
     imageGenManualSize = false;
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'scene', id: sceneSelect.value, config });
   });
   mapSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'map', id: mapSelect.value, config: collectImageGenConfigFromForm() });
   });
@@ -5102,6 +5117,8 @@ window.addEventListener('message', (event) => {
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
     let controlReady = false;
+    // Until the saved rules have arrived the form holds nothing but defaults, and saving would write those.
+    let rulesReady = false;
     function showControl(rules) {
         for (const key of controlKeys) {
             const input = inputs[key];
@@ -5157,6 +5174,7 @@ window.addEventListener('message', (event) => {
     }
 
     function triggerSave() {
+        if (!rulesReady) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,
@@ -5217,6 +5235,7 @@ window.addEventListener('message', (event) => {
     window.addEventListener('message', event => {
         const message = event.data;
         if (message.type === 'gameRules' && message.rules) {
+            rulesReady = true;
             const rules = message.rules;
             pacingPresets = message.pacingPresets || pacingPresets;
             pacingPreset.disabled = Object.keys(pacingPresets).length === 0;
@@ -5360,7 +5379,7 @@ window.addEventListener('message', (event) => {
 })();
 
 /* --- 70b-settings-page.js --- */
-/* global T, vscode, activateStatusPane */
+/* global vscode, activateStatusPane, requestImageGenForm */
 // The settings page. The controls keep their ids and handlers; this file only shows, hides and searches their rows.
 // A hidden row keeps its controls and their values: the game rules are saved by reading every one of them.
 (() => {
@@ -5372,6 +5391,7 @@ window.addEventListener('message', (event) => {
     let category = 'story';
     // What the folded parts looked like before a search opened them.
     let folds = null;
+    let wasParlor = false;
 
     const parlor = () => document.body.classList.contains('profile-parlor');
     const gone = node => node.classList.contains('hidden') || node.style.display === 'none';
@@ -5431,7 +5451,8 @@ window.addEventListener('message', (event) => {
         if (!page.open) {
             page.showModal();
             // The picture form is filled from the file each time, so that saving it never writes blanks.
-            if (!parlor()) vscode.postMessage({ type: 'requestImageGenConfig' });
+            wasParlor = parlor();
+            if (!wasParlor) requestImageGenForm();
         }
         toggle?.setAttribute('aria-expanded', 'true');
         render();
@@ -5449,7 +5470,8 @@ window.addEventListener('message', (event) => {
     el('settings-close')?.addEventListener('click', leave);
     // Escape: first empties the search box, then closes the page.
     search.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !search.value) return;
+        // While an input method is composing, Escape belongs to it.
+        if (event.key !== 'Escape' || event.isComposing || !search.value) return;
         event.preventDefault();
         search.value = '';
         render();
@@ -5488,7 +5510,13 @@ window.addEventListener('message', (event) => {
     }
 
     // Availability and words change from outside the page: profile, language, relay mode, loaded rules.
-    const watcher = new MutationObserver(() => { if (page.open) render(); });
+    const watcher = new MutationObserver(() => {
+        if (!page.open) return;
+        // Leaving a character chat brings the picture settings back, not yet filled.
+        if (wasParlor && !parlor()) requestImageGenForm();
+        wasParlor = parlor();
+        render();
+    });
     watcher.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     for (const id of new Set(all('.set-row[data-watch]').map(row => row.dataset.watch))) {
@@ -29193,9 +29221,9 @@ window.addEventListener('DOMContentLoaded', () => {
             backdrop.classList.add('hidden');
             backdrop.setAttribute('aria-hidden', 'true');
         }
-        if (restoreFocus && wasOpen && settingsBtn && typeof settingsBtn.focus === 'function') {
-            settingsBtn.focus();
-        }
+        // The launcher sits in the settings page, which is closed by now.
+        const back = document.getElementById('header-secondary-toggle') || settingsBtn;
+        if (restoreFocus && wasOpen && back && typeof back.focus === 'function') back.focus();
     }
 
     // Availability (the launcher is Parlor-only) and open state are separate.

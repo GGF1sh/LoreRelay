@@ -761,6 +761,8 @@ function setGameOverOverlay(gameOver) {
   if (!gameOverActive) {
     overlay.classList.add('hidden');
     setInputLocked(false);
+    // Every update of the page comes through here, also the one right after sending.
+    if (isInputLocked()) setTurnControlsLocked(true);
     return;
   }
   const victory = !!gameOver.victory;

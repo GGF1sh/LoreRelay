@@ -353,6 +353,20 @@ test('Escape closes the drawer (capture)', () => {
   assert.strictEqual(h.api.isDrawerOpen(), false);
 });
 
+test('Escape leaves the drawer to an open menu that has the focus', () => {
+  const h = createShellHarness({ width: 640 });
+  h.setWidth(640);
+  h.api.openDrawer({ focus: false });
+  const event = { type: 'keydown', key: 'Escape', isComposing: false, target: { closest: q => (q.includes('#header-secondary[open]') ? {} : null) } };
+  // dispatch on document via status (bubbles to doc listeners stored on document)
+  h.document.dispatchEvent = (ev) => {
+    (h.document.listeners[`${ev.type}__c`] || []).forEach((fn) => fn(ev));
+    (h.document.listeners[ev.type] || []).forEach((fn) => fn(ev));
+  };
+  h.document.dispatchEvent(event);
+  assert.strictEqual(h.api.isDrawerOpen(), true);
+});
+
 test('IME-composition Escape does not close drawer', () => {
   const h = createShellHarness({ width: 640 });
   h.setWidth(640);

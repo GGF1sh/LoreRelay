@@ -32,6 +32,7 @@ function getBestVoiceForLocale(locale) {
   const qrUndo = document.getElementById('qr-undo');
   if (qrUndo) {
     qrUndo.addEventListener('click', () => {
+      if (isInputLocked()) { return; }
       window.speechSynthesis?.cancel();
       vscode.postMessage({ type: 'undoLastTurn' });
     });

@@ -64,6 +64,8 @@ async function exercise(request, reload) {
     await click('mod-manager-commit');
     await state(s => !s.safeMode && !s.preview);
     await click('mod-manager-close');
+    // The menu closed with the first click outside it.
+    await click('header-secondary-toggle');
     const selection = await request('ui_action', { controlId: 'locale-select', event: 'select', value: 'ja' });
     assert.equal(selection.rendered.actionAccepted, true);
     assert.equal(selection.rendered.controls['locale-select'].selected, 'ja');

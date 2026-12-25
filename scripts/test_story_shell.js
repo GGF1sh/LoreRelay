@@ -29,6 +29,30 @@ for (const id of ['qr-undo', 'qr-retry', 'turn-fork', 'turn-keep', 'qr-genimage'
   assert.equal(html.split(`id="${id}"`).length, 2, `${id} is on the page once`);
 }
 
+// ----- While a reply is awaited, a page update must not free the buttons -----
+{
+  const gameState = read('webview/modules/10-game-state.js'), input = read('webview/modules/20-input-audio-prep.js');
+  const fn = (text, name) => text.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}`))[0];
+  const nodes = {}, node = id => (nodes[id] ??= { disabled: false, classList: { add() {}, remove() {} }, querySelector: () => null });
+  let waiting = true;
+  const context = vm.createContext({
+    window: {}, T: key => key, micBtn: node('mic-btn'), imgBtn: null, undoBtn: null, freeInput: node('free-input'), sendBtn: node('send-btn'), gameOverActive: false, relayUiState: 'idle',
+    document: { getElementById: id => (id === 'gm-loading' ? (waiting ? {} : null) : node(id)), querySelectorAll: () => ['qr-undo', 'qr-retry', 'turn-fork'].map(node) }
+  });
+  vm.runInContext(['isInputLocked', 'setInputLocked', 'setGameOverOverlay'].map(name => fn(gameState, name)).join('\n') + '\n' + fn(input, 'setTurnControlsLocked'), context);
+  const locked = () => ['send-btn', 'qr-undo', 'qr-retry', 'turn-fork'].map(id => nodes[id].disabled);
+  context.setTurnControlsLocked(true);
+  context.setGameOverOverlay({ active: false });
+  assert.deepEqual(locked(), [true, true, true, true], 'still locked after an update');
+  assert.equal(nodes['free-input'].disabled, false, 'the next line can be written meanwhile');
+  waiting = false;
+  context.setGameOverOverlay({ active: false });
+  assert.deepEqual(locked(), [false, false, false, false]);
+  context.setGameOverOverlay({ active: true });
+  context.setTurnControlsLocked(context.isInputLocked());
+  assert.deepEqual([...locked(), nodes['free-input'].disabled], [true, true, true, true, true], 'the end of a game stays locked');
+}
+
 // ----- Both looks can be read -----
 const lum = hex => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
@@ -69,12 +93,13 @@ function page({ mode = 'wide', side = '', look = 'night', parlor = false, note =
     window: { addEventListener: (type, run) => ready.push(run),
       LoreRelayResponsive: { getMode: () => mode, isDrawerOpen: () => drawer, openDrawer: () => { drawer = true; }, closeDrawer: () => { drawer = false; } } },
   };
+  context.isInputLocked = () => context.locked === true;
   vm.runInNewContext(source, context);
   context.window.LoreRelayShell.sync(); // the responsive shell does this before the page is ready
   ready.forEach(run => run());
   return { posts, node, rail, tabs, context, root: context.document.documentElement, body: context.document.body,
     click: group => listeners['shell-rail'].click({ target: rail.find(b => b.dataset.group === group) }),
-    fire: (id, type, event = {}) => listeners[id][type](event), pane: () => node('status-area').dataset.activePane, drawer: () => drawer };
+    fire: (id, type, event = {}) => listeners[id][type](event), pane: () => node('status-area').dataset.activePane, resize: next => { mode = next; drawer = false; context.window.LoreRelayShell.sync(); }, drawer: () => drawer };
 }
 class Element {}
 
@@ -107,6 +132,19 @@ assert.equal(p.root.dataset.side, '', 'a drawer over the story starts closed');
 p.click('now'); assert.equal(p.drawer(), true); assert.equal(p.root.dataset.side, 'now');
 p.click('now'); assert.equal(p.drawer(), false);
 assert.equal(p.posts.length, 0, 'the drawer does not change what the wide layout remembers');
+p.fire('shell-look-btn', 'click');
+assert.equal(p.posts.at(-1).side, 'map', 'changing the look in a narrow window keeps it too');
+p.resize('wide');
+assert.equal(p.root.dataset.side, 'map', 'and a wide window shows it again'); assert.equal(p.pane(), 'pane-world');
+p.context.activateStatusPane('pane-vehicles');
+p.resize('drawer-compact'); p.click('people'); p.fire('shell-look-btn', 'click');
+assert.equal(p.posts.at(-1).side, 'map');
+p.resize('wide'); assert.equal(p.pane(), 'pane-vehicles');
+
+p = page({ side: 'memory' });
+const forks = []; p.context.window.startWorldLine = id => forks.push(id); p.context.messageHistory.push({ id: 'g1', role: 'gm' });
+p.context.locked = true; p.fire('turn-fork', 'click'); assert.deepEqual(forks, [], 'no other story while a reply is awaited');
+p.context.locked = false; p.fire('turn-fork', 'click'); assert.deepEqual(forks, ['g1']);
 
 p = page({ parlor: true });
 assert.deepEqual(p.rail.map(b => b.hidden), [true, false, true, false], 'places with nothing to show are not offered');

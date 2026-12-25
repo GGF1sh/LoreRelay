@@ -308,6 +308,8 @@ function lrShellInit() {
       if (event.isComposing || event.keyCode === 229) { return; }
       if (lrShellState.mode === 'wide' || !lrShellState.drawerOpen) { return; }
       if (lrShellHasHigherPriorityEscapeOwner()) { return; }
+      // An open menu closes first, by its own handler.
+      if (event.target?.closest?.('#header-secondary[open], #presentation-action-tools[open]')) { return; }
       if (typeof event.preventDefault === 'function') { event.preventDefault(); }
       if (typeof event.stopPropagation === 'function') { event.stopPropagation(); }
       lrShellCloseDrawer();

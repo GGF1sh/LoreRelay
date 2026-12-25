@@ -1767,6 +1767,8 @@ function setGameOverOverlay(gameOver) {
   if (!gameOverActive) {
     overlay.classList.add('hidden');
     setInputLocked(false);
+    // Every update of the page comes through here, also the one right after sending.
+    if (isInputLocked()) setTurnControlsLocked(true);
     return;
   }
   const victory = !!gameOver.victory;
@@ -2371,8 +2373,9 @@ let gmLoadingTimer = null;
 const ANTIGRAVITY_RELAY_TRIGGER_COMMAND = '/text-adventure-gm process pending LoreRelay request';
 let relayUiState = 'idle';
 
+/** The text field stays open so the next line can be written meanwhile; sending checks isInputLocked(). */
 function setTurnControlsLocked(locked) {
-  freeInput.disabled = locked;
+  freeInput.disabled = gameOverActive || (locked && relayUiState === 'pending');
   sendBtn.disabled = locked;
   document.querySelectorAll('.option-btn').forEach(b => { b.disabled = locked; });
   const qrUndoBtn = document.getElementById('qr-undo');
@@ -2523,7 +2526,7 @@ function hideGmLoading(success) {
   const el = document.getElementById('gm-loading');
   if (el) { el.remove(); }
   if (gmLoadingTimer) { clearInterval(gmLoadingTimer); gmLoadingTimer = null; }
-  setTurnControlsLocked(false);
+  setTurnControlsLocked(isInputLocked());
   if (success !== false && window.antigravityRelayMode) {
     setRelayUiState('idle');
   }
@@ -4209,6 +4212,7 @@ function getBestVoiceForLocale(locale) {
   const qrUndo = document.getElementById('qr-undo');
   if (qrUndo) {
     qrUndo.addEventListener('click', () => {
+      if (isInputLocked()) { return; }
       window.speechSynthesis?.cancel();
       vscode.postMessage({ type: 'undoLastTurn' });
     });
@@ -8737,6 +8741,8 @@ function lrShellInit() {
       if (event.isComposing || event.keyCode === 229) { return; }
       if (lrShellState.mode === 'wide' || !lrShellState.drawerOpen) { return; }
       if (lrShellHasHigherPriorityEscapeOwner()) { return; }
+      // An open menu closes first, by its own handler.
+      if (event.target?.closest?.('#header-secondary[open], #presentation-action-tools[open]')) { return; }
       if (typeof event.preventDefault === 'function') { event.preventDefault(); }
       if (typeof event.stopPropagation === 'function') { event.stopPropagation(); }
       lrShellCloseDrawer();
@@ -8816,7 +8822,7 @@ if (typeof document !== 'undefined') {
 }
 
 /* --- 84c-story-shell.js --- */
-/* global T, vscode, activateStatusPane, messageHistory, experienceProfile */
+/* global T, vscode, activateStatusPane, messageHistory, experienceProfile, isInputLocked */
 // The four places beside the story, the look, and the actions for the newest reply.
 // Panes keep their own ids and renderers; this file only decides which of them are in view.
 (() => {
@@ -8840,12 +8846,28 @@ if (typeof document !== 'undefined') {
   // Kept only for the wide layout. A drawer over the story always starts closed.
   const saved = root.dataset.side;
   let wideOpen = Boolean(GROUPS[saved]);
+  let widePane = GROUPS[saved]?.[0] || '';
+  let wasWide = false;
+  let ready = false;
   let noteOpen = false;
 
   const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
-  const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(paneShown()) : '' });
+  const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '' });
 
   function sync() {
+    // Other start-up code syncs before the page is ready; what it shows then is nobody's choice.
+    if (ready) {
+      const back = isWide() && !wasWide;
+      wasWide = isWide();
+      if (wasWide && wideOpen) {
+        // Whatever a drawer showed meanwhile, the wide layout gets its own pane back.
+        if (back && paneShown() !== widePane && tabs().some(tab => tab.dataset.target === widePane && allowed(tab))) {
+          activateStatusPane(widePane); // syncs again
+          return;
+        }
+        widePane = paneShown();
+      }
+    }
     const pane = paneShown();
     const group = groupOf(pane);
     const open = isOpen();
@@ -8957,8 +8979,7 @@ if (typeof document !== 'undefined') {
   };
 
   window.addEventListener('DOMContentLoaded', () => {
-    // Read when the script loaded: other start-up code syncs before this runs.
-    if (wideOpen && isWide() && groupOf(paneShown()) !== saved) activateStatusPane(GROUPS[saved][0]);
+    ready = true;
     sync();
     syncPlace();
     syncStory();
@@ -8972,7 +8993,7 @@ if (typeof document !== 'undefined') {
     el('shell-place')?.addEventListener('click', () => open(document.querySelector('#shell-rail [data-group]:not([hidden])')?.dataset.group || 'now'));
     el('shell-look-btn')?.addEventListener('click', () => setLook(look === 'night' ? 'book' : 'night'));
     el('shell-look-select')?.addEventListener('change', event => setLook(event.target.value));
-    el('turn-fork')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.startWorldLine?.(entry.id); });
+    el('turn-fork')?.addEventListener('click', () => { if (isInputLocked()) return; const entry = newestReply(); if (entry) window.startWorldLine?.(entry.id); });
     el('turn-keep')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.keepAsKeepsake?.(entry.id); });
     el('note-open-btn')?.addEventListener('click', showNote);
     el('authors-note-input')?.addEventListener('blur', () => { noteOpen = false; syncNote(); });

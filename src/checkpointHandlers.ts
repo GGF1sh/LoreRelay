@@ -31,6 +31,7 @@ import { t } from './i18n';
 import { getArchiveRemindStep, getArchiveThreshold } from './archivePrompt';
 import { isValidEntryId } from './entryId';
 import { getWorkspacePath, getGameStatePath, getGmProvider, writeJsonAtomic } from './workspacePaths';
+import { storyLeft } from './worldLineStoreCore';
 import { migrateGameState } from './migrateGameState';
 import { sanitizeGameStateForPersist } from './gameStateSanitize';
 import {
@@ -143,6 +144,8 @@ async function runTimelineRestore(
                 console.error('Character notes were not rolled back:', error);
                 vscode.window.showWarningMessage(t('extension.warning.profileMemoRollbackFailed'));
             }
+            // Asking the same chat for another reply is fine.
+            if (reason !== 'regenerate-last-turn') storyLeft(ws);
             return true;
         });
     };

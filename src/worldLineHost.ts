@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { getWorkspacePath } from './workspacePaths';
-import { clearTurnResultRawHashAuthorityForEpochChange, forgetStoryInMemory, getGameEntryHistory, safeImageUri, sendCurrentState } from './gameStateSync';
+import { checkPendingTurnResultFile, clearTurnResultRawHashAuthorityForEpochChange, forgetStoryInMemory, getGameEntryHistory, offerStrayReply, safeImageUri, sendCurrentState } from './gameStateSync';
 import { clearCheckpointLedgerCaches } from './checkpointSnapshot';
 import { clearWorldForgeCache } from './worldForge';
 import { rebuildMemoryIndex } from './memoryService';
@@ -17,16 +17,16 @@ import { handleRestoreCheckpoint, handleRestoreToTurn, isNarrativeOnly, sendChec
 import { resetGmBridgeSessions } from './gmBridgeRunner';
 import { recoverWaterNavigation } from './waterNavigationStore';
 import { clearAcceptedTurnRestoreRepairLatchForRepair, clearCanonicalAcceptedTurnWitness, ensureAcceptedTurnWriterLease,
-    getAcceptedTurnRestoreRepairLatchOutcome, keepAcceptedTurnTimelineEpoch, loadExistingAcceptedTurnScope,
-    quarantineRetainedTurnResult, renewAcceptedTurnTimelineEpochForRepair, requireAcceptedTurnRestoreRepair, runAcceptedTurnSingleFlight, runAcceptedTurnTimelineRestoreTransaction } from './acceptedTurnReplayGuard';
+    getAcceptedTurnRestoreRepairLatchOutcome, keepAcceptedTurnTimelineEpoch, listQuarantinedTurnResults, loadExistingAcceptedTurnScope,
+    quarantineRetainedTurnResult, renewAcceptedTurnTimelineEpochForRepair, requireAcceptedTurnRestoreRepair, runAcceptedTurnSingleFlight, runAcceptedTurnTimelineRestoreTransaction, wasTurnResultAccepted } from './acceptedTurnReplayGuard';
 import { acquireModCanonicalAuthorization, areModCanonicalWritesAllowed, getVerifiedActiveModLock, isModActivationGateRefreshing, isModCanonicalAuthorizationCurrent,
     type ModCanonicalAuthorization } from './mods/modActivationGateHost';
 import { initiativeParty } from './narrativeInitiativeCore';
 import { readExchange } from './narrativeRecapCore';
 import { buildWorldMap, commonMessages, compareLines, type LineStory } from './worldLineMapCore';
 import { readGitTimeline } from './worldLineGitImport';
-import { addLine, bindPrompt, changeTo, clearReturnPoint, findTurn, finishPending, firstWords, importTurn, isWorldLineId, lastReply, lineText, loadIndex, MAX_LINE_NAME, MAX_LINE_NOTE, messagesOf,
-    nameFrom, readPending, readTurn, recordNow, removeLine, saveIndex, turnFiles, turnReader, WorldLineError, type Message, type Recorded,
+import { addLine, bindPrompt, changeTo, changingSince, clearReturnPoint, currentLineId, findTurn, finishPending, firstWords, forgetLeaving, holdReplies, importTurn, isWorldLineId, lastReply, lineText, loadIndex, MAX_LINE_NAME, MAX_LINE_NOTE, messagesOf,
+    nameFrom, noteLeaving, readLeaving, readPending, readTurn, recordNow, removeLine, repliesHeld, saveIndex, storyLeft, turnFiles, turnReader, WorldLineError, type Leaving, type Message, type Recorded,
     type WorldLine, type WorldLineIndex, type WorldTurn } from './worldLineStoreCore';
 import { t } from './i18n';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
@@ -104,7 +104,7 @@ async function go(ws: string, authorization: ModCanonicalAuthorization, target: 
     // Read in full once before the replay epoch turns, so that the usual reasons to refuse leave no trace.
     turnFiles(ws, target);
     const prior = loadExistingAcceptedTurnScope(ws);
-    const result = await runAcceptedTurnTimelineRestoreTransaction(ws, 'world-line-change', (_scope, setAside) => {
+    const result = await runAcceptedTurnTimelineRestoreTransaction(ws, 'world-line-change', () => {
         try {
             if (getWorkspacePath() !== ws || !isModCanonicalAuthorizationCurrent(authorization)) refuse('failed');
             // A reply may have arrived by itself since.
@@ -115,10 +115,8 @@ async function go(ws: string, authorization: ModCanonicalAuthorization, target: 
         } catch (error) {
             // Until it is finished at the next start no reply may be accepted.
             if (unfinished(ws)) throw marked(error);
-            // The old story is there as before, and goes on in its own epoch with the reply that was waiting.
+            // The old story is there as before, and goes on in its own epoch.
             try { if (prior) keepAcceptedTurnTimelineEpoch(ws, prior); } catch (e) { throw marked(e); }
-            const root = path.join(ws, 'turn_result.json');
-            try { if (setAside && !fs.existsSync(root)) fs.renameSync(setAside, root); } catch (e) { deps?.log(`[LoreRelay] World lines: a waiting reply stays in ${setAside} (${e instanceof Error ? e.message : String(e)})`); }
             return error;
         }
         forgetFiles();
@@ -171,9 +169,14 @@ async function complete(ws: string): Promise<void> {
 /** Before the game is read. False when that was not possible. */
 export async function finishWorldLineChange(): Promise<boolean> {
     const ws = getWorkspacePath();
-    if (!ws || (!unfinished(ws) && !isMarked(ws))) return true;
+    // A change that is going on in this very window looks after itself.
+    if (!ws || repliesHeld(ws)) return true;
+    const cut = unfinished(ws) || isMarked(ws), leaving = readLeaving(ws);
+    // The note alone may be that of another window which is just changing the story.
+    if (!cut && (!leaving || !settled(ws) || !owns(ws))) return true;
     try {
-        await complete(ws);
+        const change = readPending(ws);
+        await keepingReplies(ws, async () => { if (cut) await complete(ws); }, leaving ?? { at: changingSince(ws), line: change?.drop ? change.line : change ? currentLineId(ws) : '' });
         resetGmBridgeSessions();
         return true;
     } catch (error) {
@@ -181,6 +184,48 @@ export async function finishWorldLineChange(): Promise<boolean> {
         void vscode.window.showErrorMessage(label('error.pending'));
         return false;
     }
+}
+
+// ── A reply that comes just then ──
+/**
+ * A GM outside may write a reply while the story is being changed. It was meant for the story that is left: when that one
+ * stays after all, the reply is handed in again. In another story only the player can let it in.
+ * resumed: what was being left when the game was closed in the middle.
+ */
+async function keepingReplies<T>(ws: string, run: () => Promise<T>, resumed?: Leaving): Promise<T> {
+    // One change at a time: a second one would take the reply for its own.
+    if (repliesHeld(ws)) refuse('busy');
+    // While a change is still to be finished, the story that was left first counts.
+    const leaving = resumed ?? (settled(ws) ? undefined : readLeaving(ws)) ?? noteLeaving(ws);
+    holdReplies(ws, true);
+    try { return await run(); }
+    finally {
+        try { await handInReply(ws, leaving, resumed !== undefined); }
+        catch (e) { deps?.log(`[LoreRelay] World lines: a waiting reply stays set aside (${e instanceof Error ? e.message : String(e)})`); }
+        finally { holdReplies(ws, false); }
+    }
+}
+/** With a change that is still to be finished no reply may be accepted at all. */
+const settled = (ws: string): boolean => !unfinished(ws) && !getAcceptedTurnRestoreRepairLatchOutcome(ws);
+async function handInReply(ws: string, leaving: Leaving, atStart: boolean): Promise<void> {
+    if (!settled(ws)) return;
+    const root = path.join(ws, 'turn_result.json');
+    const { stays, waiting } = await runAcceptedTurnSingleFlight(async () => {
+        const index = loadIndex(ws), stays = index?.current === (leaving.line ?? index?.lines[0]?.id);
+        if (!stays) {
+            storyLeft(ws);
+            if (fs.existsSync(root) && !wasTurnResultAccepted(ws, root)) quarantineRetainedTurnResult(ws, 'world-line-change');
+        }
+        // What was accepted long ago is set aside too.
+        const waiting = listQuarantinedTurnResults(ws, leaving.at).filter(f => !path.basename(f).includes('.other-world-line.') && !wasTurnResultAccepted(ws, f)).pop();
+        if (stays && waiting && !fs.existsSync(root)) fs.renameSync(waiting, root);
+        return { stays, waiting };
+    });
+    forgetLeaving(ws);
+    holdReplies(ws, false);
+    if (!stays) { if (waiting) void offerStrayReply(ws, waiting).catch(e => deps?.log(`[LoreRelay] World lines: ${e instanceof Error ? e.message : String(e)}`)); }
+    // At the start the story is not read yet. The file is looked at after that.
+    else if (!atStart && fs.existsSync(root) && !wasTurnResultAccepted(ws, root)) await checkPendingTurnResultFile();
 }
 
 const lineOf = (index: WorldLineIndex, id: unknown): WorldLine => index.lines.find(l => l.id === id) ?? refuse('gone');
@@ -204,7 +249,8 @@ async function fill(ws: string, run: () => Promise<boolean | undefined>): Promis
     let done = false;
     try {
         done = await run() === true;
-        if (done) clearReturnPoint(ws);
+        // Until now a reply was only held back. It is not for the story that begins here.
+        if (done) await runAcceptedTurnSingleFlight(async () => { quarantineRetainedTurnResult(ws, 'world-line-change'); clearReturnPoint(ws); });
     } catch (error) { done = false; deps?.log(`[LoreRelay] World lines: ${error instanceof Error ? error.message : String(error)}`); }
     if (done) { await recordReply(); return true; }
     requireAcceptedTurnRestoreRepair(ws, LATCH_MARK);
@@ -273,7 +319,12 @@ export function checkpointFromOtherLine(checkpointId: string): boolean {
 export async function restoreCheckpointInItsLine(checkpointId: string): Promise<boolean | undefined> {
     const ws = getWorkspacePath();
     if (!ws || !deps) return handleRestoreCheckpoint(checkpointId);
-    const other = checkpointFromOtherLine(checkpointId);
+    // In its own line it takes the story back, and a reply to what is taken back goes with it.
+    if (!checkpointFromOtherLine(checkpointId)) return restoreCheckpoint(ws, checkpointId, false);
+    try { return await keepingReplies(ws, () => restoreCheckpoint(ws, checkpointId, true)); }
+    catch (error) { void vscode.window.showErrorMessage(explain(error)); return false; }
+}
+async function restoreCheckpoint(ws: string, checkpointId: string, other: boolean): Promise<boolean | undefined> {
     let begun = false;
     try {
         const authorization = await authorizationFor(ws), cp = loadCheckpointFile(ws, checkpointId);
@@ -289,7 +340,7 @@ export async function restoreCheckpointInItsLine(checkpointId: string): Promise<
     } catch (error) {
         // In its own line a checkpoint is restored as ever. Without a kept present another line is not left.
         if (other) { void vscode.window.showErrorMessage(explain(error)); return false; }
-        deps.log(`[LoreRelay] World lines: the present was not kept before the checkpoint (${error instanceof Error ? error.message : String(error)})`);
+        deps?.log(`[LoreRelay] World lines: the present was not kept before the checkpoint (${error instanceof Error ? error.message : String(error)})`);
     }
     if (!begun) {
         const restored = await handleRestoreCheckpoint(checkpointId);
@@ -416,8 +467,8 @@ export async function handleWorldLines(message: Record<string, any>): Promise<vo
             post({ type: 'worldLineTalk', line: line.id, ...page, reply: reply?.id, canFork });
             return;
         }
-        if (action === 'fork') { if (message.entryId) { await fork(ws, message.entryId, message.line); post({ type: 'worldLineStarted' }); } }
-        else if (action === 'switch') await switchTo(ws, message.line);
+        if (action === 'fork') { if (message.entryId) { await keepingReplies(ws, () => fork(ws, message.entryId, message.line)); post({ type: 'worldLineStarted' }); } }
+        else if (action === 'switch') await keepingReplies(ws, () => switchTo(ws, message.line));
         else {
             if (!await writable(ws)) refuse('safeMode');
             if (action === 'remove') {

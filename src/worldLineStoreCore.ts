@@ -449,13 +449,51 @@ export function finishPending(ws: string, ready?: () => void): boolean {
     finish(ws, line, { ready, ...(line === pending.line ? { drop: pending.drop } : {}) });
     return true;
 }
+/** No reply may be let in while this is so. */
+export function isBeingChanged(ws: string): boolean { return held.has(ws) || fs.existsSync(dir(ws, 'pending.json')); }
+const held = new Set<string>();
+export function repliesHeld(ws: string): boolean { return held.has(ws); }
+export function holdReplies(ws: string, hold: boolean): void { if (hold) held.add(ws); else held.delete(ws); }
 /** The line has been filled. */
 export function clearReturnPoint(ws: string): void { fs.rmSync(dir(ws, 'pending.json'), { force: true }); }
+
+// ── The story that is being left ──
+// A reply that comes meanwhile was meant for it. Still there at the next start: nobody has looked for such a reply yet.
+export interface Leaving { at: number; line?: string }
+const leavingFile = (ws: string): string => dir(ws, 'leaving.json');
+export function noteLeaving(ws: string): Leaving {
+    const leaving = { at: Date.now(), line: currentLineId(ws) };
+    try { writeAtomic(leavingFile(ws), JSON.stringify(leaving)); } catch (e) { console.warn('[LoreRelay] World lines:', e); }
+    return leaving;
+}
+export function readLeaving(ws: string): Leaving | undefined {
+    try {
+        const { at, line } = JSON.parse(fs.readFileSync(leavingFile(ws), 'utf8'));
+        return typeof at === 'number' ? { at, line: isWorldLineId(line) ? line : undefined } : undefined;
+    } catch { return undefined; }
+}
+/** Without the note, from a version that did not write it: a little before the change itself began. */
+export function changingSince(ws: string): number { try { return fs.statSync(dir(ws, 'pending.json')).mtimeMs - 10_000; } catch { return Date.now(); } }
+export function forgetLeaving(ws: string): void { fs.rmSync(leavingFile(ws), { force: true }); }
 
 // ── A prompt that was copied for a GM outside ──
 // Nobody waits for its reply, and the reply does not say which story it is for. So the line it was copied in is remembered.
 const promptFile = (ws: string): string => dir(ws, 'prompt.json');
-export function notePrompt(ws: string): void { try { writeAtomic(promptFile(ws), '{}'); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
+/** True when the chat it goes to may still know a story that was left or taken back since. */
+export function notePrompt(ws: string): boolean {
+    try {
+        writeAtomic(promptFile(ws), '{}');
+        const behind = readBehind(ws);
+        writeAtomic(chatFile(ws), '{}');
+        return behind;
+    } catch (e) { console.warn('[LoreRelay] World lines:', e); return false; }
+}
+const chatFile = (ws: string): string => dir(ws, 'chat.json');
+function readBehind(ws: string): boolean { try { return JSON.parse(fs.readFileSync(chatFile(ws), 'utf8'))?.behind === true; } catch { return false; } }
+/** The chat outside is not told. It still knows what was said there. */
+export function storyLeft(ws: string): void {
+    try { if (fs.existsSync(chatFile(ws))) writeAtomic(chatFile(ws), JSON.stringify({ behind: true })); } catch (e) { console.warn('[LoreRelay] World lines:', e); }
+}
 /** It was answered, or another request took its place. */
 export function forgetPrompt(ws: string): void { try { fs.rmSync(promptFile(ws), { force: true }); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
 const promptLine = (ws: string): unknown => { try { return JSON.parse(fs.readFileSync(promptFile(ws), 'utf8'))?.line ?? ''; } catch { return undefined; } };

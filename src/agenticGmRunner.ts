@@ -348,7 +348,8 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
+            // The single-stage GM goes on with this turn and tells its end.
+            if (!agenticCfg.fallbackToSingleStage) { getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
             return {
                 handled: true,
                 success: false,
@@ -370,7 +371,8 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
+            // The single-stage GM goes on with this turn and tells its end.
+            if (!agenticCfg.fallbackToSingleStage) { getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
             channel.appendLine('[Agentic GM] Referee stage produced no valid candidate.');
             return {
                 handled: true,
@@ -445,7 +447,8 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
+            // The single-stage GM goes on with this turn and tells its end.
+            if (!agenticCfg.fallbackToSingleStage) { getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
             return {
                 handled: true,
                 success: false,

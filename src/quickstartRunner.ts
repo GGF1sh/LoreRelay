@@ -10,8 +10,8 @@ import { currentGmStatus } from './gmChooser';
 import { readQuickstartReply, type QuickstartIdea } from './quickstartCore';
 import { getConfiguredLocale, t } from './i18n';
 import { generateAndSaveWorldForge, getDefaultGeneratorInput } from './worldForgeGenerator';
-import { loadWorldForge } from './worldForge';
-import { resetWorldStateFromForge } from './worldState';
+import { clearWorldForgeCache, loadWorldForge } from './worldForge';
+import { clearWorldStateCache, resetWorldStateFromForge } from './worldState';
 import { maybeBootstrapProtagonist, quickstartFieldsToDraft } from './protagonistBootstrap';
 import { resetGmBridgeSessions } from './gmBridgeRunner';
 import { setGameEntryHistoryWithSeenIds, saveHistoryToDisk } from './gameStateSync';
@@ -102,8 +102,33 @@ Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
         }
         hooks.beforeReplace?.();
         resetGmBridgeSessions();
-        return await buildAdventure(ws, parsed, characterPath, scenarioPath);
+        const putBack = keepFiles(ws);
+        const result = await buildAdventure(ws, parsed, characterPath, scenarioPath)
+            .catch((error): QuickstartResult => ({ success: false, error: String(error) }));
+        if (!result.success) { putBack(); }
+        return result;
     } finally { release(); }
+}
+
+/** Half a new adventure is none: as long as the story was not replaced, the files around it go back too. */
+function keepFiles(ws: string): () => void {
+    const read = (name: string) => {
+        try { return fs.readFileSync(path.join(ws, name)); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') { return undefined; } throw error; }
+    };
+    const story = read('game_state.json');
+    const kept = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json'].map(name => ({ name, bytes: read(name) }));
+    return () => {
+        const now = read('game_state.json');
+        if (story ? !now?.equals(story) : now) { return; }
+        for (const { name, bytes } of kept) {
+            const file = path.join(ws, name);
+            if (bytes) { fs.writeFileSync(file, bytes); }
+            else { fs.rmSync(file, { force: true }); }
+        }
+        clearWorldForgeCache();
+        clearWorldStateCache();
+    };
 }
 
 async function buildAdventure(ws: string, parsed: QuickstartIdea, characterPath: string, scenarioPath: string): Promise<QuickstartResult> {

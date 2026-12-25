@@ -1250,7 +1250,8 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
         }, () => { vscode.window.setStatusBarMessage('GM: 応答中（未確定）'); },
         () => { applyGmProfileUpdates(workspace, turnId, (acceptedJson as VscodeLmGmJson | null)?.profileUpdates); }, provider);
         pendingDiceLedgerWritten = false;
-        requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(accepted) });
+        // A canceled turn has told its end already.
+        if (accepted || !gmCancellationRequested) { requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(accepted) }); }
         return accepted;
     } catch (error) {
         finishGmRun(before, playerAction, false);

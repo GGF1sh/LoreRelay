@@ -22,10 +22,16 @@ export function clearGmFailure(): void { waiting = undefined; recent = undefined
 /** A failure was noted, but no gmEnd has carried it to the page yet. */
 export const gmFailureWaiting = (): boolean => waiting !== undefined;
 
-/** The body of a gmEnd message. A failed one carries the reason noted since the last. */
-export function turnEnd(success: boolean): { success: boolean; failure?: GmFailure } {
+/** The reason noted since the last time it was told. */
+export function takeGmFailure(): GmFailure | undefined {
     const failure = waiting;
     waiting = undefined;
+    return failure;
+}
+
+/** The body of a gmEnd message. A failed one carries its reason. */
+export function turnEnd(success: boolean): { success: boolean; failure?: GmFailure } {
+    const failure = takeGmFailure();
     ends += 1;
     return { success, ...(!success && failure ? { failure } : {}) };
 }

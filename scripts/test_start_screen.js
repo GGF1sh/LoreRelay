@@ -273,6 +273,13 @@ function page() {
   assert.deepEqual(status.turnEnd(false), { success: false, failure: { kind: 'start', detail: 'why' } });
   assert.deepEqual(status.turnEnd(false), { success: false }, 'a reason is told once');
   assert.equal(status.turnsEnded(), before + 2);
+  status.noteGmFailure('busy');
+  assert.deepEqual(status.takeGmFailure(), { kind: 'busy' });
+  assert.equal(status.takeGmFailure(), undefined);
+  assert.equal(status.turnsEnded(), before + 2, 'a one-line adventure does not end a turn');
+  const failed = read('src/agenticGmRunner.ts').split('\n').filter(line => line.includes('turnEnd(false)'));
+  assert.equal(failed.length, 3);
+  for (const line of failed) assert.match(line, /if \(!agenticCfg\.fallbackToSingleStage\)/, 'the turn goes on: no end yet');
   for (const file of ['gmBridgeRunner', 'agenticGmRunner', 'parlorBridge']) {
     const ends = read(`src/${file}.ts`).match(/type: 'gmEnd'[^)]*\)?/g);
     for (const end of ends) assert.match(end, /\.\.\.turnEnd\(/, `${file}: every end is counted`);
@@ -297,9 +304,9 @@ async function quickstart() {
   const stubs = {
     vscode: {}, './workspacePaths': { getGmProvider: () => world.provider, getWorkspacePath: () => world.folder }, './llmClient': { generateText: async () => world.generated },
     './gmConnectionHost': { runConnectedGmChat: () => world.reply() }, './gmStatus': { noteGmFailure: kind => { noted = kind; } }, './gmChooser': { currentGmStatus: () => ({ state: world.state }) },
-    './i18n': { t: key => key, getConfiguredLocale: () => 'ja' }, './worldForgeGenerator': { getDefaultGeneratorInput: () => ({}), generateAndSaveWorldForge: async () => { done.push('world'); return { success: true }; } },
-    './worldForge': { loadWorldForge: () => null }, './worldState': {}, './protagonistBootstrap': { quickstartFieldsToDraft: () => null }, './gmBridgeRunner': { resetGmBridgeSessions: () => done.push('reset') },
-    './gameStateSync': {}, './campaignStatePublication': { publishNewCampaignState: async () => { done.push('published'); } }, './waterNavigationStore': { recoverWaterNavigation() {} },
+    './i18n': { t: key => key, getConfiguredLocale: () => 'ja' }, './worldForgeGenerator': { getDefaultGeneratorInput: () => ({}), generateAndSaveWorldForge: async () => { done.push('world'); world.onWorld?.(); return { success: true }; } },
+    './worldForge': { loadWorldForge: () => null, clearWorldForgeCache() {} }, './worldState': { clearWorldStateCache() {} }, './protagonistBootstrap': { quickstartFieldsToDraft: () => null }, './gmBridgeRunner': { resetGmBridgeSessions: () => done.push('reset') },
+    './gameStateSync': {}, './campaignStatePublication': { publishNewCampaignState: async () => { world.onPublish?.(); done.push('published'); } }, './waterNavigationStore': { recoverWaterNavigation() {} },
   };
   const load = Module._load;
   Module._load = function (request, ...rest) { return stubs[request] ?? load.call(this, request, ...rest); };
@@ -333,6 +340,23 @@ async function quickstart() {
     let held = 0;
     assert.deepEqual(await run(true, { hold: () => { held += 1; return () => { held -= 1; }; }, beforeReplace: () => done.push('relay') }), [true, undefined, undefined, ['relay', 'reset', 'world', 'published']]);
     assert.equal(held, 0, 'let go again');
+    // It fails halfway: the files around the story go back as well.
+    const files = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json'];
+    const put = names => { for (const name of files) fs.rmSync(path.join(own, name), { force: true }); for (const name of names) fs.writeFileSync(path.join(own, name), 'old ' + name); fs.writeFileSync(saved, story); };
+    const now = () => files.map(name => (fs.existsSync(path.join(own, name)) ? fs.readFileSync(path.join(own, name), 'utf8') : ''));
+    world.onWorld = () => { for (const name of ['world_forge.json', 'world_state.json']) fs.writeFileSync(path.join(own, name), 'new'); };
+    world.onPublish = () => { throw new Error('open in another window'); };
+    put(files);
+    const old = now();
+    assert.deepEqual((await run(true)).slice(0, 2), [false, 'Error: open in another window']);
+    assert.deepEqual(now(), old);
+    put(['character.json']);
+    await run(true);
+    assert.deepEqual(now(), ['', 'old character.json', '', ''], 'what was not there is gone again');
+    put(files);
+    world.onPublish = () => { fs.writeFileSync(saved, '{"entries":[]}'); throw new Error('history'); };
+    await run(true);
+    assert.notDeepEqual(now(), old, 'the new story keeps its own world');
   } finally { fs.rmSync(own, { recursive: true, force: true }); }
 }
 

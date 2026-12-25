@@ -127,7 +127,7 @@ import {
 } from './gameStateSync';
 import { ensureAcceptedTurnScope, loadExistingAcceptedTurnScope } from './acceptedTurnReplayGuard';
 import { initializeGmConnectionHost } from './gmConnectionHost';
-import { clearGmFailure, gmFailureWaiting, initializeGmStatus, noteGmFailure, turnEnd, turnsEnded } from './gmStatus';
+import { clearGmFailure, gmFailureWaiting, initializeGmStatus, noteGmFailure, takeGmFailure, turnEnd, turnsEnded } from './gmStatus';
 import { chooseGm, currentGmStatus } from './gmChooser';
 import { initTurnResultFallback } from './turnResultFallback';
 import { isValidEntryId } from './entryId';
@@ -1392,6 +1392,8 @@ function isGameOverActive(): boolean {
     }
 }
 
+let endsBeforeActiveTurn = 0;
+
 async function handlePlayerInput(
     text: unknown,
     authorsNote?: string,
@@ -1431,12 +1433,17 @@ async function handlePlayerInput(
             requestId: playerRequestId,
             owner: acquired.owner,
         });
+        // A canceled turn that is still stopping has told its end already: these are new words, and they wait.
+        if (activeGameplayRequestCount > 0 && turnsEnded() !== endsBeforeActiveTurn) {
+            panel?.webview.postMessage({ type: 'gmEnd', success: false, failure: { kind: 'busy' } });
+        }
         return;
     }
 
     let retainedForRelay = false;
     clearGmFailure();
     const ended = turnsEnded();
+    endsBeforeActiveTurn = ended;
     activeGameplayRequestCount += 1;
     activeGameplayMutationLease = acquired.lease;
     try {
@@ -3238,7 +3245,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
             } catch (error) {
                 result = { success: false, error: error instanceof Error ? error.message : String(error) };
             } finally {
-                const failure = turnEnd(result.success).failure;
+                const failure = result.success ? undefined : takeGmFailure();
                 if (!result.success && result.error !== 'CANCELED' && !failure) {
                     vscode.window.showErrorMessage(t('extension.quickstart.failed', { message: result.error ?? '' }));
                 }

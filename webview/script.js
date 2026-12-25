@@ -158,7 +158,6 @@ function findGalleryIndexByImagePath(imagePath) {
   let preset = 'story';
   const selector = document.getElementById('presentation-select');
   const action = document.getElementById('primary-action-btn');
-  const detailsToggle = document.getElementById('presentation-details-btn');
   const historyToggle = document.getElementById('presentation-history-btn');
   const log = document.getElementById('chat-log');
   let world = null;
@@ -199,21 +198,18 @@ function findGalleryIndexByImagePath(imagePath) {
     ].filter(Boolean).join('  ·  ') : '';
     if (context.textContent !== text) context.textContent = text;
     if (context.hidden === Boolean(text)) context.hidden = !text;
-    detailsToggle.setAttribute('aria-expanded', document.body.classList.contains('presentation-details-open') ? 'true' : 'false');
     historyToggle.setAttribute('aria-expanded', document.body.classList.contains('presentation-history-open') ? 'true' : 'false');
   }
   selector.addEventListener('change', () => {
     sync();
     if (!scope || selector.disabled) { selector.value = preset; return; }
     apply(selector.value);
+    window.LoreRelayShell?.followPresentation(preset);
     vscode.postMessage({ type: 'setUiPresentation', scope, preset });
   });
   action.addEventListener('click', () => {
     sync();
     if (!selector.disabled && !action.disabled && !action.hidden && typeof openPlayerActionHub === 'function') { openPlayerActionHub(action); sync(); }
-  });
-  detailsToggle.addEventListener('click', () => {
-    document.body.classList.toggle('presentation-details-open'); sync();
   });
   historyToggle.addEventListener('click', () => {
     document.body.classList.toggle('presentation-history-open'); sync();
@@ -222,10 +218,6 @@ function findGalleryIndexByImagePath(imagePath) {
     if (event.key !== 'Escape') return;
     const menu = event.target.closest?.('#header-secondary[open], #presentation-action-tools[open], #presentation-tool-tabs[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); event.preventDefault(); }
-    else if (preset === 'cinematic' && document.body.classList.contains('presentation-details-open')
-      && document.getElementById('status-area').contains(event.target)) {
-      document.body.classList.remove('presentation-details-open'); detailsToggle.focus(); sync();
-    }
   });
   window.addEventListener('message', ({ data: message }) => {
     if (message?.type === 'worldView') { world = message; queueMicrotask(sync); }
@@ -243,11 +235,10 @@ function findGalleryIndexByImagePath(imagePath) {
   // Keep existing IDs and listeners; the tab click delegation still owns both groups.
   const tabs = document.getElementById('status-tabs');
   const tools = document.getElementById('presentation-tool-tabs');
-  for (const id of ['pane-inspector', 'pane-director']) {
+  for (const id of ['pane-lorebook', 'pane-inspector', 'pane-director']) {
     const button = tabs?.querySelector(`[data-target="${id}"]`);
     if (button) tools.appendChild(button);
   }
-  const extra = document.getElementById('presentation-extra-actions');
   document.querySelectorAll('#header-secondary-body button').forEach(button => {
     if (button.textContent.trim().length <= 3 && button.title) {
       const refreshLabel = () => {
@@ -263,9 +254,6 @@ function findGalleryIndexByImagePath(imagePath) {
       new MutationObserver(refreshLabel).observe(button, { attributes: true, attributeFilter: ['title'], childList: true, subtree: true });
     }
   });
-  for (const id of ['qr-summary', 'qr-genimage', 'qr-loadpack', 'qr-archive', 'qr-export', 'qr-forcespeak', 'qr-questflow', 'qr-relations', 'undo-btn', 'regen-btn', 'img-btn']) {
-    const button = document.getElementById(id); if (button) extra.appendChild(button);
-  }
   const demo = document.getElementById('start-hub-demo-options');
   const resume = document.getElementById('start-hub-resume-row');
   if (resume) document.getElementById('start-hub').prepend(resume);
@@ -1348,6 +1336,17 @@ function getMessageDisplayContent(entry) {
   return content.replace(/(?:\\n){2,}/g, breaks => '\n'.repeat(breaks.length / 2));
 }
 
+/** Spoken lines get their own colour. Works on escaped text and changes no characters. */
+function markSpokenLines(html) {
+  return html.replace(/「(?:[^「」]|「[^「」]*」)*」|“[^“”\n]*”|"[^"\n]+"/g, line => `<span class="spoken">${line}</span>`);
+}
+
+/** The narrator and the only player need no name above every line; companions and guests do. */
+function isPlainSender(entry) {
+  const name = entry.sender || '';
+  return !name || ['Game Master', 'GM', 'Player', 'You', T('webview.sender.gm'), T('webview.sender.player')].includes(name);
+}
+
 function renderMessage(entry) {
   const div = document.createElement('div');
   div.className = `msg ${entry.role || 'gm'}`;
@@ -1358,7 +1357,7 @@ function renderMessage(entry) {
   const senderColor = getCharacterColor(entry.sender || (entry.role === 'user' ? 'Player' : 'Game Master'));
 
   const defaultSender = entry.role === 'user' ? T('webview.sender.player') : T('webview.sender.gm');
-  let html = `<div class="msg-sender" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
+  let html = `<div class="msg-sender${isPlainSender(entry) ? ' plain' : ''}" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
 
   let bodyHtml = escapeHtml(getMessageDisplayContent(entry));
   if (bodyHtml.includes('```mermaid')) {
@@ -1371,6 +1370,11 @@ function renderMessage(entry) {
         window.mermaid.run({ querySelector: '.mermaid' }).catch(e => console.error('Mermaid render error:', e));
       }
     }, 100);
+  } else if (entry.role === 'gm') {
+    bodyHtml = markSpokenLines(bodyHtml);
+  }
+  if (isPrivateUtteranceEntry(entry)) {
+    html += `<div class="msg-scope">${escapeHtml(T(`webview.utterance.${entry.utterance.scope}`))}</div>`;
   }
 
   html += `<div class="msg-body">${bodyHtml}</div>`;
@@ -1544,21 +1548,6 @@ function renderMessage(entry) {
     ph.className = 'scene-img-placeholder';
     ph.textContent = T('webview.image.blocked');
     div.appendChild(ph);
-  } else if (entry.role === 'gm') {
-    // 画像がないGMターンでの手動生成ボタン
-    const manualGenBtn = document.createElement('button');
-    manualGenBtn.className = 'manual-gen-btn glass-btn';
-    manualGenBtn.textContent = T('webview.image.manualGenBtn');
-    manualGenBtn.onclick = () => {
-      vscode.postMessage({
-        type: 'generateImage',
-        prompt: entry.imagePrompt || entry.content.substring(0, 300),
-        mode: 'illustrious',
-        entryId: entry.id
-      });
-      addSystemMessage(T('webview.image.requested') || 'Requested image generation...');
-    };
-    div.appendChild(manualGenBtn);
   }
 
   chatLog.appendChild(div);
@@ -2303,16 +2292,6 @@ function sendFreeInput() {
   showGmLoading();
 }
 
-// ===== 画像生成ボタン =====
-imgBtn.addEventListener('click', () => {
-  const lastGmEntry = [...messageHistory].reverse().find(m => m && m.role === 'gm' && m.id);
-  if (!lastGmEntry) {
-    addSystemMessage(T('webview.image.noTurn'));
-    return;
-  }
-  window.visualComposer.open(lastGmEntry.id);
-});
-
 // ===== ユーティリティ =====
 function scrollToBottom() {
   requestAnimationFrame(() => {
@@ -2400,6 +2379,8 @@ function setTurnControlsLocked(locked) {
   if (qrUndoBtn) qrUndoBtn.disabled = locked;
   const qrRetryBtn = document.getElementById('qr-retry');
   if (qrRetryBtn) qrRetryBtn.disabled = locked;
+  const forkBtn = document.getElementById('turn-fork');
+  if (forkBtn) forkBtn.disabled = locked;
   const profileBtn = document.getElementById('experience-profile-btn');
   if (profileBtn) profileBtn.disabled = locked;
   const parlorSettingsBtn = document.getElementById('parlor-settings-btn');
@@ -3013,7 +2994,8 @@ calcInput.addEventListener('keydown', (e) => {
 });
 
 // ===== Status tab switching =====
-function activateStatusPane(targetId) {
+/** reveal: the player asked for this pane, so open the side panel if it is closed. */
+function activateStatusPane(targetId, reveal) {
   if (!targetId) { return false; }
   const targetPane = document.getElementById(targetId);
   if (!targetPane) {
@@ -3056,6 +3038,7 @@ function activateStatusPane(targetId) {
   if (targetId === 'pane-world') {
     vscode.postMessage({ type: 'loadWorld' });
   }
+  window.LoreRelayShell?.[reveal ? 'reveal' : 'sync']();
   return true;
 }
 
@@ -3101,7 +3084,7 @@ if (statusTabs) {
     const btn = e.target instanceof Element ? e.target.closest('.tab-btn') : null;
     if (!btn || !statusTabs.contains(btn)) { return; }
     e.preventDefault();
-    activateStatusPane(btn.dataset.target);
+    activateStatusPane(btn.dataset.target, true);
   });
 }
 
@@ -3170,20 +3153,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     dragging = false;
   });
-})();
-
-// ===== クイックリプライバー横スクロール =====
-// 通常マウスホイール（縦）をクイックリプライバーの横スクロールに変換
-(function initQuickReplyBarScroll() {
-  const bar = document.getElementById('quick-reply-bar');
-  if (!bar) { return; }
-
-  bar.addEventListener('wheel', (e) => {
-    if (e.deltaY !== 0) {
-      e.preventDefault();
-      bar.scrollLeft += e.deltaY * 0.8;
-    }
-  }, { passive: false });
 })();
 
 /* --- 50-character-saga.js --- */
@@ -7209,7 +7178,7 @@ function escapeHtml(str) {
 /* --- 82a-narrative-memory.js --- */
 /* global T, vscode */
 (() => {
-    let view, refreshTimer, lastCount;
+    let view, refreshTimer, statusTimer, lastCount;
     const L = key => T(['webview', 'narrative', key].join('.'));
     const send = (action, extra = {}) => vscode.postMessage({ type: 'narrativeMemory', action, token: view?.token, ...extra });
     const node = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
@@ -7220,7 +7189,7 @@ function escapeHtml(str) {
             root = node('details'); root.id = 'narrative-memory-panel'; root.className = 'narrative-memory-panel';
             root.append(node('summary', L('title')));
             const body = node('div'); body.id = 'narrative-memory-body'; root.append(body);
-            document.getElementById('chat-log')?.before(root);
+            document.getElementById('narrative-memory-slot')?.append(root);
         }
         return root;
     }
@@ -7285,7 +7254,7 @@ function escapeHtml(str) {
             body.append(section);
         }
         let resume = document.getElementById('narrative-resume');
-        if (!resume) { resume = node('details'); resume.id = 'narrative-resume'; resume.className = 'narrative-memory-panel'; resume.open = true; root.before(resume); }
+        if (!resume) { resume = node('details'); resume.id = 'narrative-resume'; resume.className = 'narrative-memory-panel'; resume.open = true; document.getElementById('narrative-resume-slot')?.append(resume); }
         const isOpen = resume.open; resume.replaceChildren(node('summary', L('resume'))); resume.open = isOpen;
         resume.append(node('p', L('location') + ': ' + (view.resume?.location || L('unknown'))));
         for (const text of view.resume?.recent || []) resume.append(node('p', text));
@@ -7299,9 +7268,11 @@ function escapeHtml(str) {
         lastCount = count;
     }
     function status(text) {
-        let e = document.getElementById('narrative-status');
-        if (!e) { e = node('p'); e.id = 'narrative-status'; e.setAttribute('role', 'status'); shell().after(e); }
-        e.textContent = text;
+        const e = document.getElementById('narrative-status');
+        if (!e) return;
+        clearTimeout(statusTimer);
+        e.hidden = !text; e.textContent = text;
+        statusTimer = setTimeout(() => { e.hidden = true; }, 15000);
     }
     function receipt(msg) {
         if (!['shopkeeperDirectTradeResult', 'marketTravelResult', 'endDayResult'].includes(msg.type)) return;
@@ -7325,7 +7296,7 @@ function escapeHtml(str) {
         const msg = e.data || {};
         if (msg.type === 'narrativeMemoryView') { view = msg; draw(); }
         if (msg.type === 'narrativeMemoryError') status(msg.error);
-        if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; input.focus(); } }
+        if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; window.LoreRelayShell?.showNote(); } }
         if (msg.type === 'gameStateUpdate') { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => send('view'), 120); }
         if (msg.type === 'localeBundle') setTimeout(draw, 0);
         receipt(msg);
@@ -8623,6 +8594,7 @@ function lrShellApplyDom() {
     }
   }
   lrShellSyncToggle();
+  window.LoreRelayShell?.sync();
 }
 
 function lrShellOpenDrawer(opts) {
@@ -8641,7 +8613,7 @@ function lrShellCloseDrawer(opts) {
   lrShellState.drawerOpen = false;
   lrShellApplyDom();
   if (!wasOpen) { return; }
-  const { toggle } = lrShellEls();
+  const toggle = lrShellEls().toggle || window.LoreRelayShell?.railButton();
   if (opts && opts.focus === false) { return; }
   if (toggle && typeof toggle.focus === 'function' && !toggle.hidden) {
     try { toggle.focus({ preventScroll: true }); } catch { toggle.focus(); }
@@ -8842,6 +8814,197 @@ if (typeof document !== 'undefined') {
     lrShellInit();
   }
 }
+
+/* --- 84c-story-shell.js --- */
+/* global T, vscode, activateStatusPane, messageHistory, experienceProfile */
+// The four places beside the story, the look, and the actions for the newest reply.
+// Panes keep their own ids and renderers; this file only decides which of them are in view.
+(() => {
+  const GROUPS = {
+    now: ['pane-status'],
+    people: ['pane-character', 'pane-party'],
+    map: ['pane-world', 'pane-vehicles'],
+    memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
+  };
+  const LOOKS = { night: 'lookNight', book: 'lookBook' };
+  const root = document.documentElement;
+  const el = id => document.getElementById(id);
+  const label = (key, vars) => T(['webview', 'shell', key].join('.'), vars);
+  const tabs = () => Array.from(document.querySelectorAll('#status-tabs .tab-btn'));
+  const allowed = tab => !tab.classList.contains('profile-parlor-hidden') && !tab.classList.contains('hidden');
+  const groupOf = pane => Object.keys(GROUPS).find(name => GROUPS[name].includes(pane)) || 'now';
+  const paneShown = () => el('status-area')?.dataset.activePane || document.querySelector('#status-area .tab-pane.active')?.id || 'pane-status';
+  const isWide = () => window.LoreRelayResponsive?.getMode() === 'wide';
+  const lastPane = {};
+  let look = LOOKS[document.body.dataset.look] ? document.body.dataset.look : 'night';
+  // Kept only for the wide layout. A drawer over the story always starts closed.
+  const saved = root.dataset.side;
+  let wideOpen = Boolean(GROUPS[saved]);
+  let noteOpen = false;
+
+  const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
+  const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(paneShown()) : '' });
+
+  function sync() {
+    const pane = paneShown();
+    const group = groupOf(pane);
+    const open = isOpen();
+    lastPane[group] = pane;
+    root.dataset.side = open ? group : '';
+    const usable = {};
+    const shown = [];
+    for (const tab of tabs()) {
+      const own = groupOf(tab.dataset.target);
+      if (allowed(tab)) usable[own] = true;
+      tab.classList.toggle('group-hidden', own !== group);
+      if (own === group && allowed(tab)) shown.push(tab);
+    }
+    el('status-tabs')?.classList.toggle('single', shown.length < 2);
+    const tools = el('presentation-tool-tabs');
+    if (tools) {
+      tools.hidden = !shown.some(tab => tools.contains(tab));
+      if (shown.some(tab => tools.contains(tab) && tab.dataset.target === pane)) tools.open = true;
+    }
+    const title = el('shell-side-title');
+    if (title) title.textContent = label(group);
+    for (const button of document.querySelectorAll('#shell-rail [data-group]')) {
+      button.hidden = !usable[button.dataset.group];
+      button.setAttribute('aria-expanded', open && button.dataset.group === group ? 'true' : 'false');
+    }
+    document.body.dataset.look = look;
+    const other = look === 'night' ? 'book' : 'night';
+    const button = el('shell-look-btn');
+    if (button) button.title = label('switchLook', { look: label(LOOKS[other]) });
+    const select = el('shell-look-select');
+    if (select) select.value = look;
+  }
+
+  function open(group) {
+    const usable = GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+    if (!usable.length) return;
+    const wanted = usable.includes(lastPane[group]) ? lastPane[group] : usable[0];
+    if (paneShown() !== wanted || group !== 'now') activateStatusPane(wanted);
+    reveal();
+  }
+
+  function reveal() {
+    if (isWide()) {
+      wideOpen = true;
+      sync();
+      save();
+    } else {
+      window.LoreRelayResponsive?.openDrawer();
+      sync();
+    }
+  }
+
+  function close() {
+    if (isWide()) {
+      wideOpen = false;
+      sync();
+      save();
+    } else {
+      window.LoreRelayResponsive?.closeDrawer();
+      sync();
+    }
+  }
+
+  function setLook(value) {
+    look = LOOKS[value] ? value : 'night';
+    sync();
+    save();
+  }
+
+  function syncPlace() {
+    const read = id => {
+      const text = (el(id)?.textContent || '').trim();
+      return /^-*$/.test(text) ? '' : text;
+    };
+    // A character chat has no place or time of its own; the adventure's would mislead.
+    const parlor = experienceProfile === 'parlor';
+    const where = (parlor ? newestReply()?.sender || T('webview.parlor.modeLabel') : read('status-location')) || 'LoreRelay';
+    const when = parlor ? '' : read('status-time');
+    if (el('shell-where') && el('shell-where').textContent !== where) el('shell-where').textContent = where;
+    if (el('shell-when') && el('shell-when').textContent !== when) el('shell-when').textContent = when;
+  }
+
+  const newestReply = () => [...messageHistory].reverse().find(entry => entry && entry.role === 'gm' && entry.id);
+  function syncStory() {
+    const actions = el('turn-actions');
+    if (actions) actions.hidden = !newestReply();
+    syncNote();
+    syncPlace();
+  }
+
+  // The note stays in sight for as long as it will go out with the next message.
+  function syncNote() {
+    const row = el('authors-note-row');
+    if (row) row.hidden = !noteOpen && !el('authors-note-input')?.value.trim();
+  }
+  function showNote() {
+    noteOpen = true;
+    syncNote();
+    el('authors-note-input')?.focus();
+  }
+
+  window.LoreRelayShell = {
+    sync, reveal, showNote,
+    railButton: () => document.querySelector(`#shell-rail [data-group="${groupOf(paneShown())}"]`),
+    followPresentation: preset => {
+      if (preset === 'management' && !isOpen()) reveal();
+      if (preset === 'cinematic' && isOpen()) close();
+    },
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    // Read when the script loaded: other start-up code syncs before this runs.
+    if (wideOpen && isWide() && groupOf(paneShown()) !== saved) activateStatusPane(GROUPS[saved][0]);
+    sync();
+    syncPlace();
+    syncStory();
+
+    el('shell-rail')?.addEventListener('click', event => {
+      const button = event.target instanceof Element ? event.target.closest('[data-group]') : null;
+      if (!button) return;
+      if (button.getAttribute('aria-expanded') === 'true') close();
+      else open(button.dataset.group);
+    });
+    el('shell-place')?.addEventListener('click', () => open(document.querySelector('#shell-rail [data-group]:not([hidden])')?.dataset.group || 'now'));
+    el('shell-look-btn')?.addEventListener('click', () => setLook(look === 'night' ? 'book' : 'night'));
+    el('shell-look-select')?.addEventListener('change', event => setLook(event.target.value));
+    el('turn-fork')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.startWorldLine?.(entry.id); });
+    el('turn-keep')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.keepAsKeepsake?.(entry.id); });
+    el('note-open-btn')?.addEventListener('click', showNote);
+    el('authors-note-input')?.addEventListener('blur', () => { noteOpen = false; syncNote(); });
+    el('dice-open-btn')?.addEventListener('click', () => {
+      open('now');
+      const section = el('dice-header')?.closest('details');
+      if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+    });
+    // Menus close once something in them has been chosen, or when the player goes elsewhere.
+    document.addEventListener('click', event => {
+      for (const menu of [el('presentation-action-tools'), el('header-secondary')]) {
+        if (!menu?.open || !(event.target instanceof Element)) continue;
+        const choice = menu.id === 'presentation-action-tools' && event.target.closest('button');
+        if (!menu.contains(event.target) || choice) menu.open = false;
+      }
+    });
+
+    const watch = (id, run) => { if (el(id)) new MutationObserver(run).observe(el(id), { childList: true, characterData: true, subtree: true }); };
+    watch('status-location', syncPlace);
+    watch('status-time', syncPlace);
+    const log = el('chat-log');
+    if (log) {
+      new MutationObserver(syncStory).observe(log, { childList: true });
+      // Opening a panel narrows the text and makes it longer; stay on the newest line if we were on it.
+      let atEnd = true;
+      log.addEventListener('scroll', () => { atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40; }, { passive: true });
+      new ResizeObserver(() => { if (atEnd) log.scrollTop = log.scrollHeight; }).observe(log);
+    }
+    // Labels made here follow the language like the rest of the page.
+    new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['lang'] });
+  });
+})();
 
 /* --- 85-world.js --- */
 /* global window, document, vscode */
@@ -19159,7 +19322,7 @@ window.focusVehicleOnMap = function focusVehicleOnMap(vehicleId) {
         return vid === vehicleId;
     });
     if (typeof activateStatusPane === 'function') {
-        activateStatusPane('pane-world');
+        activateStatusPane('pane-world', true);
     } else {
         document.getElementById('tab-btn-world')?.click();
     }
@@ -29919,7 +30082,7 @@ window.addEventListener('DOMContentLoaded', () => {
     window.openVehicleFromMapMarker = function openVehicleFromMapMarker(vehicleId) {
         if (!vehicleId) { return; }
         if (typeof activateStatusPane === 'function') {
-            activateStatusPane('pane-vehicles');
+            activateStatusPane('pane-vehicles', true);
         } else {
             document.getElementById('tab-btn-vehicles')?.click();
         }
@@ -29998,7 +30161,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function openMobileBaseInteriorView(mapMode) {
         if (typeof activateStatusPane === 'function') {
-            activateStatusPane('pane-world');
+            activateStatusPane('pane-world', true);
         } else {
             document.getElementById('tab-btn-world')?.click();
         }
@@ -32153,7 +32316,10 @@ window.addEventListener('message', (event) => {
     const msgDiv = document.getElementById(`msg-${msg.id}`);
     if (msgDiv) {
       const bodyEl = msgDiv.querySelector('.msg-body');
-      if (bodyEl) { bodyEl.textContent = msg.content; }
+      if (bodyEl) {
+        bodyEl.textContent = msg.content;
+        if (msgDiv.classList.contains('gm')) { bodyEl.innerHTML = markSpokenLines(bodyEl.innerHTML); }
+      }
     }
     const entry = messageHistory.find((m) => m.id === msg.id);
     if (entry) { applyEntryEdit(entry, msg.content); }

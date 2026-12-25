@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-side="{{shellSide}}">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {{cspSource}} https: data: blob:; media-src {{cspSource}} https: data: blob:; style-src {{cspSource}} 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'nonce-{{nonce}}'; connect-src 'none';">
@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{styleUri}}" />
   <title>LoreRelay</title>
 </head>
-<body>
+<body data-look="{{shellLook}}">
   <div id="bg-layer"></div>
   <div id="sprite-layer"></div>
   <div id="bg-overlay"></div>
@@ -16,86 +16,10 @@
   <div id="app">
     <div id="chat-area">
       <div id="chat-header">
-        <span class="header-icon">⚔️</span>
-        <span class="header-title" data-i18n="webview.chat.header">Adventure Log</span>
-        <label class="presentation-switch"><span data-i18n="webview.presentation.display">Display</span>
-          <select id="presentation-select" disabled>
-            <option value="story" data-i18n="webview.presentation.story">Story</option>
-            <option value="management" data-i18n="webview.presentation.management">Management</option>
-            <option value="cinematic" data-i18n="webview.presentation.cinematic">Cinematic</option>
-          </select>
-        </label>
-        <button id="primary-action-btn" type="button" class="glass-btn presentation-action" hidden data-i18n="webview.presentation.actions">Actions</button>
-        <button id="presentation-details-btn" type="button" class="glass-btn" aria-controls="status-area" aria-expanded="false" data-i18n="webview.presentation.details">Details</button>
+        <button id="shell-place" type="button" data-i18n-title="webview.shell.openNow" title="Open Now"><b id="shell-where">LoreRelay</b><span id="shell-when"></span></button>
+        <div id="presentation-context" role="status" hidden></div>
         <button id="presentation-history-btn" type="button" class="glass-btn" aria-controls="chat-log" aria-expanded="false" data-i18n="webview.presentation.history">History</button>
-        <button type="button" id="status-drawer-toggle" class="glass-btn lr-drawer-toggle" hidden aria-expanded="false" aria-controls="status-area" data-i18n-title="webview.responsive.openStatus" title="Open status panel">
-          <span class="lr-drawer-toggle-label" aria-hidden="true">☰</span>
-        </button>
-        <details id="header-secondary">
-          <summary id="header-secondary-toggle" class="glass-btn" data-i18n="webview.responsive.moreControls" data-i18n-title="webview.responsive.moreControls" title="More controls">⋯</summary>
-          <div id="header-secondary-body">
-            <div id="locale-wrap">
-              <label for="locale-select" data-i18n="webview.locale.label">🌐 Language</label>
-              <select id="locale-select" title="Language">
-                <option value="ja">日本語</option>
-                <option value="en">English</option>
-                <option value="zh-CN">简体中文</option>
-                <option value="zh-TW">繁體中文</option>
-              </select>
-            </div>
-            <div id="quickstart-wrap">
-              <button id="quickstart-btn" class="glass-btn" title="AI Quickstart" onclick="window.LoreRelay.openQuickstart && window.LoreRelay.openQuickstart()">🚀</button>
-            </div>
-            <div id="start-hub-home-wrap">
-              <button id="start-hub-home-btn" class="glass-btn hidden" data-i18n="webview.startHub.home">Start Hub</button>
-            </div>
-            <div id="img-gen-wrap">
-              <button id="img-gen-settings-btn" class="glass-btn" data-i18n-title="webview.imageGen.open" title="Image Gen Settings">🎨</button>
-            </div>
-            <div id="game-rules-wrap">
-              <button id="game-rules-settings-btn" class="glass-btn" title="Game Rules">⚙️</button>
-            </div>
-            <div id="mod-manager-wrap">
-              <button id="mod-manager-btn" class="glass-btn" data-i18n-title="webview.modManager.open" title="MOD Manager">🧩</button>
-            </div>
-            <div id="remote-play-wrap">
-              <button id="remote-play-btn" class="glass-btn" data-i18n-title="webview.remotePlay.toggle" title="Remote Play">📱</button>
-            </div>
-            <div id="relay-toggle-wrap">
-              <button id="relay-toggle-btn" class="glass-btn" type="button" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
-            </div>
-            <div id="experience-profile-wrap">
-              <button id="experience-profile-btn" class="glass-btn" title="Parlor / Campaign">🎭</button>
-            </div>
-            <div id="parlor-settings-wrap" class="profile-parlor-only">
-              <button id="parlor-settings-btn" class="glass-btn" data-i18n-title="webview.parlor.settingsTitle" title="Parlor Settings">🎛️</button>
-            </div>
-            <div id="tts-wrap">
-              <button id="tts-toggle-btn" class="glass-btn" title="Voice Narration">🔊</button>
-              <div id="tts-menu" class="tts-menu-popup hidden">
-                <h4 data-i18n="webview.tts.title">Voice Narration</h4>
-                <div class="tts-menu-row">
-                  <label for="tts-enabled-cb" data-i18n="webview.tts.enabled">Enabled</label>
-                  <input type="checkbox" id="tts-enabled-cb" />
-                </div>
-                <div class="tts-menu-row">
-                  <label for="tts-speed-slider" data-i18n="webview.tts.speed">Speed</label>
-                  <input type="range" id="tts-speed-slider" min="0.5" max="2.0" step="0.1" value="1.0" />
-                  <span id="tts-speed-val">1.0x</span>
-                </div>
-                <div class="tts-menu-row">
-                  <label for="tts-volume-slider" data-i18n="webview.tts.volume">Volume</label>
-                  <input type="range" id="tts-volume-slider" min="0" max="1" step="0.1" value="0.8" />
-                  <span id="tts-volume-val">80%</span>
-                </div>
-                <div id="tts-npc-voice-count" class="tts-menu-hint hidden"></div>
-                <p class="inline-help" data-i18n="webview.tts.helpHint">まずはこの🔊メニューで有効化するだけで十分（ブラウザの読み上げ）。edge-tts や OpenAI は任意の上級設定です。</p>
-              </div>
-            </div>
-          </div>
-        </details>
       </div>
-      <div id="presentation-context" role="status" hidden></div>
       <div id="chat-log"></div>
       <div id="start-hub" class="start-hub hidden">
         <div id="genesis-hero" class="genesis-hero">
@@ -287,8 +211,22 @@
           <p class="game-over-hint" data-i18n="webview.gameOver.restartHint">Load a scenario pack or edit game_state.json to start a new adventure.</p>
         </div>
       </div>
-      <div id="options-bar"></div>
-      <div id="authors-note-row">
+      <div id="turn-actions" role="group" data-i18n-aria-label="webview.shell.turnActions" aria-label="This reply" hidden>
+          <button type="button" class="qr-btn" id="qr-undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10"/></svg><span data-i18n="webview.shell.undo">Undo</span></button>
+          <button type="button" class="qr-btn" id="qr-retry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span data-i18n="webview.shell.retry">Rewrite</span></button>
+          <button type="button" class="qr-btn" id="turn-fork"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h5l7-12h4M9 18h11"/></svg><span data-i18n="webview.shell.fork">Another story from here</span></button>
+          <button type="button" class="qr-btn" id="turn-keep"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span data-i18n="webview.shell.keep">Keep</span></button>
+          <button type="button" class="qr-btn" id="qr-genimage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></svg><span data-i18n="webview.shell.picture">Picture</span></button>
+      </div>
+      <p id="narrative-status" role="status" hidden></p>
+      <div id="next-row">
+        <button id="primary-action-btn" type="button" class="presentation-action" hidden data-i18n="webview.presentation.actions">Actions</button>
+        <div id="options-bar"></div>
+      </div>
+      <div id="authors-note-row" hidden>
+        <input type="text" id="authors-note-input" data-i18n-placeholder="webview.authorsNote.placeholder" placeholder="Author's Note (steers next GM turn only)" />
+      </div>
+      <div id="input-area">
         <label class="utterance-scope-label" for="utterance-scope" data-i18n="webview.utterance.label">Scope</label>
         <select id="utterance-scope" aria-label="utterance scope">
           <option value="public" data-i18n="webview.utterance.public" selected>Speak</option>
@@ -298,29 +236,24 @@
           <option value="direction" data-i18n="webview.utterance.direction">Direction</option>
         </select>
         <input type="text" id="utterance-target" hidden data-i18n-placeholder="webview.utterance.targetPlaceholder" placeholder="Addressee" />
-        <input type="text" id="authors-note-input" data-i18n-placeholder="webview.authorsNote.placeholder" placeholder="Author's Note (steers next GM turn only)" />
-      </div>
-      <div id="quick-reply-bar">
-        <details id="presentation-action-tools"><summary data-i18n="webview.presentation.tools">Tools</summary><div id="presentation-extra-actions"></div></details>
-        <button class="qr-btn" id="qr-undo"       data-i18n="webview.quickReply.undo">⏪ Undo</button>
-        <button class="qr-btn" id="qr-retry"      data-i18n="webview.quickReply.retry">🔄 Retry</button>
-        <button class="qr-btn" id="qr-checkpoint" data-i18n="webview.quickReply.checkpoint">💾 Checkpoint</button>
-        <button class="qr-btn" id="qr-summary"    data-i18n="webview.quickReply.summary">📝 Summary</button>
-        <button class="qr-btn" id="qr-genimage"   data-i18n="webview.quickReply.genImage">🎨 Gen Image</button>
-        <button class="qr-btn" id="qr-loadpack"   data-i18n="webview.quickReply.loadPack">📂 Load Pack</button>
-        <button class="qr-btn" id="qr-archive"    data-i18n="webview.quickReply.archive">📖 Archive</button>
-        <button class="qr-btn" id="qr-export"     data-i18n="webview.quickReply.export">🌐 Export HTML</button>
-        <button class="qr-btn" id="qr-forcespeak" data-i18n="webview.quickReply.forceSpeak">🪄 Speak as...</button>
-        <button class="qr-btn" id="qr-questflow"  data-i18n="webview.quickReply.questFlow">🗺️ Quest Flow</button>
-        <button class="qr-btn" id="qr-relations"  data-i18n="webview.quickReply.relations">🕸️ Relations</button>
-      </div>
-      <div id="input-area">
         <textarea id="free-input" rows="1" data-i18n-placeholder="webview.input.placeholder" placeholder="Free input (Ctrl+Enter to send, Enter for a new line)"></textarea>
-        <button id="mic-btn" class="glass-btn" data-i18n-title="webview.stt.title" title="Voice input">🎤</button>
+        <details id="presentation-action-tools">
+          <summary data-i18n-title="webview.shell.more" title="More actions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <div id="presentation-extra-actions">
+            <button type="button" class="qr-btn" id="note-open-btn" data-i18n="webview.shell.note">Author's note</button>
+            <button type="button" class="qr-btn" id="dice-open-btn" data-i18n="webview.shell.dice">Dice and calculator</button>
+            <button type="button" class="qr-btn" id="qr-forcespeak" data-i18n="webview.quickReply.forceSpeak">🪄 Speak as...</button>
+            <button type="button" class="qr-btn" id="qr-checkpoint" data-i18n="webview.quickReply.checkpoint">💾 Checkpoint</button>
+            <button type="button" class="qr-btn" id="qr-summary" data-i18n="webview.quickReply.summary">📝 Summary</button>
+            <button type="button" class="qr-btn" id="qr-archive" data-i18n="webview.quickReply.archive">📖 Archive</button>
+            <button type="button" class="qr-btn" id="qr-questflow" data-i18n="webview.quickReply.questFlow">🗺️ Quest Flow</button>
+            <button type="button" class="qr-btn" id="qr-relations" data-i18n="webview.quickReply.relations">🕸️ Relations</button>
+            <button type="button" class="qr-btn" id="qr-export" data-i18n="webview.quickReply.export">🌐 Export HTML</button>
+            <button type="button" class="qr-btn" id="qr-loadpack" data-i18n="webview.quickReply.loadPack">📂 Load Pack</button>
+          </div>
+        </details>
+        <button id="mic-btn" type="button" data-i18n-title="webview.stt.title" title="Voice input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button id="send-btn" data-i18n="webview.input.send">Send</button>
-        <button id="undo-btn" data-i18n="webview.input.undo" title="Undo last turn">⏪ Undo</button>
-        <button id="regen-btn" data-i18n="webview.input.regenerate" title="Regenerate last GM response">🔄</button>
-        <button id="img-btn" data-i18n-title="webview.input.imageTitle" title="Generate image for this scene">🎨</button>
       </div>
     </div>
 
@@ -331,22 +264,24 @@
     <!-- 右側：ステータスパネル -->
     <div id="status-area" role="complementary" data-i18n-aria-label="webview.responsive.statusDrawer" aria-label="Adventure Status">
       <!-- タブヘッダー -->
+      <h2 id="shell-side-title"></h2>
       <div id="status-tabs" class="tabs-header">
         <details id="presentation-tool-tabs"><summary data-i18n="webview.presentation.tools">Tools</summary></details>
         <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
         <button class="tab-btn" data-target="pane-character"><span class="tab-icon">👤</span><span class="tab-text" data-i18n="webview.tab.character">Character Profile</span></button>
         <button class="tab-btn" data-target="pane-inspector"><span class="tab-icon">🔍</span><span class="tab-text" data-i18n="webview.tab.inspector">Inspector</span></button>
         <button class="tab-btn" data-target="pane-world" id="tab-btn-world"><span class="tab-icon">🌍</span><span class="tab-text" data-i18n="webview.tab.world">World</span></button>
-        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lorebook</span></button>
         <button class="tab-btn" data-target="pane-memory"><span class="tab-icon">🧠</span><span class="tab-text" data-i18n="webview.tab.memory">Memory</span></button>
         <button class="tab-btn" data-target="pane-director"><span class="tab-icon">🎬</span><span class="tab-text" data-i18n="webview.tab.director">Director</span></button>
         <button class="tab-btn" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Party</span></button>
         <button class="tab-btn hidden" data-target="pane-vehicles" id="tab-btn-vehicles"><span class="tab-icon">🚗</span><span class="tab-text" data-i18n="webview.tab.vehicles">Vehicles</span></button>
         <button class="tab-btn" data-target="pane-ooc"><span class="tab-icon">💬</span><span class="tab-text" data-i18n="webview.tab.ooc">OOC</span></button>
+        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lorebook</span></button>
       </div>
 
       <!-- ページ 1: Adventure Status (既存のステータス・ダイス・BGM等) -->
       <div id="pane-status" class="tab-pane active">
+        <div id="narrative-resume-slot"></div>
         <!-- ステータス表示 -->
         <div id="status-content">
         <div class="status-row" id="status-row-location">
@@ -755,6 +690,7 @@
         <section id="people-panel"></section>
         <section id="world-lines-panel"></section>
         <section id="adventure-recap"></section>
+        <div id="narrative-memory-slot"></div>
         <div class="memory-toolbar">
           <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
           <select id="memory-backend-select">
@@ -1114,6 +1050,91 @@
       </div>
 
     </div>
+
+    <nav id="shell-rail" data-i18n-aria-label="webview.shell.rail" aria-label="Panels">
+      <button type="button" class="rail-btn" data-group="now" aria-controls="status-area" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg><span data-i18n="webview.shell.now">Now</span></button>
+      <button type="button" class="rail-btn" data-group="people" aria-controls="status-area" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3.4 3.4 0 0 1 0 6M18 14c2 1 3 3 3 6"/></svg><span data-i18n="webview.shell.people">People</span></button>
+      <button type="button" class="rail-btn" data-group="map" aria-controls="status-area" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span data-i18n="webview.shell.map">Map</span></button>
+      <button type="button" class="rail-btn" data-group="memory" aria-controls="status-area" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/></svg><span data-i18n="webview.shell.memory">Memories</span></button>
+      <span class="rail-gap"></span>
+      <button type="button" class="rail-btn" id="shell-look-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span data-i18n="webview.shell.look">Look</span></button>
+      <details id="header-secondary">
+        <summary id="header-secondary-toggle" class="rail-btn" data-i18n-title="webview.responsive.moreControls" title="More controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span data-i18n="webview.shell.settings">Settings</span></summary>
+        <div id="header-secondary-body">
+          <label class="presentation-switch"><span data-i18n="webview.shell.look">Look</span>
+            <select id="shell-look-select">
+              <option value="night" data-i18n="webview.shell.lookNight">Night harbor</option>
+              <option value="book" data-i18n="webview.shell.lookBook">Book page</option>
+            </select>
+          </label>
+          <label class="presentation-switch"><span data-i18n="webview.presentation.display">Display</span>
+            <select id="presentation-select" disabled>
+              <option value="story" data-i18n="webview.presentation.story">Story</option>
+              <option value="management" data-i18n="webview.presentation.management">Management</option>
+              <option value="cinematic" data-i18n="webview.presentation.cinematic">Cinematic</option>
+            </select>
+          </label>
+          <div id="locale-wrap">
+            <label for="locale-select" data-i18n="webview.locale.label">🌐 Language</label>
+            <select id="locale-select" title="Language">
+              <option value="ja">日本語</option>
+              <option value="en">English</option>
+              <option value="zh-CN">简体中文</option>
+              <option value="zh-TW">繁體中文</option>
+            </select>
+          </div>
+          <div id="quickstart-wrap">
+            <button id="quickstart-btn" class="glass-btn" title="AI Quickstart" onclick="window.LoreRelay.openQuickstart && window.LoreRelay.openQuickstart()">🚀</button>
+          </div>
+          <div id="start-hub-home-wrap">
+            <button id="start-hub-home-btn" class="glass-btn hidden" data-i18n="webview.startHub.home">Start Hub</button>
+          </div>
+          <div id="img-gen-wrap">
+            <button id="img-gen-settings-btn" class="glass-btn" data-i18n-title="webview.imageGen.open" title="Image Gen Settings">🎨</button>
+          </div>
+          <div id="game-rules-wrap">
+            <button id="game-rules-settings-btn" class="glass-btn" title="Game Rules">⚙️</button>
+          </div>
+          <div id="mod-manager-wrap">
+            <button id="mod-manager-btn" class="glass-btn" data-i18n-title="webview.modManager.open" title="MOD Manager">🧩</button>
+          </div>
+          <div id="remote-play-wrap">
+            <button id="remote-play-btn" class="glass-btn" data-i18n-title="webview.remotePlay.toggle" title="Remote Play">📱</button>
+          </div>
+          <div id="relay-toggle-wrap">
+            <button id="relay-toggle-btn" class="glass-btn" type="button" data-i18n-title="webview.relay.toggle.title" title="Antigravity Relay">Relay OFF</button>
+          </div>
+          <div id="experience-profile-wrap">
+            <button id="experience-profile-btn" class="glass-btn" title="Parlor / Campaign">🎭</button>
+          </div>
+          <div id="parlor-settings-wrap" class="profile-parlor-only">
+            <button id="parlor-settings-btn" class="glass-btn" data-i18n-title="webview.parlor.settingsTitle" title="Parlor Settings">🎛️</button>
+          </div>
+          <div id="tts-wrap">
+            <button id="tts-toggle-btn" class="glass-btn" title="Voice Narration">🔊</button>
+            <div id="tts-menu" class="tts-menu-popup hidden">
+              <h4 data-i18n="webview.tts.title">Voice Narration</h4>
+              <div class="tts-menu-row">
+                <label for="tts-enabled-cb" data-i18n="webview.tts.enabled">Enabled</label>
+                <input type="checkbox" id="tts-enabled-cb" />
+              </div>
+              <div class="tts-menu-row">
+                <label for="tts-speed-slider" data-i18n="webview.tts.speed">Speed</label>
+                <input type="range" id="tts-speed-slider" min="0.5" max="2.0" step="0.1" value="1.0" />
+                <span id="tts-speed-val">1.0x</span>
+              </div>
+              <div class="tts-menu-row">
+                <label for="tts-volume-slider" data-i18n="webview.tts.volume">Volume</label>
+                <input type="range" id="tts-volume-slider" min="0" max="1" step="0.1" value="0.8" />
+                <span id="tts-volume-val">80%</span>
+              </div>
+              <div id="tts-npc-voice-count" class="tts-menu-hint hidden"></div>
+              <p class="inline-help" data-i18n="webview.tts.helpHint">まずはこの🔊メニューで有効化するだけで十分（ブラウザの読み上げ）。edge-tts や OpenAI は任意の上級設定です。</p>
+            </div>
+          </div>
+        </div>
+      </details>
+    </nav>
   </div>
 
   <div id="remote-play-backdrop" class="img-gen-backdrop hidden"></div>

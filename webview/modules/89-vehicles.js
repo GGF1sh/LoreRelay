@@ -305,7 +305,7 @@
     window.openVehicleFromMapMarker = function openVehicleFromMapMarker(vehicleId) {
         if (!vehicleId) { return; }
         if (typeof activateStatusPane === 'function') {
-            activateStatusPane('pane-vehicles');
+            activateStatusPane('pane-vehicles', true);
         } else {
             document.getElementById('tab-btn-vehicles')?.click();
         }

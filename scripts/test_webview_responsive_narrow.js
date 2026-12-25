@@ -544,7 +544,7 @@ test('module is registered in build-webview order before bootstrap', () => {
 
 test('index.html contains drawer toggle, scrim, and header secondary disclosure', () => {
   const html = fs.readFileSync(path.join(root, 'webview', 'index.html'), 'utf8');
-  assert.ok(html.includes('id="status-drawer-toggle"'));
+  assert.ok(html.includes('id="shell-rail"'), 'the rail opens the drawer');
   assert.ok(html.includes('id="status-drawer-scrim"'));
   assert.ok(html.includes('id="header-secondary"'));
   assert.ok(html.includes('id="quickstart-btn"'));

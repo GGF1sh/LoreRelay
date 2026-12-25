@@ -1,6 +1,6 @@
 /* global T, vscode */
 (() => {
-    let view, refreshTimer, lastCount;
+    let view, refreshTimer, statusTimer, lastCount;
     const L = key => T(['webview', 'narrative', key].join('.'));
     const send = (action, extra = {}) => vscode.postMessage({ type: 'narrativeMemory', action, token: view?.token, ...extra });
     const node = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
@@ -11,7 +11,7 @@
             root = node('details'); root.id = 'narrative-memory-panel'; root.className = 'narrative-memory-panel';
             root.append(node('summary', L('title')));
             const body = node('div'); body.id = 'narrative-memory-body'; root.append(body);
-            document.getElementById('chat-log')?.before(root);
+            document.getElementById('narrative-memory-slot')?.append(root);
         }
         return root;
     }
@@ -76,7 +76,7 @@
             body.append(section);
         }
         let resume = document.getElementById('narrative-resume');
-        if (!resume) { resume = node('details'); resume.id = 'narrative-resume'; resume.className = 'narrative-memory-panel'; resume.open = true; root.before(resume); }
+        if (!resume) { resume = node('details'); resume.id = 'narrative-resume'; resume.className = 'narrative-memory-panel'; resume.open = true; document.getElementById('narrative-resume-slot')?.append(resume); }
         const isOpen = resume.open; resume.replaceChildren(node('summary', L('resume'))); resume.open = isOpen;
         resume.append(node('p', L('location') + ': ' + (view.resume?.location || L('unknown'))));
         for (const text of view.resume?.recent || []) resume.append(node('p', text));
@@ -90,9 +90,11 @@
         lastCount = count;
     }
     function status(text) {
-        let e = document.getElementById('narrative-status');
-        if (!e) { e = node('p'); e.id = 'narrative-status'; e.setAttribute('role', 'status'); shell().after(e); }
-        e.textContent = text;
+        const e = document.getElementById('narrative-status');
+        if (!e) return;
+        clearTimeout(statusTimer);
+        e.hidden = !text; e.textContent = text;
+        statusTimer = setTimeout(() => { e.hidden = true; }, 15000);
     }
     function receipt(msg) {
         if (!['shopkeeperDirectTradeResult', 'marketTravelResult', 'endDayResult'].includes(msg.type)) return;
@@ -116,7 +118,7 @@
         const msg = e.data || {};
         if (msg.type === 'narrativeMemoryView') { view = msg; draw(); }
         if (msg.type === 'narrativeMemoryError') status(msg.error);
-        if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; input.focus(); } }
+        if (msg.type === 'narrativeAuthorNote') { const input = document.getElementById('authors-note-input'); if (input) { input.value = msg.content; window.LoreRelayShell?.showNote(); } }
         if (msg.type === 'gameStateUpdate') { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => send('view'), 120); }
         if (msg.type === 'localeBundle') setTimeout(draw, 0);
         receipt(msg);

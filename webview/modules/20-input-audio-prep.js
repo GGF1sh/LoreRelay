@@ -297,16 +297,6 @@ function sendFreeInput() {
   showGmLoading();
 }
 
-// ===== 画像生成ボタン =====
-imgBtn.addEventListener('click', () => {
-  const lastGmEntry = [...messageHistory].reverse().find(m => m && m.role === 'gm' && m.id);
-  if (!lastGmEntry) {
-    addSystemMessage(T('webview.image.noTurn'));
-    return;
-  }
-  window.visualComposer.open(lastGmEntry.id);
-});
-
 // ===== ユーティリティ =====
 function scrollToBottom() {
   requestAnimationFrame(() => {
@@ -394,6 +384,8 @@ function setTurnControlsLocked(locked) {
   if (qrUndoBtn) qrUndoBtn.disabled = locked;
   const qrRetryBtn = document.getElementById('qr-retry');
   if (qrRetryBtn) qrRetryBtn.disabled = locked;
+  const forkBtn = document.getElementById('turn-fork');
+  if (forkBtn) forkBtn.disabled = locked;
   const profileBtn = document.getElementById('experience-profile-btn');
   if (profileBtn) profileBtn.disabled = locked;
   const parlorSettingsBtn = document.getElementById('parlor-settings-btn');

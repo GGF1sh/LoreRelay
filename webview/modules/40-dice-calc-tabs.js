@@ -190,7 +190,8 @@ calcInput.addEventListener('keydown', (e) => {
 });
 
 // ===== Status tab switching =====
-function activateStatusPane(targetId) {
+/** reveal: the player asked for this pane, so open the side panel if it is closed. */
+function activateStatusPane(targetId, reveal) {
   if (!targetId) { return false; }
   const targetPane = document.getElementById(targetId);
   if (!targetPane) {
@@ -233,6 +234,7 @@ function activateStatusPane(targetId) {
   if (targetId === 'pane-world') {
     vscode.postMessage({ type: 'loadWorld' });
   }
+  window.LoreRelayShell?.[reveal ? 'reveal' : 'sync']();
   return true;
 }
 
@@ -278,7 +280,7 @@ if (statusTabs) {
     const btn = e.target instanceof Element ? e.target.closest('.tab-btn') : null;
     if (!btn || !statusTabs.contains(btn)) { return; }
     e.preventDefault();
-    activateStatusPane(btn.dataset.target);
+    activateStatusPane(btn.dataset.target, true);
   });
 }
 
@@ -349,16 +351,3 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 })();
 
-// ===== クイックリプライバー横スクロール =====
-// 通常マウスホイール（縦）をクイックリプライバーの横スクロールに変換
-(function initQuickReplyBarScroll() {
-  const bar = document.getElementById('quick-reply-bar');
-  if (!bar) { return; }
-
-  bar.addEventListener('wheel', (e) => {
-    if (e.deltaY !== 0) {
-      e.preventDefault();
-      bar.scrollLeft += e.deltaY * 0.8;
-    }
-  }, { passive: false });
-})();

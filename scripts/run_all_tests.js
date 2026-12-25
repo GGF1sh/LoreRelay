@@ -51,6 +51,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_narrative_memory_host.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_gameplay_funds_webview.js' },
     { category: 'unit', file: 'test_gm_narrative_display.js' },
+    { category: 'unit', file: 'test_story_shell.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_browser_setup.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_browser_adventure.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_player_lab_decision.js', consumesCompiledOutput: true },

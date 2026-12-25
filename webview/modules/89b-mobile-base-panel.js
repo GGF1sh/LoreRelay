@@ -61,7 +61,7 @@
 
     function openMobileBaseInteriorView(mapMode) {
         if (typeof activateStatusPane === 'function') {
-            activateStatusPane('pane-world');
+            activateStatusPane('pane-world', true);
         } else {
             document.getElementById('tab-btn-world')?.click();
         }

@@ -1159,7 +1159,10 @@ window.addEventListener('message', (event) => {
     const msgDiv = document.getElementById(`msg-${msg.id}`);
     if (msgDiv) {
       const bodyEl = msgDiv.querySelector('.msg-body');
-      if (bodyEl) { bodyEl.textContent = msg.content; }
+      if (bodyEl) {
+        bodyEl.textContent = msg.content;
+        if (msgDiv.classList.contains('gm')) { bodyEl.innerHTML = markSpokenLines(bodyEl.innerHTML); }
+      }
     }
     const entry = messageHistory.find((m) => m.id === msg.id);
     if (entry) { applyEntryEdit(entry, msg.content); }

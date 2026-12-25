@@ -6,7 +6,6 @@
   let preset = 'story';
   const selector = document.getElementById('presentation-select');
   const action = document.getElementById('primary-action-btn');
-  const detailsToggle = document.getElementById('presentation-details-btn');
   const historyToggle = document.getElementById('presentation-history-btn');
   const log = document.getElementById('chat-log');
   let world = null;
@@ -47,21 +46,18 @@
     ].filter(Boolean).join('  ·  ') : '';
     if (context.textContent !== text) context.textContent = text;
     if (context.hidden === Boolean(text)) context.hidden = !text;
-    detailsToggle.setAttribute('aria-expanded', document.body.classList.contains('presentation-details-open') ? 'true' : 'false');
     historyToggle.setAttribute('aria-expanded', document.body.classList.contains('presentation-history-open') ? 'true' : 'false');
   }
   selector.addEventListener('change', () => {
     sync();
     if (!scope || selector.disabled) { selector.value = preset; return; }
     apply(selector.value);
+    window.LoreRelayShell?.followPresentation(preset);
     vscode.postMessage({ type: 'setUiPresentation', scope, preset });
   });
   action.addEventListener('click', () => {
     sync();
     if (!selector.disabled && !action.disabled && !action.hidden && typeof openPlayerActionHub === 'function') { openPlayerActionHub(action); sync(); }
-  });
-  detailsToggle.addEventListener('click', () => {
-    document.body.classList.toggle('presentation-details-open'); sync();
   });
   historyToggle.addEventListener('click', () => {
     document.body.classList.toggle('presentation-history-open'); sync();
@@ -70,10 +66,6 @@
     if (event.key !== 'Escape') return;
     const menu = event.target.closest?.('#header-secondary[open], #presentation-action-tools[open], #presentation-tool-tabs[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); event.preventDefault(); }
-    else if (preset === 'cinematic' && document.body.classList.contains('presentation-details-open')
-      && document.getElementById('status-area').contains(event.target)) {
-      document.body.classList.remove('presentation-details-open'); detailsToggle.focus(); sync();
-    }
   });
   window.addEventListener('message', ({ data: message }) => {
     if (message?.type === 'worldView') { world = message; queueMicrotask(sync); }
@@ -91,11 +83,10 @@
   // Keep existing IDs and listeners; the tab click delegation still owns both groups.
   const tabs = document.getElementById('status-tabs');
   const tools = document.getElementById('presentation-tool-tabs');
-  for (const id of ['pane-inspector', 'pane-director']) {
+  for (const id of ['pane-lorebook', 'pane-inspector', 'pane-director']) {
     const button = tabs?.querySelector(`[data-target="${id}"]`);
     if (button) tools.appendChild(button);
   }
-  const extra = document.getElementById('presentation-extra-actions');
   document.querySelectorAll('#header-secondary-body button').forEach(button => {
     if (button.textContent.trim().length <= 3 && button.title) {
       const refreshLabel = () => {
@@ -111,9 +102,6 @@
       new MutationObserver(refreshLabel).observe(button, { attributes: true, attributeFilter: ['title'], childList: true, subtree: true });
     }
   });
-  for (const id of ['qr-summary', 'qr-genimage', 'qr-loadpack', 'qr-archive', 'qr-export', 'qr-forcespeak', 'qr-questflow', 'qr-relations', 'undo-btn', 'regen-btn', 'img-btn']) {
-    const button = document.getElementById(id); if (button) extra.appendChild(button);
-  }
   const demo = document.getElementById('start-hub-demo-options');
   const resume = document.getElementById('start-hub-resume-row');
   if (resume) document.getElementById('start-hub').prepend(resume);

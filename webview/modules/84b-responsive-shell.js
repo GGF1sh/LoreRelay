@@ -165,6 +165,7 @@ function lrShellApplyDom() {
     }
   }
   lrShellSyncToggle();
+  window.LoreRelayShell?.sync();
 }
 
 function lrShellOpenDrawer(opts) {
@@ -183,7 +184,7 @@ function lrShellCloseDrawer(opts) {
   lrShellState.drawerOpen = false;
   lrShellApplyDom();
   if (!wasOpen) { return; }
-  const { toggle } = lrShellEls();
+  const toggle = lrShellEls().toggle || window.LoreRelayShell?.railButton();
   if (opts && opts.focus === false) { return; }
   if (toggle && typeof toggle.focus === 'function' && !toggle.hidden) {
     try { toggle.focus({ preventScroll: true }); } catch { toggle.focus(); }

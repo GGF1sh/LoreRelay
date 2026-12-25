@@ -156,7 +156,7 @@ import {
     isGmBridgeBusy
 } from './gmBridgeRunner';
 import { isParlorMode, isInWorldMode, getExperienceProfile, onExperienceProfileChanged } from './experience';
-import { createUiPresentationStore } from './uiPresentationCore';
+import { createUiPresentationStore, normalizeUiShell } from './uiPresentationCore';
 import {
     initParlorBridge,
     handleParlorPlayerInput,
@@ -363,6 +363,7 @@ let bgmWatcher: vscode.FileSystemWatcher | undefined;
 let sfxWatcher: vscode.FileSystemWatcher | undefined;
 let extensionContext: vscode.ExtensionContext | undefined;
 let uiPresentation: ReturnType<typeof createUiPresentationStore> | undefined;
+const UI_SHELL_KEY = 'uiShell.v1';
 let modManagerHost: ModManagerHost | undefined;
 let openRouterSettingsWarningShown = false;
 const deterministicWorkspaceMutationGate = createDeterministicWorkspaceMutationGate();
@@ -463,6 +464,10 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     if (message.type === 'worldGenesisPresetSave') { await saveWorldGenesisUserPreset(message); return; }
     if (message.type === 'visualComposer') { await visualComposerHandle(message, panel); return; }
     if (message.type === 'getUiPresentation') { uiPresentation?.send(); return; }
+    if (message.type === 'setUiShell') {
+        await extensionContext?.globalState.update(UI_SHELL_KEY, normalizeUiShell(message));
+        return;
+    }
     if (message.type === 'setUiPresentation') {
         try { await uiPresentation?.set(message); } catch { uiPresentation?.send(); }
         return;
@@ -652,6 +657,7 @@ export function activate(context: vscode.ExtensionContext) {
         const genesisAssetBaseUri = panel.webview.asWebviewUri(vscode.Uri.file(webviewPath)).toString();
         const nonce = getNonce();
 
+        const shell = normalizeUiShell(extensionContext?.globalState.get(UI_SHELL_KEY));
         html = renderWebviewHtml(html, {
             styleUri,
             scriptUri,
@@ -660,6 +666,8 @@ export function activate(context: vscode.ExtensionContext) {
             genesisAssetBaseUri,
             cspSource: panel.webview.cspSource,
             nonce,
+            shellLook: shell.look,
+            shellSide: shell.side,
         });
 
         panel.webview.html = html;

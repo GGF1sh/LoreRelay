@@ -1280,12 +1280,13 @@ export function quarantineRetainedTurnResult(workspacePath: string, reason: stri
     return quarantinePath;
 }
 
-/** Every reply that was put aside, the oldest first. */
-export function listQuarantinedTurnResults(workspacePath: string): string[] {
+/** Every reply that was put aside since then, the oldest first. */
+export function listQuarantinedTurnResults(workspacePath: string, since = 0): string[] {
     const dir = getAcceptedTurnRuntimeDir(workspacePath);
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir)
         .flatMap((name) => { const m = /^turn_result\..+\.(\d+)\.quarantined\.json$/.exec(name); return m ? [{ name, at: Number(m[1]) }] : []; })
+        .filter(({ at }) => at >= since)
         .sort((a, b) => a.at - b.at)
         .map(({ name }) => path.join(dir, name));
 }

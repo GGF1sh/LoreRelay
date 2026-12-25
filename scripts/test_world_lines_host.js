@@ -188,9 +188,8 @@ const current = () => store.loadIndex(ws).current;
     result('r2', '鐘がやむ。');
     lock(from => fs.readFileSync(from, 'utf8').includes('城の中'));
     try { assert.ok(await act('switch', { line: origin })); } finally { fs.renameSync = rename; }
-    assert.ok(fs.existsSync(file('turn_result.json')), logged.join('\n'));
-    outcome = await answered();
-    assert.equal(outcome.accepted, true, JSON.stringify(outcome)); assert.equal(entries().at(-1).content, '鐘がやむ。');
+    await sync.sendCurrentState(); await recording;
+    assert.equal(entries().at(-1).content, '鐘がやむ。', logged.join('\n'));
 
     // ── Not even the old story could be put back: the change is finished at the next start, past its own mark ──
     lock(() => true); const remove = fs.rmSync;
@@ -262,8 +261,9 @@ const current = () => store.loadIndex(ws).current;
     lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
     try { assert.ok(await act('fork', { entryId: 'g1' })); } finally { fs.renameSync = rename; }
     assert.equal(offers(), sofar, 'nothing to ask: ' + said.slice(-3).join('\n'));
-    outcome = await answered();
-    assert.equal(outcome.accepted, true, JSON.stringify(outcome) + logged.slice(-3).join('\n')); assert.equal(entries().at(-1).content, outside);
+    // No watcher has to notice the file for that.
+    await sync.sendCurrentState(); await recording;
+    assert.equal(entries().at(-1).content, outside, logged.slice(-3).join('\n'));
     // The same file is no news once it was accepted.
     assert.ok(fs.existsSync(file('turn_result.json')));
     lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
@@ -276,13 +276,27 @@ const current = () => store.loadIndex(ws).current;
     assert.ok(early); assert.equal((await early).accepted, false);
     assert.deepEqual(ids(), ['u1', 'g1']); assert.equal(store.loadIndex(ws).lines.length, 2);
     assert.equal(offers(), sofar + 1, 'the player is asked'); assert.ok(!fs.existsSync(file('turn_result.json')));
+    // Nor one that comes when the files are changed and only the screen is still to be told.
+    const aside = store.loadIndex(ws).lines[1].id; early = undefined;
+    onPost = (m) => { if (!early && m.type === 'gameStateUpdate' && !store.readPending(ws)) { result('w2b', '間の悪い返事。'); early = sync.processTurnResultFileAtForTests(file('turn_result.json')); } };
+    try { await act('switch', { line: store.loadIndex(ws).lines[0].id }); } finally { onPost = undefined; }
+    assert.equal((await early).accepted, false); assert.notEqual(entries().at(-1).content, '間の悪い返事。');
+    assert.equal(offers(), sofar + 2, 'the player is asked'); assert.ok(!fs.existsSync(file('turn_result.json')));
+    // The game was closed after the change was made, but before anybody looked for a reply.
+    const leaving = store.noteLeaving(ws);
+    result('w2c', '閉じる前の返事。'); guard.quarantineRetainedTurnResult(ws, 'world-line-change');
+    write('.text-adventure/worldlines/leaving.json', { ...leaving, line: aside });
+    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 3, 'the player is asked at the next start');
+    assert.equal(store.readLeaving(ws), undefined);
+    assert.equal(await host.finishWorldLineChange(), true); assert.equal(offers(), sofar + 3, 'once');
     // The same on a plain change of lines, and the player lets it in.
+    assert.equal(await act('fork', { entryId: 'g1' }), undefined);
     result('w3', '岬の返事。');
     answer = (_text, [use]) => use;
     await act('switch', { line: store.loadIndex(ws).lines[0].id });
     for (let i = 0; i < 100 && entries().at(-1).content !== '岬の返事。'; i += 1) await new Promise(r => setTimeout(r, 20));
     answer = undefined;
-    assert.equal(offers(), sofar + 2); assert.equal(entries().at(-1).content, '岬の返事。'); assert.equal(entries().length, 10);
+    assert.equal(offers(), sofar + 4); assert.equal(entries().at(-1).content, '岬の返事。'); assert.equal(entries().length, 10);
     await sync.sendCurrentState(); await recording;
 
     // ── A chat outside still knows what was taken back ──
@@ -328,7 +342,9 @@ const current = () => store.loadIndex(ws).current;
     for (const f of ['.git', 'old-lines', 'older-lines', '.text-adventure/worldlines', '.text-adventure/checkpoints']) fs.rmSync(file(f), { recursive: true, force: true, maxRetries: 5 });
     await act('view');
     const main = current();
-    const story = () => JSON.stringify([ids(), read('game_history.json').map(e => e.id), sync.getGameEntryHistory().map(e => e.id)]);
+    // The reply that was waiting may have joined the story it was meant for.
+    const known = (list) => list.map(e => e.id).filter(id => !id.startsWith('waiting'));
+    const story = () => JSON.stringify([known(entries()), known(read('game_history.json')), known(sync.getGameEntryHistory())]);
     const tale = (list) => JSON.stringify([list, list, list]);
     assert.equal(await act('fork', { entryId: 'g2' }), undefined, logged.join('\n'));
     const second = current(); await turn(9, '塔に登る', '塔の上。');
@@ -356,31 +372,26 @@ const current = () => store.loadIndex(ws).current;
                 fs.cpSync(start, ws, { recursive: true });
                 guard.resetAcceptedTurnReplayGuardForTests(); sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
                 const left = story();
-                let calls = 0, hitOn = ''; hit = false;
+                let calls = 0; hit = false; offered = offers();
                 for (const k of Object.keys(real)) fs[k] = (...args) => {
                     if (!String(args[0]).startsWith(ws)) return real[k](...args);
                     calls += 1;
-                    if (calls === n || (forGood && calls > n)) { hit = true; hitOn = `${k} ${path.basename(String(args[0]))}`; throw Object.assign(new Error('fault'), { code: 'EFAULT' }); }
+                    if (calls === n || (forGood && calls > n)) { hit = true; throw Object.assign(new Error('fault'), { code: 'EFAULT' }); }
                     return real[k](...args);
                 };
                 try { await job().catch(() => undefined); await recording; } finally { Object.assign(fs, real); }
                 const at = `${name} ${forGood ? 'cut off' : 'fault'} ${n}`;
                 assert.equal(replies().length, 1, at + ' the reply that was waiting');
-                // Everything ended well in one go, and the reply itself was not what could not be moved.
-                const calm = !forGood && !store.isBeingChanged(ws) && !guard.getAcceptedTurnRestoreRepairLatchOutcome(ws) && !hitOn.startsWith('renameSync turn_result.');
-                const asked = offers() > offered; offered = offers();
                 assert.equal(await host.finishWorldLineChange(), true, at + logged.slice(-3).join('\n'));
                 sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
                 const now = story(), index = store.loadIndex(ws);
                 assert.ok(now === left || now === ends[name], `${at}: ${now}`);
                 assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, at); assert.equal(store.readPending(ws), undefined, at);
                 assert.equal(index.current === main, now === left, at);
-                if (calm && now !== left) assert.ok(asked, at + ' the player is asked');
-                if (calm && now === left) {
-                    const reply = await answered();
-                    assert.equal(reply.accepted, true, at + JSON.stringify(reply)); assert.equal(entries().at(-1).content, WAIT, at);
-                    back += 1;
-                }
+                // Wherever it was cut off: in its own story the reply is there, in another one the player was asked.
+                await answered();
+                if (now === left) { back += 1; assert.equal(entries().filter(e => e.content === WAIT).length, 1, at + ' handed back ' + logged.slice(-3).join('\n')); }
+                else { assert.ok(offers() > offered, at + ' the player is asked'); assert.equal(entries().filter(e => e.content === WAIT).length, 0, at); }
                 result(`after${tried}`, '続き。');
                 const next = await answered();
                 assert.equal(next.accepted, true, at + JSON.stringify(next)); assert.equal(entries().at(-1).content, '続き。', at);

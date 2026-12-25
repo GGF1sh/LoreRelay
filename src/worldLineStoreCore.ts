@@ -450,9 +450,28 @@ export function finishPending(ws: string, ready?: () => void): boolean {
     return true;
 }
 /** No reply may be let in while this is so. */
-export function isBeingChanged(ws: string): boolean { return fs.existsSync(dir(ws, 'pending.json')); }
+export function isBeingChanged(ws: string): boolean { return held.has(ws) || fs.existsSync(dir(ws, 'pending.json')); }
+const held = new Set<string>();
+export function holdReplies(ws: string, hold: boolean): void { if (hold) held.add(ws); else held.delete(ws); }
 /** The line has been filled. */
 export function clearReturnPoint(ws: string): void { fs.rmSync(dir(ws, 'pending.json'), { force: true }); }
+
+// ── The story that is being left ──
+// A reply that comes meanwhile was meant for it. Still there at the next start: nobody has looked for such a reply yet.
+export interface Leaving { at: number; line?: string }
+const leavingFile = (ws: string): string => dir(ws, 'leaving.json');
+export function noteLeaving(ws: string): Leaving {
+    const leaving = { at: Date.now(), line: currentLineId(ws) };
+    try { writeAtomic(leavingFile(ws), JSON.stringify(leaving)); } catch (e) { console.warn('[LoreRelay] World lines:', e); }
+    return leaving;
+}
+export function readLeaving(ws: string): Leaving | undefined {
+    try {
+        const { at, line } = JSON.parse(fs.readFileSync(leavingFile(ws), 'utf8'));
+        return typeof at === 'number' ? { at, line: isWorldLineId(line) ? line : undefined } : undefined;
+    } catch { return undefined; }
+}
+export function forgetLeaving(ws: string): void { fs.rmSync(leavingFile(ws), { force: true }); }
 
 // ── A prompt that was copied for a GM outside ──
 // Nobody waits for its reply, and the reply does not say which story it is for. So the line it was copied in is remembered.

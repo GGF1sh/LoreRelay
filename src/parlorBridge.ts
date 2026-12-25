@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { runConnectedGmChat } from './gmConnectionHost';
+import { turnEnd } from './gmStatus';
 import { t, getConfiguredLocale } from './i18n';
 import {
     getActiveCharacterId,
@@ -255,7 +256,7 @@ async function invokeParlorByProfile(prompt: string, profile: ConnectionProfile)
             return result;
         } finally {
             const canceled = consumeGmBridgeCancellationRequest();
-            deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', success, canceled });
+            deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(success), canceled });
         }
     }
     if (profile.provider === 'vscode-lm') {

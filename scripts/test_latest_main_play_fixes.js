@@ -175,7 +175,8 @@ async function testCancellationLifecycle() {
         const failedParlor = await gm.invokeParlorVscodeLm('next request');
         assert.strictEqual(failedParlor.ok, false);
         assert(errors.some((message) => message.includes('ordinary failure')), 'next Parlor failure is not suppressed');
-        assert.deepStrictEqual(messages[messages.length - 1], { type: 'gmEnd', success: false });
+        assert.deepStrictEqual(messages[messages.length - 1], { type: 'gmEnd', success: false,
+            failure: { kind: 'unknown', detail: 'vscode-lm error: ordinary failure' } });
     } finally {
         restore();
     }
@@ -339,9 +340,9 @@ function testPlayerFacingContracts() {
 
     const bootstrap = read('webview/modules/90-bootstrap.js');
     assert(bootstrap.includes("presentationText"));
-    assert(bootstrap.includes("vscode.postMessage({ type: 'freeInput', text: template, presentationText, entryId })"));
+    assert(bootstrap.includes("window.gmLastSend = { type: 'freeInput', text: template, presentationText, entryId }"));
     assert(!bootstrap.includes('freeInput.value = template'));
-    assert(bootstrap.includes('hideGmLoading(msg.canceled ? true : msg.success)'));
+    assert(bootstrap.includes('hideGmLoading(msg.canceled ? true : msg.success, msg.failure)'));
 }
 
 function testScenarioAndMediaDefaults() {

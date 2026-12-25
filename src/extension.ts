@@ -127,6 +127,8 @@ import {
 } from './gameStateSync';
 import { ensureAcceptedTurnScope, loadExistingAcceptedTurnScope } from './acceptedTurnReplayGuard';
 import { initializeGmConnectionHost } from './gmConnectionHost';
+import { clearGmFailure, initializeGmStatus, noteGmFailure, turnEnd } from './gmStatus';
+import { chooseGm, currentGmStatus } from './gmChooser';
 import { initTurnResultFallback } from './turnResultFallback';
 import { isValidEntryId } from './entryId';
 import { decideUnansweredPlayerInput } from './playerInputEntryCore';
@@ -464,10 +466,13 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     if (message.type === 'worldGenesisPresetSave') { await saveWorldGenesisUserPreset(message); return; }
     if (message.type === 'visualComposer') { await visualComposerHandle(message, panel); return; }
     if (message.type === 'getUiPresentation') { uiPresentation?.send(); return; }
+    if (message.type === 'getGmStatus') { sendGmStatus(); return; }
     if (message.type === 'openSettingsTarget') {
-        // Two fixed destinations; the page never names a command.
+        // A few fixed destinations; the page never names a command.
         const target = (message as { target?: unknown }).target;
         if (target === 'aiConnection') { void vscode.commands.executeCommand('textadventure.openAiConnection'); }
+        else if (target === 'gm') { void chooseGm().then(sendGmStatus); }
+        else if (target === 'folder') { void vscode.commands.executeCommand('vscode.openFolder'); }
         else if (target === 'vscode') { void vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionContext?.extension.id}`); }
         return;
     }
@@ -489,6 +494,7 @@ function getPanel(): vscode.WebviewPanel | undefined {
 
 export function activate(context: vscode.ExtensionContext) {
     registerActionRecorder(context);
+    initializeGmStatus(context.workspaceState);
     initializeGmConnectionHost(context, deterministicWorkspaceMutationGate, () => activeGameplayMutationLease);
     registerPlayerAgent(context, deterministicWorkspaceMutationGate);
     extensionInstallationPath = context.extensionPath;
@@ -1006,6 +1012,9 @@ export function activate(context: vscode.ExtensionContext) {
                 }
                 sendRelayModeStatus();
             }
+            if (['gmBridge.provider', 'grokBridge.enabled', 'antigravityRelay.enabled'].some(key => e.affectsConfiguration(`textAdventure.${key}`))) {
+                sendGmStatus();
+            }
             if (e.affectsConfiguration('textAdventure.debug.combatDevTools')) {
                 // Re-broadcast so the QA lane shows/hides the authoring tools
                 // immediately instead of waiting for the panel to be reopened.
@@ -1160,6 +1169,10 @@ async function toggleRemotePlay(start?: boolean): Promise<void> {
         const message = e instanceof Error ? e.message : String(e);
         vscode.window.showErrorMessage(t('extension.error.remotePlayFailed', { message }));
     }
+}
+
+function sendGmStatus(): void {
+    panel?.webview.postMessage({ type: 'gmStatus', status: currentGmStatus() });
 }
 
 function sendLocaleBundle(): void {
@@ -1424,7 +1437,8 @@ async function handlePlayerInput(
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         vscode.window.showErrorMessage(`LoreRelay: ${reason}`);
-        panel?.webview.postMessage({ type: 'gmEnd', success: false });
+        noteGmFailure(getWorkspacePath() ? 'unknown' : 'folder', reason);
+        panel?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
     } finally {
         // Dispatch normally consumes cancellation before deciding whether to
         // fall back. This is the final guard for pre-dispatch/debug exits.
@@ -1448,7 +1462,11 @@ async function handleAcceptedPlayerInput(
     let trimmed = initialText;
 
     // This guard deliberately precedes Parlor/InWorld/provider branches.
-    if (!(await requireModCanonicalMutationAllowed())) return;
+    if (!(await requireModCanonicalMutationAllowed())) {
+        noteGmFailure('blocked');
+        panel?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
+        return;
+    }
 
     if (isParlorMode()) {
         await handleParlorPlayerInput(trimmed);
@@ -1611,6 +1629,7 @@ async function handleAcceptedPlayerInput(
 
                 const turnBefore = latestGmTurnId();
                 const ok = await invokeGmBridge(actionForGm, diceResult.ledger);
+                sendGmStatus();
                 if (!ok) {
                     if (consumeGmBridgeCancellationRequest()) {
                         return;
@@ -3168,31 +3187,22 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         handleRunQuickstart: async (prompt: string, overwrite: boolean) => {
             clearRelayRequestForCurrentWorkspace('scenario-load');
             const { runQuickstart } = await import('./quickstartRunner');
-            const result = await runQuickstart(prompt, overwrite);
+            clearGmFailure();
+            let result = await runQuickstart(prompt, overwrite);
+            if (result.error === 'ALREADY_EXISTS') {
+                const yes = t('extension.quickstart.replace');
+                const answer = await vscode.window.showWarningMessage(t('extension.quickstart.exists'), { modal: true }, yes);
+                result = answer === yes ? await runQuickstart(prompt, true) : { success: false, error: 'CANCELED' };
+            }
+            const failure = turnEnd(result.success).failure;
             if (result.success) {
-                vscode.window.showInformationMessage('Quickstart generation complete! Reloading...');
-                sendCurrentState(1, false);
+                await sendCurrentState(1, true);
                 pushScenarioDirectorToWebview();
                 pushWorldViewToWebview();
-            } else if (result.error === 'ALREADY_EXISTS') {
-                const ans = await vscode.window.showWarningMessage(
-                    'Workspace already contains a world_forge.json or character.json. Overwrite?',
-                    'Yes', 'Cancel'
-                );
-                if (ans === 'Yes') {
-                    const res2 = await runQuickstart(prompt, true);
-                    if (res2.success) {
-                        vscode.window.showInformationMessage('Quickstart generation complete! Reloading...');
-                        sendCurrentState(1, false);
-                        pushScenarioDirectorToWebview();
-                        pushWorldViewToWebview();
-                    } else {
-                        vscode.window.showErrorMessage(`Quickstart failed: ${res2.error}`);
-                    }
-                }
-            } else {
-                vscode.window.showErrorMessage(`Quickstart failed: ${result.error}`);
+            } else if (result.error !== 'CANCELED' && !failure) {
+                vscode.window.showErrorMessage(t('extension.quickstart.failed', { message: result.error ?? '' }));
             }
+            panel?.webview.postMessage({ type: 'quickstartEnd', success: result.success, canceled: result.error === 'CANCELED', failure });
         },
         handleGenesisApplyProfile,
         handleGenesisGenerateImage,

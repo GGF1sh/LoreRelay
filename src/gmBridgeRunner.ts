@@ -5,6 +5,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { cancelGmConnection, isGmConnectionBusy, runConnectedGmCandidate } from './gmConnectionHost';
 import { formatGmConnectionError, type ConnectedGmProvider } from './gmConnectionCore';
+import { gmFailureKind, type GmFailureKind } from './gmStatusCore';
+import { clearGmFailure, gmFailureWaiting, noteGmFailure, recordGmTurn, turnEnd } from './gmStatus';
 import { spawn, ChildProcess } from 'child_process';
 import { t, getConfiguredLocale } from './i18n';
 import {
@@ -149,6 +151,12 @@ function clearDiceLedgerIfPending(): void {
     } catch (e) {
         console.warn('[gmBridge] Failed to clear dice_ledger after GM failure', e);
     }
+}
+
+/** For the page's notice and, for people who are not looking at it, the usual VS Code message. */
+function tellGmFailure(kind: GmFailureKind, detail: string): void {
+    noteGmFailure(kind, detail);
+    void vscode.window.showErrorMessage(detail);
 }
 
 function handleGmBridgeFailure(): void {
@@ -554,7 +562,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
 
     const cwd = getWorkspacePath();
     if (!cwd) {
-        vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         return false;
     }
 
@@ -607,7 +615,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
             vscode.window.setStatusBarMessage('');
             notifyRemoteGmBusy(false);
             if (!gmCancellationRequested) {
-                getPanel()?.webview.postMessage({ type: 'gmEnd', success });
+                getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(success) });
             }
             resolve(success);
         };
@@ -633,7 +641,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
             channel.appendLine(`\n[Error: ${err.message}]`);
             finishGmRun(prevGmState, playerAction, false);
             handleGmBridgeFailure();
-            vscode.window.showErrorMessage(t('extension.error.grokFailed', { message: err.message }));
+            tellGmFailure('start', t('extension.error.grokFailed', { message: err.message }));
             finishGrok(false);
         });
 
@@ -649,7 +657,7 @@ async function invokeGrokBridge(playerAction: string): Promise<boolean> {
                 finishGmRun(prevGmState, playerAction, false);
                 handleGmBridgeFailure();
                 if (!gmCancellationRequested) {
-                    vscode.window.showWarningMessage(
+                    tellGmFailure('unknown',
                         t('extension.warning.grokExit', { code: String(code ?? 'unknown') })
                     );
                 }
@@ -670,7 +678,7 @@ async function invokeLocalLlmBridge(
 
     const scriptPath = resolveGmBridgeScript(scriptName);
     if (!scriptPath) {
-        vscode.window.showErrorMessage(
+        tellGmFailure('start',
             t('extension.error.scriptNotFound', { script: scriptName })
         );
         return false;
@@ -678,7 +686,7 @@ async function invokeLocalLlmBridge(
 
     const cwd = getWorkspacePath();
     if (!cwd) {
-        vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         return false;
     }
 
@@ -704,7 +712,7 @@ async function invokeLocalLlmBridge(
         const model = config.get<string>('gmBridge.openRouter.model', '').trim();
         if (!openRouterApiKey) {
             safeUnlinkPlayerActionFile(actionFile);
-            vscode.window.showErrorMessage(t('extension.error.openRouterKeyMissing'));
+            tellGmFailure('login', t('extension.error.openRouterKeyMissing'));
             return false;
         }
         if (model) { args.push('--model', model); }
@@ -754,7 +762,7 @@ async function invokeLocalLlmBridge(
             vscode.window.setStatusBarMessage('');
             notifyRemoteGmBusy(false);
             if (!gmCancellationRequested) {
-                getPanel()?.webview.postMessage({ type: 'gmEnd', success: code === 0 });
+                getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(code === 0) });
             }
             channel.appendLine(`\n[${provider} exited with code ${code ?? 'unknown'}]`);
 
@@ -770,7 +778,7 @@ async function invokeLocalLlmBridge(
                 finishGmRun(prevGmState, playerAction, false);
                 handleGmBridgeFailure();
                 if (!gmCancellationRequested) {
-                    vscode.window.showWarningMessage(
+                    tellGmFailure('unknown',
                         t('extension.warning.localExit', { provider, code: String(code ?? 'unknown') })
                     );
                 }
@@ -782,7 +790,7 @@ async function invokeLocalLlmBridge(
             channel.appendLine(`\n[Error: ${err.message}]`);
             finishGmRun(prevGmState, playerAction, false);
             handleGmBridgeFailure();
-            vscode.window.showErrorMessage(t('extension.error.gmBridgeFailed', { provider, message: err.message }));
+            tellGmFailure('start', t('extension.error.gmBridgeFailed', { provider, message: err.message }));
             finishGm(null);
         });
 
@@ -804,13 +812,13 @@ async function invokeCustomGmBridge(playerAction: string): Promise<boolean> {
     const config = vscode.workspace.getConfiguration('textAdventure');
     const executable = config.get<string>('gmBridge.command', '').trim();
     if (!executable) {
-        vscode.window.showErrorMessage(t('extension.error.gmCommandUnset'));
+        tellGmFailure('unset', t('extension.error.gmCommandUnset'));
         return false;
     }
 
     const cwd = getWorkspacePath();
     if (!cwd) {
-        vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         return false;
     }
 
@@ -843,7 +851,7 @@ async function invokeCustomGmBridge(playerAction: string): Promise<boolean> {
             vscode.window.setStatusBarMessage('');
             notifyRemoteGmBusy(false);
             if (!gmCancellationRequested) {
-                getPanel()?.webview.postMessage({ type: 'gmEnd', success });
+                getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(success) });
             }
             resolve(success);
         };
@@ -866,7 +874,7 @@ async function invokeCustomGmBridge(playerAction: string): Promise<boolean> {
             channel.appendLine(`\n[Error: ${err.message}]`);
             finishGmRun(prevGmState, playerAction, false);
             handleGmBridgeFailure();
-            vscode.window.showErrorMessage(t('extension.error.gmCommandFailed', { message: err.message }));
+            tellGmFailure('start', t('extension.error.gmCommandFailed', { message: err.message }));
             finishGm(false);
         });
 
@@ -881,7 +889,7 @@ async function invokeCustomGmBridge(playerAction: string): Promise<boolean> {
                 finishGmRun(prevGmState, playerAction, false);
                 handleGmBridgeFailure();
                 if (!gmCancellationRequested) {
-                    vscode.window.showWarningMessage(t('extension.warning.gmCommandExit', { code: String(code ?? 'unknown') }));
+                    tellGmFailure('unknown', t('extension.warning.gmCommandExit', { code: String(code ?? 'unknown') }));
                 }
                 finishGm(false);
             }
@@ -993,7 +1001,7 @@ function endParlorLmSpinner(success: boolean): void {
     const { getPanel } = requireDeps();
     vscode.window.setStatusBarMessage('');
     notifyRemoteGmBusy(false);
-    getPanel()?.webview.postMessage({ type: 'gmEnd', success });
+    getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(success) });
 }
 
 function buildParlorVscodeLmSelector(
@@ -1035,7 +1043,7 @@ export async function invokeParlorVscodeLm(
     notifyRemoteGmBusy(true);
     vscode.window.setStatusBarMessage(t('extension.status.gmProcessing'), 0);
     if (!wsPath) {
-        vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         endParlorLmSpinner(false);
         return { ok: false, text: '' };
     }
@@ -1055,9 +1063,7 @@ export async function invokeParlorVscodeLm(
         return { ok: false, text: '' };
     }
     if (!models.length) {
-        vscode.window.showErrorMessage(
-            'vscode-lm: AI モデルが見つかりません。GitHub Copilot / Claude Code 等の拡張機能をインストールしてサインインしてください。'
-        );
+        tellGmFailure('start', t('extension.error.noVscodeModel'));
         endParlorLmSpinner(false);
         return { ok: false, text: '' };
     }
@@ -1090,8 +1096,8 @@ export async function invokeParlorVscodeLm(
         const msg = err instanceof Error ? err.message : String(err);
         channel.appendLine(`\n[parlor vscode-lm error: ${msg}]`);
         if (!gmCancellationRequested) {
+            tellGmFailure('unknown', `vscode-lm error: ${msg}`);
             endParlorLmSpinner(false);
-            vscode.window.showErrorMessage(`vscode-lm error: ${msg}`);
         }
         return { ok: false, text: '' };
     } finally {
@@ -1107,7 +1113,7 @@ async function invokeVscodeLmBridge(playerAction: string, isContinuation: boolea
     const { getPanel } = requireDeps();
     const wsPath = getWorkspacePath();
     if (!wsPath) {
-        vscode.window.showWarningMessage(t('extension.error.workspaceRequired'));
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         return false;
     }
 
@@ -1123,9 +1129,7 @@ async function invokeVscodeLmBridge(playerAction: string, isContinuation: boolea
 
     const models = await vscode.lm.selectChatModels(Object.keys(selector).length ? selector : {});
     if (!models.length) {
-        vscode.window.showErrorMessage(
-            'vscode-lm: AI モデルが見つかりません。GitHub Copilot / Claude Code / Codex 等の拡張機能をインストールしてサインインしてください。'
-        );
+        tellGmFailure('start', t('extension.error.noVscodeModel'));
         return false;
     }
     const model = models[0];
@@ -1194,7 +1198,7 @@ async function invokeVscodeLmBridge(playerAction: string, isContinuation: boolea
         finishGmRun(prevGmState, playerAction, true);
         vscode.window.setStatusBarMessage('');
         notifyRemoteGmBusy(false);
-        getPanel()?.webview.postMessage({ type: 'gmEnd', success: true });
+        getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(true) });
         vscode.window.showInformationMessage('GM (vscode-lm): Done');
         return true;
 
@@ -1205,8 +1209,8 @@ async function invokeVscodeLmBridge(playerAction: string, isContinuation: boolea
         vscode.window.setStatusBarMessage('');
         notifyRemoteGmBusy(false);
         if (!gmCancellationRequested) {
-            getPanel()?.webview.postMessage({ type: 'gmEnd', success: false });
-            vscode.window.showErrorMessage(`vscode-lm error: ${msg}`);
+            tellGmFailure('unknown', `vscode-lm error: ${msg}`);
+            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
         }
         return false;
     } finally {
@@ -1244,14 +1248,16 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
         }, () => { vscode.window.setStatusBarMessage('GM: 応答中（未確定）'); },
         () => { applyGmProfileUpdates(workspace, turnId, (acceptedJson as VscodeLmGmJson | null)?.profileUpdates); }, provider);
         pendingDiceLedgerWritten = false;
-        requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', success: accepted });
+        requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(accepted) });
         return accepted;
     } catch (error) {
         finishGmRun(before, playerAction, false);
         // Preserve evidence when the canonical commit may already have completed.
         if (!gmCancellationRequested) {
-            requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', success: false });
-            void vscode.window.showErrorMessage(`GM: ${formatGmConnectionError(error)}`);
+            // The story says why and what to do next; the longer advice goes to the log.
+            noteGmFailure(gmFailureKind(error));
+            channel.appendLine(`\n[GM: ${formatGmConnectionError(error)}]`);
+            requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
         }
         return false;
     } finally {
@@ -1266,6 +1272,17 @@ export async function invokeGmBridge(playerAction: string, diceLedger?: DiceLedg
         vscode.window.showWarningMessage(t('extension.error.gmBusy'));
         return false;
     }
+    const provider = getGmProvider();
+    clearGmFailure();
+    const ok = await runGmBridge(playerAction, diceLedger);
+    if (!ok && gmCancellationRequested) { return false; }
+    // Stopped before the request went out: the page is still waiting and has to hear why.
+    if (!ok && gmFailureWaiting()) { requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
+    recordGmTurn(provider, ok);
+    return ok;
+}
+
+async function runGmBridge(playerAction: string, diceLedger?: DiceLedgerEntry[]): Promise<boolean> {
     // A cancel can arrive after the webview starts loading but before a
     // provider process/token is registered. Preserve that pre-dispatch latch.
     if (gmCancellationRequested) {
@@ -1273,24 +1290,24 @@ export async function invokeGmBridge(playerAction: string, diceLedger?: DiceLedg
     }
     const workspacePath = getWorkspacePath();
     if (!workspacePath) {
-        vscode.window.showErrorMessage('LoreRelay: Workspace not found.');
+        tellGmFailure('folder', t('extension.error.workspaceRequired'));
         return false;
     }
     forgetPrompt(workspacePath);
     const restoreLatch = getAcceptedTurnRestoreRepairLatchOutcome(workspacePath);
     if (restoreLatch) {
-        vscode.window.showErrorMessage(`LoreRelay: ${restoreLatch.reason ?? 'Timeline restore requires repair.'}`);
+        tellGmFailure('blocked', `LoreRelay: ${restoreLatch.reason ?? 'Timeline restore requires repair.'}`);
         return false;
     }
     const leaseConflict = ensureAcceptedTurnWriterLease(workspacePath, 'provider-dispatch');
     if (leaseConflict) {
-        vscode.window.showErrorMessage(`LoreRelay: ${leaseConflict.reason ?? 'Another writer is active.'}`);
+        tellGmFailure('blocked', `LoreRelay: ${leaseConflict.reason ?? 'Another writer is active.'}`);
         return false;
     }
     try {
         ensureAcceptedTurnScope(workspacePath);
     } catch (e) {
-        vscode.window.showErrorMessage(`LoreRelay: Failed to initialize replay scope. ${String(e)}`);
+        tellGmFailure('blocked', `LoreRelay: Failed to initialize replay scope. ${String(e)}`);
         return false;
     }
 
@@ -1304,7 +1321,7 @@ export async function invokeGmBridge(playerAction: string, diceLedger?: DiceLedg
 
     if (provider !== 'clipboard') {
         if (!vscode.workspace.isTrusted) {
-            vscode.window.showWarningMessage(t('extension.error.untrustedWorkspace'));
+            tellGmFailure('blocked', t('extension.error.untrustedWorkspace'));
             return false;
         }
     }

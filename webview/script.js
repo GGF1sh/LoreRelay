@@ -232,86 +232,87 @@ function findGalleryIndexByImagePath(imagePath) {
   });
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.presentation = { recommend, current: () => ({ preset, saved }) };
-  const demo = document.getElementById('start-hub-demo-options');
-  const resume = document.getElementById('start-hub-resume-row');
-  if (resume) document.getElementById('start-hub').prepend(resume);
-  for (const id of ['start-hub-demo-btn', 'start-hub-trading-demo-btn', 'start-hub-map-demo-btn', 'start-hub-debug-btn', 'start-hub-scavenger-demo-btn']) {
-    const button = document.getElementById(id); if (button) demo.appendChild(button);
-  }
   apply('story');
   new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   vscode.postMessage({ type: 'getUiPresentation' });
 })();
 
 /* --- 05-quickstart.js --- */
-// ===== Zero-Config Quickstart =====
-
+// "Say it in one line": the world, the hero and the opening are made from one sentence.
 (function initQuickstart() {
-  const modal = document.getElementById('quickstart-modal');
-  const overlay = document.getElementById('quickstart-overlay');
-  const closeBtn = document.getElementById('quickstart-close');
-  const startBtn = document.getElementById('quickstart-start-btn');
-  const promptInput = document.getElementById('quickstart-prompt');
-  const overwriteCb = document.getElementById('quickstart-overwrite-cb');
-  const loadingDiv = document.getElementById('quickstart-loading');
+  const dialog = document.getElementById('quickstart-modal');
+  if (!dialog) return;
+  const el = id => document.getElementById(id);
+  const prompt = el('quickstart-prompt');
+  const start = el('quickstart-start-btn');
+  const loading = el('quickstart-loading');
+  const error = el('quickstart-error');
+  const examples = el('quickstart-examples');
 
-  if (!modal) return;
+  function busy(on) {
+    loading.hidden = !on;
+    start.disabled = on;
+    prompt.readOnly = on;
+  }
 
-  let openedFrom = null;
+  // The same genres as the start screen, as sentences to change.
+  function drawExamples() {
+    examples.replaceChildren(...['beginnerFantasy', 'postApocalypse', 'cyberpunk', 'urbanFantasy'].map(key => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'start-hub-preset-chip';
+      chip.textContent = T(['webview', 'startHub', `preset${key[0].toUpperCase()}${key.slice(1)}`].join('.'));
+      chip.addEventListener('click', () => {
+        if (prompt.readOnly) return;
+        prompt.value = T(['webview', 'startPreset', key].join('.'));
+        error.textContent = '';
+        prompt.focus();
+      });
+      return chip;
+    }));
+  }
+
   function openQuickstart() {
-    openedFrom = document.activeElement;
-    modal.classList.remove('hidden');
-    promptInput.focus();
+    drawExamples();
+    error.textContent = '';
+    if (!dialog.open) dialog.showModal();
+    prompt.focus();
   }
 
-  function closeQuickstart() {
-    modal.classList.add('hidden');
-    openedFrom?.focus?.();
-    openedFrom = null;
-  }
-
-  // Global exposure
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.openQuickstart = openQuickstart;
 
-  closeBtn.addEventListener('click', closeQuickstart);
-  overlay.addEventListener('click', closeQuickstart);
+  // Closing while the GM is writing only hides the window; the result still arrives.
+  el('quickstart-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  prompt.addEventListener('input', () => { error.textContent = ''; });
 
-  promptInput.addEventListener('input', () => promptInput.classList.remove('invalid'));
-
-  startBtn.addEventListener('click', () => {
-    const promptText = promptInput.value.trim();
-    if (!promptText) {
-      // alert() is silently blocked by the VS Code webview iframe sandbox;
-      // use an inline invalid state instead.
-      promptInput.classList.add('invalid');
-      promptInput.focus();
+  start.addEventListener('click', () => {
+    const text = prompt.value.trim();
+    if (!text) {
+      error.textContent = T('webview.quickstart.empty');
+      prompt.focus();
       return;
     }
-
-    loadingDiv.classList.remove('hidden');
-    startBtn.disabled = true;
-
-    // Send to extension
-    vscode.postMessage({
-      type: 'runQuickstart',
-      prompt: promptText,
-      overwrite: !!overwriteCb.checked
-    });
+    error.textContent = '';
+    busy(true);
+    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked });
   });
 
-  // Listen for completion to hide loading
-  window.addEventListener('message', (event) => {
-    const message = event.data;
-    if (message.type === 'stateUpdate' || message.type === 'scenarioDirector') {
-      if (!modal.classList.contains('hidden')) {
-        loadingDiv.classList.add('hidden');
-        startBtn.disabled = false;
-        closeQuickstart();
-      }
+  window.addEventListener('message', ({ data }) => {
+    if (data?.type !== 'quickstartEnd') return;
+    busy(false);
+    if (data.success) {
+      prompt.value = '';
+      el('quickstart-overwrite-cb').checked = false;
+      dialog.close();
+      resumeCurrentSession();
+    } else if (!data.canceled) {
+      const kind = data.failure?.kind || 'unknown';
+      error.textContent = `${T('webview.quickstart.failed')} ${T(['webview', 'start', 'fail', kind].join('.'), { name: 'GM' })}`;
+      if (!dialog.open) dialog.showModal();
     }
   });
-
 })();
 
 /* --- 06-genesis-guide.js --- */
@@ -1776,7 +1777,9 @@ function setGameOverOverlay(gameOver) {
 }
 
 // ===== 選択肢ボタン =====
+let lastOptions = [];
 function renderOptions(options) {
+  lastOptions = options;
   optionsBar.innerHTML = '';
   if (isInputLocked()) return;
   options.forEach((opt, i) => {
@@ -1791,14 +1794,15 @@ function renderOptions(options) {
       const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
-      vscode.postMessage({
+      window.gmLastSend = {
         type: 'selectOption',
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
         utteranceScope: 'public',
         entryId
-      });
+      };
+      vscode.postMessage({ type: 'selectOption', ...window.gmLastSend });
       clearAuthorsNote();
       optionsBar.innerHTML = '';
       scrollToBottom();
@@ -1809,6 +1813,11 @@ function renderOptions(options) {
     });
     optionsBar.appendChild(btn);
   });
+}
+
+/** A turn that did not come back leaves the same choices open. */
+function restoreOptions() {
+  if (!optionsBar.children.length && lastOptions.length) renderOptions(lastOptions);
 }
 
 // ===== ギャラリー =====
@@ -2273,7 +2282,8 @@ function sendFreeInput() {
   const spoken = utteranceForOptimisticEntry(text, utterance);
   // Reuse the unanswered bubble's id so a failed send does not draw a second copy.
   const entryId = pushOptimisticPlayerEntry(text, spoken);
-  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
+  window.gmLastSend = { type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance };
+  vscode.postMessage({ type: 'freeInput', ...window.gmLastSend });
   clearAuthorsNote();
   resetUtteranceForm();
   freeInput.value = '';
@@ -2417,6 +2427,7 @@ function setRelayUiState(state) {
 }
 
 function showGmLoading() {
+  window.LoreRelayStart?.clearFailure();
   if (document.getElementById('gm-loading')) { return; }
   const div = document.createElement('div');
   div.id = 'gm-loading';
@@ -2513,7 +2524,7 @@ function showRelayWaitingState() {
   setTurnControlsLocked(true);
 }
 
-function hideGmLoading(success) {
+function hideGmLoading(success, failure) {
   const el = document.getElementById('gm-loading');
   if (el) { el.remove(); }
   if (gmLoadingTimer) { clearInterval(gmLoadingTimer); gmLoadingTimer = null; }
@@ -2522,7 +2533,9 @@ function hideGmLoading(success) {
     setRelayUiState('idle');
   }
   if (success === false) {
-    if (window.gmPendingInput && freeInput && !freeInput.value) {
+    // A turn that was accepted and only failed to save must not be typed again.
+    const again = failure?.kind !== 'saved';
+    if (again && window.gmPendingInput && freeInput && !freeInput.value) {
       freeInput.value = window.gmPendingInput.text;
       const note = document.getElementById('authors-note-input');
       if (note && !note.value) note.value = window.gmPendingInput.authorsNote || '';
@@ -2530,7 +2543,11 @@ function hideGmLoading(success) {
       autoGrowFreeInput();
       saveState();
     }
-    addSystemMessage(T('webview.gm.failed'));
+    if (again && typeof restoreOptions === 'function') restoreOptions();
+    if (window.LoreRelayStart) window.LoreRelayStart.failed(failure);
+    else addSystemMessage(T('webview.gm.failed'));
+  } else {
+    window.gmLastSend = undefined;
   }
 }
 
@@ -9233,6 +9250,187 @@ if (typeof document !== 'undefined') {
     // Labels made here follow the language like the rest of the page.
     new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['lang'] });
   });
+})();
+
+/* --- 84d-start-screen.js --- */
+/* global T, vscode, messageHistory, chatLog, freeInput, sendFreeInput, showGmLoading, scrollToBottom, saveState, optionsBar, isInputLocked */
+// The start screen, the line about the GM, and the notice inside the story when a turn did not come back.
+(() => {
+  const el = id => document.getElementById(id);
+  const say = (key, vars) => T(['webview', 'start', key].join('.'), vars);
+  const hub = el('start-hub');
+  if (!hub) return;
+  let status = null;
+  let failure = null;
+  let restored = false;
+  let wasOpen = false;
+  let heroName = '';
+  // The newest reply when the failure was reported; a newer one makes the notice out of date.
+  let seen;
+
+  // ----- Views -----
+  function show(view, focus = true) {
+    hub.dataset.view = view;
+    for (const part of hub.querySelectorAll('.start-view')) part.hidden = part.dataset.view !== view;
+    hub.scrollTop = 0;
+    if (focus) hub.querySelector(`.start-view[data-view="${view}"] :is(h1, h2)`)?.focus();
+  }
+  for (const button of hub.querySelectorAll('[data-start-view]')) {
+    button.addEventListener('click', () => show(button.dataset.startView));
+  }
+  hub.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || hub.classList.contains('world-genesis-open')) return;
+    if (hub.dataset.view !== 'home') show(hub.dataset.view === 'genre' ? 'new' : 'home');
+    else if (messageHistory.length) el('start-hub-resume-btn')?.click();
+  });
+  el('start-hub-first-btn')?.addEventListener('click', () => el('start-hub-demo-btn')?.click());
+  el('start-hub-resume-btn')?.addEventListener('click', () => freeInput?.focus());
+
+  const lastReply = () => messageHistory.filter(entry => entry.role === 'gm').at(-1);
+  /** The last thing the story said, short enough for one glance. */
+  function lastLine() {
+    const line = String(lastReply()?.content || '').split('\n').map(text => text.replace(/[*_#>`]/g, '').trim()).filter(Boolean).at(-1) || '';
+    return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+  }
+  function sync(open, hasStory) {
+    if (open) {
+      // A hero without a story yet comes before the sample.
+      const ready = !hasStory && Boolean(heroName);
+      el('start-hub-ready').hidden = !ready;
+      el('start-hub-ready-name').textContent = heroName;
+      el('start-hub-first').hidden = hasStory || ready;
+      // The first sample already has its own button above.
+      el('start-hub-samples-name').textContent = say(hasStory || ready ? 'samples' : 'moreSamples');
+      const place = el('shell-where')?.textContent || '';
+      const count = messageHistory.filter(entry => entry.role === 'gm').length;
+      el('start-hub-resume-where').textContent = [place === 'LoreRelay' ? '' : place, count ? say('replies', { count }) : ''].filter(Boolean).join(' · ');
+      el('start-hub-resume-line').textContent = lastLine();
+      if (!wasOpen) {
+        show('home', hasStory);
+        if (hasStory) el('start-hub-resume-btn').focus();
+      }
+    }
+    wasOpen = open;
+  }
+
+  // ----- Which AI is the GM -----
+  const nameOf = value => {
+    const name = say(`gm.name.${value.provider}`);
+    return value.model ? `${name} (${value.model})` : name;
+  };
+  function gmSentence() {
+    if (!status.folder) return say('gm.folder');
+    return say(`gm.${status.state}`, { name: nameOf(status) });
+  }
+  function drawGm() {
+    if (!status) return;
+    el('start-gm').dataset.state = status.folder ? status.state : 'unset';
+    el('start-gm-text').textContent = gmSentence();
+    const button = el('start-gm-btn');
+    button.textContent = say(!status.folder ? 'gm.chooseFolder' : status.state === 'unset' ? 'gm.choose' : 'gm.change');
+    button.dataset.host = status.folder ? 'gm' : 'folder';
+    const help = el('settings-gm-btn-help');
+    if (help) help.textContent = gmSentence();
+  }
+  const ask = target => vscode.postMessage({ type: 'openSettingsTarget', target });
+  el('start-gm-btn')?.addEventListener('click', event => ask(event.currentTarget.dataset.host));
+
+  // ----- A turn that did not come back -----
+  function clearFailure() {
+    failure = null;
+    el('turn-failed')?.remove();
+  }
+  function resend() {
+    if (isInputLocked()) return;
+    const last = window.gmLastSend;
+    // The words are back in the box, perhaps corrected by now: send what is written there.
+    if (restored && freeInput.value.trim()) { sendFreeInput(); return; }
+    if (!last) return;
+    optionsBar.innerHTML = '';
+    vscode.postMessage(last);
+    showGmLoading();
+  }
+  function button(key, run, main) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = main ? 'start-main' : 'start-plain';
+    node.textContent = say(key);
+    node.addEventListener('click', run);
+    return node;
+  }
+  function drawFailure() {
+    el('turn-failed')?.remove();
+    if (!failure) return;
+    const box = document.createElement('div');
+    box.id = 'turn-failed';
+    box.setAttribute('role', 'alert');
+    const line = (text, className) => {
+      const node = document.createElement('p');
+      node.textContent = text;
+      if (className) node.className = className;
+      box.appendChild(node);
+    };
+    line(say(failure.kind === 'saved' ? 'fail.savedTitle' : 'fail.title'), 'turn-failed-title');
+    line(say(`fail.${failure.kind}`, { name: status ? nameOf(status) : 'GM' }));
+    if (failure.detail) line(failure.detail, 'turn-failed-detail');
+    const buttons = document.createElement('div');
+    buttons.className = 'start-buttons';
+    const again = failure.kind !== 'saved' && (restored || window.gmLastSend);
+    const fix = failure.kind === 'folder' ? 'folder' : ['saved', 'busy', 'blocked'].includes(failure.kind) ? '' : 'gm';
+    const fixFirst = ['unset', 'login', 'limit', 'start', 'model', 'folder'].includes(failure.kind);
+    const parts = [];
+    if (again) parts.push(button('fail.again', resend, !fixFirst));
+    if (fix) parts.push(button(fix === 'folder' ? 'gm.chooseFolder' : failure.kind === 'unset' ? 'gm.choose' : 'fail.fix', () => ask(fix), fixFirst));
+    if (fixFirst) parts.reverse();
+    for (const part of parts) buttons.appendChild(part);
+    if (parts.length) box.appendChild(buttons);
+    chatLog.appendChild(box);
+  }
+  function failed(reason) {
+    seen = lastReply()?.id;
+    const known = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked'];
+    failure = { kind: known.includes(reason?.kind) ? reason.kind : 'unknown', detail: reason?.detail || '' };
+    restored = Boolean(window.gmPendingInput) && freeInput?.value === window.gmPendingInput.text;
+    drawFailure();
+    scrollToBottom();
+  }
+
+  window.addEventListener('message', ({ data }) => {
+    if (data?.type === 'gmStatus') {
+      status = data.status;
+      drawGm();
+      if (failure) drawFailure();
+    }
+    if (data?.type === 'localeBundle') setTimeout(() => {
+      drawGm();
+      if (failure) drawFailure();
+      if (wasOpen) sync(true, messageHistory.length > 0);
+    }, 0);
+    // A redrawn log starts empty; the notice belongs to its end until the next try.
+    if (data?.type === 'gameStateUpdate') setTimeout(() => {
+      if (!failure) return;
+      if (failure.kind !== 'saved' && lastReply()?.id !== seen) clearFailure();
+      else if (!el('turn-failed')) drawFailure();
+    }, 0);
+  });
+  window.LoreRelayStart = {
+    show, sync, clearFailure,
+    failed,
+    /** Made or loaded while this screen is open: go back to where the adventure can begin. */
+    hero(characters, activeId) {
+      const list = Array.isArray(characters) ? characters : [];
+      const hero = list.find(item => item.id === activeId) || list.find(item => item.controlledBy === 'player');
+      const added = !heroName && Boolean(hero?.name);
+      heroName = hero?.name || '';
+      if (!wasOpen) return;
+      const empty = messageHistory.length === 0;
+      sync(true, !empty);
+      if (added && empty && hub.dataset.view === 'new') show('home');
+    },
+    cards: has => { el('start-hub-need-card').hidden = has; },
+  };
+  show('home', false);
+  vscode.postMessage({ type: 'getGmStatus' });
 })();
 
 /* --- 85-world.js --- */
@@ -31789,16 +31987,15 @@ window.addEventListener('DOMContentLoaded', () => {
   initStartHub();
 });
 
-const START_HUB_PRESETS = {
-  beginnerFantasy: '初心者向けの、危険度低めの牧歌的ファンタジー世界。',
-  postApocalypse: '文明が崩壊した後のポストアポカリプス世界。生存と探索が中心。',
-  cyberpunk: '巨大企業が支配するネオンきらめくサイバーパンク都市。',
-  urbanFantasy: '現代日本を舞台にした、隠された異能・怪異が存在する世界。',
-  freeform: ''
-};
+/** The sentence behind a genre chip, in the language of the page. */
+function startPresetText(key) {
+  return key && key !== 'freeform' ? T(['webview', 'startPreset', key].join('.')) : '';
+}
 
 let selectedStartHubPreset = '';
 let startHubForcedVisible = false;
+// A world without a first line yet: the way in is chosen, so the story is shown although it is empty.
+let startHubLeft = false;
 let worldGenesisSetupData = null;
 let worldGenesisPreviewSummary = null;
 let worldGenesisPreviewAccepted = false;
@@ -32038,7 +32235,7 @@ function closeWorldGenesisSetup() {
 }
 
 function openStartHubHome() {
-  if (messageHistory.length === 0) return;
+  startHubLeft = false;
   startHubForcedVisible = true;
   updateStartHubVisibility();
 }
@@ -32048,6 +32245,14 @@ function resumeCurrentSession() {
   updateStartHubVisibility();
 }
 
+/** Into a world that is ready but has no first line yet. */
+function enterEmptyStory() {
+  closeWorldGenesisSetup();
+  startHubLeft = true;
+  resumeCurrentSession();
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') renderOptions([T('webview.start.firstTurn')]);
+}
+
 /** Empty state shows Start Hub by default; active sessions can also reopen it without clearing progress. */
 function updateStartHubVisibility() {
   const hub = document.getElementById('start-hub');
@@ -32055,19 +32260,27 @@ function updateStartHubVisibility() {
   const resumeRow = document.getElementById('start-hub-resume-row');
   if (!hub || !chatLog) return;
   const hasHistory = messageHistory.length > 0;
-  const showHub = !hasHistory || startHubForcedVisible;
+  const showHub = startHubForcedVisible || (!hasHistory && !startHubLeft);
   hub.classList.toggle('hidden', !showHub);
   chatLog.classList.toggle('hidden', showHub);
+  document.body.classList.toggle('start-open', showHub);
   if (homeBtn) {
-    homeBtn.classList.toggle('hidden', !hasHistory || showHub);
+    homeBtn.classList.toggle('hidden', showHub);
   }
   if (resumeRow) {
     resumeRow.classList.toggle('hidden', !hasHistory || !showHub);
   }
+  window.LoreRelayStart?.sync(showHub, hasHistory);
 }
 
 function applyExperienceProfile(profile) {
-  experienceProfile = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
+  const next = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
+  if (next !== experienceProfile) {
+    startHubLeft = false;
+    // The choices belong to the story that is being left.
+    renderOptions([]);
+  }
+  experienceProfile = next;
   document.body.classList.toggle('profile-parlor', experienceProfile === 'parlor');
   document.body.classList.toggle('profile-inworld', experienceProfile === 'inworld');
   document.body.classList.toggle('profile-campaign', experienceProfile === 'campaign');
@@ -32099,6 +32312,8 @@ function applyParlorSession(msg) {
   // loading node (including its cancel handler and timer) until gmEnd arrives.
   const loading = document.getElementById('gm-loading');
   startHubForcedVisible = false;
+  // A card without a greeting starts with an empty page: the conversation is open all the same.
+  startHubLeft = Boolean(msg.activeCharacterId);
   messageHistory = msg.entries.map((e) => ({
     id: e.id,
     role: e.role,
@@ -32121,10 +32336,11 @@ function initStartHub() {
   const debugBtn = document.getElementById('start-hub-debug-btn');
   const scavengerDemoBtn = document.getElementById('start-hub-scavenger-demo-btn');
   const quickBtn = document.getElementById('start-hub-quick-btn');
-  const interviewBtn = document.getElementById('start-hub-interview-btn');
+  const askBtn = document.getElementById('start-hub-ask-btn');
   const worldGenesisBtn = document.getElementById('start-hub-world-genesis-btn');
   const presetsWrap = document.getElementById('start-hub-presets');
   const charNewBtn = document.getElementById('start-hub-char-new-btn');
+  document.getElementById('start-hub-ready-btn')?.addEventListener('click', enterEmptyStory);
   const charImportBtn = document.getElementById('start-hub-char-import-btn');
   const homeBtn = document.getElementById('start-hub-home-btn');
   const resumeBtn = document.getElementById('start-hub-resume-btn');
@@ -32146,10 +32362,6 @@ function initStartHub() {
     });
   }
 
-  const heroCta = document.getElementById('genesis-hero-cta');
-  if (heroCta) {
-    heroCta.addEventListener('click', openWorldGenesisSetup);
-  }
   if (worldGenesisBtn) {
     worldGenesisBtn.addEventListener('click', openWorldGenesisSetup);
   }
@@ -32157,13 +32369,11 @@ function initStartHub() {
     worldGenesisBackBtn.addEventListener('click', closeWorldGenesisSetup);
   }
   document.getElementById('world-genesis-create-player-btn')?.addEventListener('click', () => {
-    closeWorldGenesisSetup();
-    resumeCurrentSession();
+    enterEmptyStory();
     window.openCharacterCreator?.({ controlledBy: 'player' });
   });
   document.getElementById('world-genesis-continue-btn')?.addEventListener('click', () => {
-    closeWorldGenesisSetup();
-    resumeCurrentSession();
+    enterEmptyStory();
   });
   if (worldGenesisPreset) {
     worldGenesisPreset.addEventListener('change', () => {
@@ -32277,34 +32487,25 @@ function initStartHub() {
       chip.addEventListener('click', () => {
         const key = chip.dataset.preset || '';
         const alreadyActive = chip.classList.contains('active');
-        presetsWrap.querySelectorAll('.start-hub-preset-chip').forEach((c) => c.classList.remove('active'));
-        if (alreadyActive) {
-          selectedStartHubPreset = '';
-        } else {
-          chip.classList.add('active');
-          selectedStartHubPreset = key;
-        }
+        selectedStartHubPreset = alreadyActive ? '' : key;
+        presetsWrap.querySelectorAll('.start-hub-preset-chip').forEach((c) => {
+          const on = c === chip && !alreadyActive;
+          c.classList.toggle('active', on);
+          c.setAttribute('aria-pressed', String(on));
+        });
       });
     });
   }
 
   if (quickBtn) {
-    quickBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      const presetText = START_HUB_PRESETS[selectedStartHubPreset] || '';
-      const promptField = document.getElementById('quickstart-prompt');
-      if (promptField && presetText) {
-        promptField.value = presetText;
-      }
-      window.LoreRelay?.openQuickstart?.();
-    });
+    quickBtn.addEventListener('click', () => window.LoreRelay?.openQuickstart?.());
   }
 
-  if (interviewBtn) {
-    interviewBtn.addEventListener('click', () => {
+  if (askBtn) {
+    askBtn.addEventListener('click', () => {
       if (isInputLocked()) return;
       resumeCurrentSession();
-      const presetText = START_HUB_PRESETS[selectedStartHubPreset] || '';
+      const presetText = startPresetText(selectedStartHubPreset);
       const template = presetText
         ? T('webview.startHub.interviewTemplateWithPreset', { preset: presetText })
         : T('webview.startHub.interviewTemplate');
@@ -32314,7 +32515,8 @@ function initStartHub() {
         ? T('webview.startHub.interviewRequestWithPreset', { preset: presetLabel })
         : T('webview.startHub.interviewRequest');
       const entryId = pushOptimisticPlayerEntry(presentationText);
-      vscode.postMessage({ type: 'freeInput', text: template, presentationText, entryId });
+      window.gmLastSend = { type: 'freeInput', text: template, presentationText, entryId };
+      vscode.postMessage({ type: 'freeInput', ...window.gmLastSend });
       scrollToBottom();
       saveState();
       showGmLoading();
@@ -32382,7 +32584,7 @@ window.addEventListener('message', (event) => {
   } else if (msg.type === 'gmEnd' || msg.type === 'grokEnd') {
     // Cancellation is an intentional player action, not a bridge failure.
     // Unlock the controls without adding the generic failure row.
-    hideGmLoading(msg.canceled ? true : msg.success);
+    hideGmLoading(msg.canceled ? true : msg.success, msg.failure);
     if (msg.canceled) {
       if (window.gmPendingInput && freeInput && !freeInput.value) {
         freeInput.value = window.gmPendingInput.text;
@@ -32392,6 +32594,7 @@ window.addEventListener('message', (event) => {
         autoGrowFreeInput();
         saveState();
       }
+      if (typeof restoreOptions === 'function') restoreOptions();
       addSystemMessage(T('webview.gm.canceled'));
     }
     window.gmPendingInput = undefined;
@@ -32556,17 +32759,9 @@ window.addEventListener('message', (event) => {
     }
   } else if (msg.type === 'characterList') {
     parlorHasCharacter = Array.isArray(msg.characters) && msg.characters.length > 0;
-    const parlorHubBtn = document.getElementById('start-hub-parlor-btn');
-    const inWorldHubBtn = document.getElementById('start-hub-inworld-btn');
-    if (parlorHubBtn) {
-      parlorHubBtn.disabled = !parlorHasCharacter;
-      parlorHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
-    if (inWorldHubBtn) {
-      inWorldHubBtn.disabled = !parlorHasCharacter;
-      inWorldHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
+    window.LoreRelayStart?.cards(parlorHasCharacter);
     updateCharacterList(msg.characters, msg.activeCharacterId, msg.partyIds);
+    window.LoreRelayStart?.hero(msg.characters, msg.activeCharacterId);
   } else if (msg.type === 'summaryUpdated') {
     if (msg.summary !== undefined) {
       document.getElementById('story-summary').value = msg.summary || '';
@@ -32649,16 +32844,7 @@ window.addEventListener('message', (event) => {
   } else if (msg.type === 'experienceProfile') {
     parlorHasCharacter = !!msg.hasCharacter;
     applyExperienceProfile(msg.profile || 'campaign');
-    const parlorHubBtn = document.getElementById('start-hub-parlor-btn');
-    const inWorldHubBtn = document.getElementById('start-hub-inworld-btn');
-    if (parlorHubBtn) {
-      parlorHubBtn.disabled = !parlorHasCharacter;
-      parlorHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
-    if (inWorldHubBtn) {
-      inWorldHubBtn.disabled = !parlorHasCharacter;
-      inWorldHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
+    window.LoreRelayStart?.cards(parlorHasCharacter);
   } else if (msg.type === 'parlorSessionUpdate') {
     applyExperienceProfile(msg.profile || 'parlor');
     applyParlorSession(msg);

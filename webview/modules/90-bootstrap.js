@@ -358,16 +358,15 @@ window.addEventListener('DOMContentLoaded', () => {
   initStartHub();
 });
 
-const START_HUB_PRESETS = {
-  beginnerFantasy: '初心者向けの、危険度低めの牧歌的ファンタジー世界。',
-  postApocalypse: '文明が崩壊した後のポストアポカリプス世界。生存と探索が中心。',
-  cyberpunk: '巨大企業が支配するネオンきらめくサイバーパンク都市。',
-  urbanFantasy: '現代日本を舞台にした、隠された異能・怪異が存在する世界。',
-  freeform: ''
-};
+/** The sentence behind a genre chip, in the language of the page. */
+function startPresetText(key) {
+  return key && key !== 'freeform' ? T(['webview', 'startPreset', key].join('.')) : '';
+}
 
 let selectedStartHubPreset = '';
 let startHubForcedVisible = false;
+// A world without a first line yet: the way in is chosen, so the story is shown although it is empty.
+let startHubLeft = false;
 let worldGenesisSetupData = null;
 let worldGenesisPreviewSummary = null;
 let worldGenesisPreviewAccepted = false;
@@ -607,7 +606,7 @@ function closeWorldGenesisSetup() {
 }
 
 function openStartHubHome() {
-  if (messageHistory.length === 0) return;
+  startHubLeft = false;
   startHubForcedVisible = true;
   updateStartHubVisibility();
 }
@@ -617,6 +616,14 @@ function resumeCurrentSession() {
   updateStartHubVisibility();
 }
 
+/** Into a world that is ready but has no first line yet. */
+function enterEmptyStory() {
+  closeWorldGenesisSetup();
+  startHubLeft = true;
+  resumeCurrentSession();
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') renderOptions([T('webview.start.firstTurn')]);
+}
+
 /** Empty state shows Start Hub by default; active sessions can also reopen it without clearing progress. */
 function updateStartHubVisibility() {
   const hub = document.getElementById('start-hub');
@@ -624,19 +631,27 @@ function updateStartHubVisibility() {
   const resumeRow = document.getElementById('start-hub-resume-row');
   if (!hub || !chatLog) return;
   const hasHistory = messageHistory.length > 0;
-  const showHub = !hasHistory || startHubForcedVisible;
+  const showHub = startHubForcedVisible || (!hasHistory && !startHubLeft);
   hub.classList.toggle('hidden', !showHub);
   chatLog.classList.toggle('hidden', showHub);
+  document.body.classList.toggle('start-open', showHub);
   if (homeBtn) {
-    homeBtn.classList.toggle('hidden', !hasHistory || showHub);
+    homeBtn.classList.toggle('hidden', showHub);
   }
   if (resumeRow) {
     resumeRow.classList.toggle('hidden', !hasHistory || !showHub);
   }
+  window.LoreRelayStart?.sync(showHub, hasHistory);
 }
 
 function applyExperienceProfile(profile) {
-  experienceProfile = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
+  const next = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
+  if (next !== experienceProfile) {
+    startHubLeft = false;
+    // The choices belong to the story that is being left.
+    renderOptions([]);
+  }
+  experienceProfile = next;
   document.body.classList.toggle('profile-parlor', experienceProfile === 'parlor');
   document.body.classList.toggle('profile-inworld', experienceProfile === 'inworld');
   document.body.classList.toggle('profile-campaign', experienceProfile === 'campaign');
@@ -668,6 +683,8 @@ function applyParlorSession(msg) {
   // loading node (including its cancel handler and timer) until gmEnd arrives.
   const loading = document.getElementById('gm-loading');
   startHubForcedVisible = false;
+  // A card without a greeting starts with an empty page: the conversation is open all the same.
+  startHubLeft = Boolean(msg.activeCharacterId);
   messageHistory = msg.entries.map((e) => ({
     id: e.id,
     role: e.role,
@@ -690,10 +707,11 @@ function initStartHub() {
   const debugBtn = document.getElementById('start-hub-debug-btn');
   const scavengerDemoBtn = document.getElementById('start-hub-scavenger-demo-btn');
   const quickBtn = document.getElementById('start-hub-quick-btn');
-  const interviewBtn = document.getElementById('start-hub-interview-btn');
+  const askBtn = document.getElementById('start-hub-ask-btn');
   const worldGenesisBtn = document.getElementById('start-hub-world-genesis-btn');
   const presetsWrap = document.getElementById('start-hub-presets');
   const charNewBtn = document.getElementById('start-hub-char-new-btn');
+  document.getElementById('start-hub-ready-btn')?.addEventListener('click', enterEmptyStory);
   const charImportBtn = document.getElementById('start-hub-char-import-btn');
   const homeBtn = document.getElementById('start-hub-home-btn');
   const resumeBtn = document.getElementById('start-hub-resume-btn');
@@ -715,10 +733,6 @@ function initStartHub() {
     });
   }
 
-  const heroCta = document.getElementById('genesis-hero-cta');
-  if (heroCta) {
-    heroCta.addEventListener('click', openWorldGenesisSetup);
-  }
   if (worldGenesisBtn) {
     worldGenesisBtn.addEventListener('click', openWorldGenesisSetup);
   }
@@ -726,13 +740,11 @@ function initStartHub() {
     worldGenesisBackBtn.addEventListener('click', closeWorldGenesisSetup);
   }
   document.getElementById('world-genesis-create-player-btn')?.addEventListener('click', () => {
-    closeWorldGenesisSetup();
-    resumeCurrentSession();
+    enterEmptyStory();
     window.openCharacterCreator?.({ controlledBy: 'player' });
   });
   document.getElementById('world-genesis-continue-btn')?.addEventListener('click', () => {
-    closeWorldGenesisSetup();
-    resumeCurrentSession();
+    enterEmptyStory();
   });
   if (worldGenesisPreset) {
     worldGenesisPreset.addEventListener('change', () => {
@@ -846,34 +858,25 @@ function initStartHub() {
       chip.addEventListener('click', () => {
         const key = chip.dataset.preset || '';
         const alreadyActive = chip.classList.contains('active');
-        presetsWrap.querySelectorAll('.start-hub-preset-chip').forEach((c) => c.classList.remove('active'));
-        if (alreadyActive) {
-          selectedStartHubPreset = '';
-        } else {
-          chip.classList.add('active');
-          selectedStartHubPreset = key;
-        }
+        selectedStartHubPreset = alreadyActive ? '' : key;
+        presetsWrap.querySelectorAll('.start-hub-preset-chip').forEach((c) => {
+          const on = c === chip && !alreadyActive;
+          c.classList.toggle('active', on);
+          c.setAttribute('aria-pressed', String(on));
+        });
       });
     });
   }
 
   if (quickBtn) {
-    quickBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      const presetText = START_HUB_PRESETS[selectedStartHubPreset] || '';
-      const promptField = document.getElementById('quickstart-prompt');
-      if (promptField && presetText) {
-        promptField.value = presetText;
-      }
-      window.LoreRelay?.openQuickstart?.();
-    });
+    quickBtn.addEventListener('click', () => window.LoreRelay?.openQuickstart?.());
   }
 
-  if (interviewBtn) {
-    interviewBtn.addEventListener('click', () => {
+  if (askBtn) {
+    askBtn.addEventListener('click', () => {
       if (isInputLocked()) return;
       resumeCurrentSession();
-      const presetText = START_HUB_PRESETS[selectedStartHubPreset] || '';
+      const presetText = startPresetText(selectedStartHubPreset);
       const template = presetText
         ? T('webview.startHub.interviewTemplateWithPreset', { preset: presetText })
         : T('webview.startHub.interviewTemplate');
@@ -883,7 +886,8 @@ function initStartHub() {
         ? T('webview.startHub.interviewRequestWithPreset', { preset: presetLabel })
         : T('webview.startHub.interviewRequest');
       const entryId = pushOptimisticPlayerEntry(presentationText);
-      vscode.postMessage({ type: 'freeInput', text: template, presentationText, entryId });
+      window.gmLastSend = { type: 'freeInput', text: template, presentationText, entryId };
+      vscode.postMessage({ type: 'freeInput', ...window.gmLastSend });
       scrollToBottom();
       saveState();
       showGmLoading();
@@ -951,7 +955,7 @@ window.addEventListener('message', (event) => {
   } else if (msg.type === 'gmEnd' || msg.type === 'grokEnd') {
     // Cancellation is an intentional player action, not a bridge failure.
     // Unlock the controls without adding the generic failure row.
-    hideGmLoading(msg.canceled ? true : msg.success);
+    hideGmLoading(msg.canceled ? true : msg.success, msg.failure);
     if (msg.canceled) {
       if (window.gmPendingInput && freeInput && !freeInput.value) {
         freeInput.value = window.gmPendingInput.text;
@@ -961,6 +965,7 @@ window.addEventListener('message', (event) => {
         autoGrowFreeInput();
         saveState();
       }
+      if (typeof restoreOptions === 'function') restoreOptions();
       addSystemMessage(T('webview.gm.canceled'));
     }
     window.gmPendingInput = undefined;
@@ -1125,17 +1130,9 @@ window.addEventListener('message', (event) => {
     }
   } else if (msg.type === 'characterList') {
     parlorHasCharacter = Array.isArray(msg.characters) && msg.characters.length > 0;
-    const parlorHubBtn = document.getElementById('start-hub-parlor-btn');
-    const inWorldHubBtn = document.getElementById('start-hub-inworld-btn');
-    if (parlorHubBtn) {
-      parlorHubBtn.disabled = !parlorHasCharacter;
-      parlorHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
-    if (inWorldHubBtn) {
-      inWorldHubBtn.disabled = !parlorHasCharacter;
-      inWorldHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
+    window.LoreRelayStart?.cards(parlorHasCharacter);
     updateCharacterList(msg.characters, msg.activeCharacterId, msg.partyIds);
+    window.LoreRelayStart?.hero(msg.characters, msg.activeCharacterId);
   } else if (msg.type === 'summaryUpdated') {
     if (msg.summary !== undefined) {
       document.getElementById('story-summary').value = msg.summary || '';
@@ -1218,16 +1215,7 @@ window.addEventListener('message', (event) => {
   } else if (msg.type === 'experienceProfile') {
     parlorHasCharacter = !!msg.hasCharacter;
     applyExperienceProfile(msg.profile || 'campaign');
-    const parlorHubBtn = document.getElementById('start-hub-parlor-btn');
-    const inWorldHubBtn = document.getElementById('start-hub-inworld-btn');
-    if (parlorHubBtn) {
-      parlorHubBtn.disabled = !parlorHasCharacter;
-      parlorHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
-    if (inWorldHubBtn) {
-      inWorldHubBtn.disabled = !parlorHasCharacter;
-      inWorldHubBtn.classList.toggle('start-hub-btn-disabled', !parlorHasCharacter);
-    }
+    window.LoreRelayStart?.cards(parlorHasCharacter);
   } else if (msg.type === 'parlorSessionUpdate') {
     applyExperienceProfile(msg.profile || 'parlor');
     applyParlorSession(msg);

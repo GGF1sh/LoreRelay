@@ -21,106 +21,74 @@
         <button id="presentation-history-btn" type="button" class="glass-btn" aria-controls="chat-log" aria-expanded="false" data-i18n="webview.presentation.history">History</button>
       </div>
       <div id="chat-log"></div>
-      <div id="start-hub" class="start-hub hidden">
-        <div id="genesis-hero" class="genesis-hero">
-          <div class="genesis-hero-icon" aria-hidden="true">🌟</div>
-          <div class="genesis-hero-text">
-            <div class="genesis-hero-title" data-i18n="webview.genesis.heroTitle">世界を一緒に作る</div>
-            <div class="genesis-hero-desc" data-i18n="webview.genesis.heroDesc">種類・シード・つながりを選んで、全体図を見てから始めます。案内人に質問しながら決めることもできます。</div>
+      <div id="start-hub" class="start-hub hidden" data-view="home">
+        <div class="start-view" data-view="home">
+          <h1 class="start-title" tabindex="-1">LoreRelay</h1>
+          <div id="start-hub-resume-row" class="start-card hidden">
+            <p class="start-note"><span data-i18n="webview.start.resume">Continue</span><span id="start-hub-resume-where"></span></p>
+            <p id="start-hub-resume-line" class="start-line"></p>
+            <button type="button" id="start-hub-resume-btn" class="start-main" data-i18n="webview.start.resumeButton">Read on</button>
           </div>
-          <div class="genesis-hero-actions">
-            <button type="button" id="genesis-hero-cta" class="genesis-hero-cta" data-i18n="webview.genesis.heroCta">世界を作りはじめる</button>
-            <button type="button" id="genesis-hero-guide-btn" class="genesis-hero-secondary" data-i18n="webview.genesis.heroGuideCta">案内人と決める</button>
+          <div id="start-hub-ready" class="start-card" hidden>
+            <p class="start-note" data-i18n="webview.start.ready">The hero is ready</p>
+            <p id="start-hub-ready-name" class="start-line"></p>
+            <button type="button" id="start-hub-ready-btn" class="start-main" data-i18n="webview.start.firstTurn">Begin the adventure</button>
+          </div>
+          <div id="start-hub-first" class="start-card">
+            <p class="start-note" data-i18n="webview.start.lead">Say what you do, and an AI game master answers with the story.</p>
+            <p class="start-line" data-i18n="webview.start.firstLine">A small mystery in a harbor town. Nothing to prepare, about 15 minutes.</p>
+            <button type="button" id="start-hub-first-btn" class="start-main" data-i18n="webview.start.samples">Try a sample</button>
+          </div>
+          <div class="start-rows">
+            <button type="button" id="start-hub-new-btn" class="start-row" data-start-view="new"><b data-i18n="webview.start.new">Start a new adventure</b><span data-i18n="webview.start.newDesc">In one line, by answering questions, from a map or from a card</span></button>
+            <button type="button" id="start-hub-talk-btn" class="start-row" data-start-view="talk"><b data-i18n="webview.start.talk">Talk with a character</b><span data-i18n="webview.start.talkDesc">With your own character cards, or people of a world you made</span></button>
+            <button type="button" id="start-hub-samples-btn" class="start-row" data-start-view="samples"><b id="start-hub-samples-name" data-i18n="webview.start.samples">Try a sample</b><span data-i18n="webview.start.samplesDesc">A harbor mystery, a merchant game and more. Nothing to prepare</span></button>
           </div>
         </div>
-        <div class="start-hub-title" data-i18n="webview.startHub.title">どんな冒険を始めますか？</div>
-        <div id="start-hub-resume-row" class="start-hub-options hidden">
-          <button type="button" id="start-hub-resume-btn" class="start-hub-btn start-hub-btn-primary">
-            <span class="start-hub-btn-icon" aria-hidden="true">↩</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.resumeTitle">現在のセッションに戻る</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.resumeDesc">進行状況を失わず、今のチャットに戻ります。</span>
-          </button>
+        <div class="start-view" data-view="new">
+          <div class="start-head"><button type="button" class="start-back" data-start-view="home" data-i18n="webview.start.back">Back</button><h2 data-i18n="webview.start.new" tabindex="-1">Start a new adventure</h2></div>
+          <div class="start-rows">
+            <button type="button" id="start-hub-quick-btn" class="start-row"><b data-i18n="webview.start.quick">Say it in one line</b><span data-i18n="webview.start.quickDesc">The world, the hero and the opening are made from your sentence</span></button>
+            <button type="button" id="start-hub-interview-btn" class="start-row" data-start-view="genre"><b data-i18n="webview.start.interview">Answer questions</b><span data-i18n="webview.start.interviewDesc">The GM asks about genre, hero and mood, and you build it together</span></button>
+            <button type="button" id="start-hub-world-genesis-btn" class="start-row"><b data-i18n="webview.start.map">Make it from a map</b><span data-i18n="webview.start.mapDesc">Choose the kind and size of the world, and look at the map before you start</span></button>
+            <button type="button" id="start-hub-char-import-btn" class="start-row"><b data-i18n="webview.start.card">Start from a card</b><span data-i18n="webview.start.cardDesc">Load a character card (PNG or JSON) as your hero</span></button>
+          </div>
+          <h3 data-i18n="webview.start.prepare">If you want to decide something first</h3>
+          <div class="start-rows">
+            <button type="button" id="start-hub-char-new-btn" class="start-row"><b data-i18n="webview.start.hero">Make the hero yourself</b><span data-i18n="webview.start.heroDesc">Write the name, looks and personality</span></button>
+            <button type="button" id="genesis-hero-guide-btn" class="start-row"><b data-i18n="webview.start.rules">Decide how to play</b><span data-i18n="webview.start.rulesDesc">A few questions set the rules, such as fights and dice</span></button>
+          </div>
         </div>
-        <div class="start-hub-presets-label" data-i18n="webview.presentation.existing">Use a character or world</div>
-        <div class="start-hub-options">
-          <button type="button" id="start-hub-parlor-btn" class="start-hub-btn start-hub-btn-primary">
-            <span class="start-hub-btn-icon">🎭</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.parlorTitle">キャラと話す (Parlor)</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.parlorDesc">インポートしたキャラカードを使って、シンプルな1対1のチャットを始めます。</span>
-          </button>
-          <button type="button" id="start-hub-inworld-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🌐</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.inWorldTitle">世界内チャット</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.inWorldDesc">作成済みの世界・領地・情勢を背景に、住人として会話します。</span>
-          </button>
-          <button type="button" id="start-hub-demo-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🎮</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.demoTitle">お試しデモを始める</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.demoDesc">穏やかな港町ミステリー（約15分）。設定不要ですぐ遊べます。</span>
-          </button>
-          <button type="button" id="start-hub-trading-demo-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🛒</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.tradingDemoTitle">商人シミュレーション</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.tradingDemoDesc">AIなしで、買う・移動する・売る・一日を終える短い商人プレイを始めます。</span>
-          </button>
-          <button type="button" id="start-hub-map-demo-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🗺️</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.mapDemoTitle">地図デモ（上級）</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.mapDemoDesc">地下聖堂＋同梱レイアウト地図。World タブの Parchment を確認。</span>
-          </button>
-          <button type="button" id="start-hub-debug-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🔧</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.debugTitle">デバッグサンドボックス</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.debugDesc">好感度・地図の霧・世界ターンを言葉で即操作（開発者向け）。</span>
-          </button>
-          <button type="button" id="start-hub-scavenger-demo-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🧰</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.scavengerDemoTitle">スカベンジャーデモ</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.scavengerDemoDesc">廃墟探索・サルベージ・鑑定ループ（Campaign Kit + Commerce）。</span>
-          </button>
+        <div class="start-view" data-view="genre">
+          <div class="start-head"><button type="button" class="start-back" data-start-view="new" data-i18n="webview.start.back">Back</button><h2 data-i18n="webview.start.genre" tabindex="-1">What kind of world?</h2></div>
+          <div class="start-chips" id="start-hub-presets">
+            <button type="button" class="start-hub-preset-chip" data-preset="beginnerFantasy" aria-pressed="false" data-i18n="webview.startHub.presetBeginnerFantasy">BeginnerFantasy</button>
+            <button type="button" class="start-hub-preset-chip" data-preset="postApocalypse" aria-pressed="false" data-i18n="webview.startHub.presetPostApocalypse">PostApocalypse</button>
+            <button type="button" class="start-hub-preset-chip" data-preset="cyberpunk" aria-pressed="false" data-i18n="webview.startHub.presetCyberpunk">Cyberpunk</button>
+            <button type="button" class="start-hub-preset-chip" data-preset="urbanFantasy" aria-pressed="false" data-i18n="webview.startHub.presetUrbanFantasy">UrbanFantasy</button>
+            <button type="button" class="start-hub-preset-chip" data-preset="freeform" aria-pressed="false" data-i18n="webview.startHub.presetFreeform">Freeform</button>
+          </div>
+          <button type="button" id="start-hub-ask-btn" class="start-main" data-i18n="webview.start.ask">Start the questions</button>
         </div>
-        <details class="start-hub-secondary"><summary data-i18n="webview.presentation.otherStarts">Other ways to begin</summary>
-        <div class="start-hub-presets-label" data-i18n="webview.startHub.createLabel">世界を作る:</div>
-        <div class="start-hub-options">
-          <button type="button" id="start-hub-world-genesis-btn" class="start-hub-btn start-hub-btn-primary">
-            <span class="start-hub-btn-icon">🌍</span>
-            <span class="start-hub-btn-label" data-i18n="webview.worldGenesis.openTitle">世界を生成する</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.worldGenesis.openDescription">世界の種類・シード・規模を選び、実際の生成結果を確認してから始めます。</span>
-          </button>
-          <button type="button" id="start-hub-quick-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🚀</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.quickTitle">ざっと作る</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.quickDesc">短い一文から世界・キャラ・初期シナリオを自動生成する。</span>
-          </button>
-          <button type="button" id="start-hub-interview-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">💬</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.interviewTitle">質問しながら作る</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.interviewDesc">GMがジャンル、主人公、雰囲気、危険度などを質問して、世界を一緒に組み立てる。</span>
-          </button>
+        <div class="start-view" data-view="talk">
+          <div class="start-head"><button type="button" class="start-back" data-start-view="home" data-i18n="webview.start.back">Back</button><h2 data-i18n="webview.start.talk" tabindex="-1">Talk with a character</h2></div>
+          <p id="start-hub-need-card" class="start-note" data-i18n="webview.start.needCard">You have no character card yet. Choose one of these and you will be asked for a card first.</p>
+          <div class="start-rows">
+            <button type="button" id="start-hub-parlor-btn" class="start-row"><b data-i18n="webview.start.parlor">Talk one to one</b><span data-i18n="webview.start.parlorDesc">A plain conversation with one character, without rules or a map</span></button>
+            <button type="button" id="start-hub-inworld-btn" class="start-row"><b data-i18n="webview.start.inworld">Talk inside a world</b><span data-i18n="webview.start.inworldDesc">As someone living in a world you have already made</span></button>
+          </div>
         </div>
-        <div class="start-hub-presets-label" data-i18n="webview.startHub.presetsLabel">プリセット:</div>
-        <div class="start-hub-presets" id="start-hub-presets">
-          <button type="button" class="start-hub-preset-chip" data-preset="beginnerFantasy" data-i18n="webview.startHub.presetBeginnerFantasy">初心者向けファンタジー</button>
-          <button type="button" class="start-hub-preset-chip" data-preset="postApocalypse" data-i18n="webview.startHub.presetPostApocalypse">ポストアポカリプス</button>
-          <button type="button" class="start-hub-preset-chip" data-preset="cyberpunk" data-i18n="webview.startHub.presetCyberpunk">サイバーパンク</button>
-          <button type="button" class="start-hub-preset-chip" data-preset="urbanFantasy" data-i18n="webview.startHub.presetUrbanFantasy">現代異能</button>
-          <button type="button" class="start-hub-preset-chip" data-preset="freeform" data-i18n="webview.startHub.presetFreeform">自由入力</button>
+        <div class="start-view" data-view="samples">
+          <div class="start-head"><button type="button" class="start-back" data-start-view="home" data-i18n="webview.start.back">Back</button><h2 data-i18n="webview.start.samples" tabindex="-1">Try a sample</h2></div>
+          <div class="start-rows">
+            <button type="button" id="start-hub-demo-btn" class="start-row"><b data-i18n="webview.start.harbor">Harbor mystery</b><span data-i18n="webview.start.harborDesc">A quiet harbor town and a letter. About 15 minutes</span></button>
+            <button type="button" id="start-hub-trading-demo-btn" class="start-row"><b data-i18n="webview.start.trading">A merchant's day</b><span data-i18n="webview.start.tradingDesc">Buy, travel, sell and end the day. Works without an AI</span></button>
+            <button type="button" id="start-hub-map-demo-btn" class="start-row"><b data-i18n="webview.start.catacombs">Underground temple</b><span data-i18n="webview.start.catacombsDesc">Explore with a map that is already drawn</span></button>
+            <button type="button" id="start-hub-scavenger-demo-btn" class="start-row"><b data-i18n="webview.start.scavenger">Life among the ruins</b><span data-i18n="webview.start.scavengerDesc">Search ruins, salvage finds and have them appraised</span></button>
+            <button type="button" id="start-hub-debug-btn" class="start-row"><b data-i18n="webview.start.sandbox">Workbench</b><span data-i18n="webview.start.sandboxDesc">For people who make adventures: change feelings, map and time with words</span></button>
+          </div>
         </div>
-        <div class="start-hub-presets-label" data-i18n="webview.startHub.characterLabel">主人公:</div>
-        <div class="start-hub-options">
-          <button type="button" id="start-hub-char-new-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">🧑</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.characterNewTitle">主人公を新規作成</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.characterNewDesc">名前・容姿・性格などを入力して主人公を作成する。</span>
-          </button>
-          <button type="button" id="start-hub-char-import-btn" class="start-hub-btn">
-            <span class="start-hub-btn-icon">📥</span>
-            <span class="start-hub-btn-label" data-i18n="webview.startHub.characterImportTitle">カードを読み込む</span>
-            <span class="start-hub-btn-desc" data-i18n="webview.startHub.characterImportDesc">SillyTavernカード（PNG/JSON）や既存のcharacter.jsonを読み込む。</span>
-          </button>
-        </div>
-        </details>
-        <details class="start-hub-secondary"><summary data-i18n="webview.presentation.demos">Demos and developer tools</summary><div id="start-hub-demo-options" class="start-hub-options"></div></details>
+        <div id="start-gm" class="start-gm" role="status" data-state="set"><i aria-hidden="true"></i><span id="start-gm-text"></span><button type="button" id="start-gm-btn" class="start-gm-btn" data-host="gm" data-i18n="webview.start.gm.change">Change</button></div>
         <section id="world-genesis-setup" class="world-genesis-setup hidden" aria-labelledby="world-genesis-title">
           <div class="world-genesis-header">
             <button type="button" id="world-genesis-back-btn" class="glass-btn" data-i18n="webview.worldGenesis.back">戻る</button>
@@ -1405,7 +1373,11 @@
         </section>
         <section data-cat="gm">
           <h3 data-i18n="webview.settings.cat.gm">Connecting the GM</h3>
-          <div class="set-row" data-alias="relay GM model effort">
+          <div class="set-row" data-alias="GM model effort Grok Claude ChatGPT Codex Gemini DeepSeek Ollama Copilot">
+            <div class="set-text"><span class="set-name" id="settings-gm-btn-name" data-i18n="webview.settings.gm">The AI that acts as GM</span><small id="settings-gm-btn-help" data-i18n="webview.settings.gmDesc">Its replies make the story.</small></div>
+            <div class="set-control"><button type="button" id="settings-gm-btn" class="set-button" aria-labelledby="settings-gm-btn-name settings-gm-btn" aria-describedby="settings-gm-btn-help" data-host="gm" data-i18n="webview.settings.choose">Choose</button></div>
+          </div>
+          <div class="set-row" data-alias="AI connection MCP">
             <div class="set-text"><span class="set-name" id="settings-ai-connection-btn-name" data-i18n="webview.settings.connection">AI connections</span><small id="settings-ai-connection-btn-help" data-i18n="webview.settings.connectionDesc">Choose the AI that acts as GM, or connect an adviser.</small></div>
             <div class="set-control"><button type="button" id="settings-ai-connection-btn" class="set-button" aria-labelledby="settings-ai-connection-btn-name settings-ai-connection-btn" aria-describedby="settings-ai-connection-btn-help" data-host="aiConnection" data-i18n="webview.settings.choose">Choose</button></div>
           </div>
@@ -1804,30 +1776,17 @@
   <!-- ========================================== -->
   <!-- Zero-Config Quickstart Modal -->
   <!-- ========================================== -->
-  <div id="quickstart-modal" class="char-creator-modal hidden">
-    <div class="char-creator-overlay" id="quickstart-overlay"></div>
-    <div class="char-creator-body" style="max-width: 600px; max-height: 400px; padding: 20px;">
-      <button class="cc-close-btn" id="quickstart-close" type="button" title="Close">×</button>
-      <div class="cc-header">
-        <h2 style="margin: 0; color: var(--text-base); text-shadow: 0 0 10px var(--accent-light);">✨ AI Zero-Config Quickstart</h2>
-      </div>
-      <p style="color: var(--text-dim); margin-top: 10px; font-size: 13px;">
-        Describe the world and character you want to play. AI will generate the world map, character sheet, and starting scenario automatically!
-      </p>
-      <div style="margin-top: 20px;">
-        <textarea id="quickstart-prompt" class="cc-input" style="height: 100px; resize: none;" placeholder="e.g. A ruined cyberpunk city where I play as a runaway synth hacker trying to survive..."></textarea>
-      </div>
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px;">
-        <label style="color: var(--text-dim); font-size: 12px; display: flex; align-items: center; gap: 5px;">
-          <input type="checkbox" id="quickstart-overwrite-cb"> Overwrite existing data
-        </label>
-        <button id="quickstart-start-btn" class="cc-save-primary" type="button">🚀 Start Journey</button>
-      </div>
-      <div id="quickstart-loading" class="hidden" style="margin-top: 15px; color: var(--accent-light); font-size: 14px; text-align: center; animation: pulse 1.5s infinite;">
-        Generating World and Character... This may take a minute.
-      </div>
-    </div>
-  </div>
+  <dialog id="quickstart-modal" class="start-dialog" aria-labelledby="quickstart-title">
+    <h2 id="quickstart-title" data-i18n="webview.start.quick">Say it in one line</h2>
+    <label for="quickstart-prompt" data-i18n="webview.quickstart.label">What world is it, and who are you?</label>
+    <textarea id="quickstart-prompt" rows="4" aria-describedby="quickstart-error" data-i18n-placeholder="webview.quickstart.placeholder" placeholder="A harbor town where it never stops raining. I am a letter carrier who cannot swim."></textarea>
+    <p class="start-note" data-i18n="webview.quickstart.examples">Or start from an example</p>
+    <div class="start-chips" id="quickstart-examples"></div>
+    <label class="start-check"><input type="checkbox" id="quickstart-overwrite-cb"> <span data-i18n="webview.quickstart.overwrite">Replace the adventure in this folder without asking</span></label>
+    <p id="quickstart-error" class="start-error" role="alert"></p>
+    <p id="quickstart-loading" class="start-note" role="status" hidden data-i18n="webview.quickstart.loading">Making the world and the hero. This can take a few minutes.</p>
+    <div class="start-buttons"><button type="button" id="quickstart-close" class="start-plain" data-i18n="webview.quickstart.cancel">Cancel</button><button type="button" id="quickstart-start-btn" class="start-main" data-i18n="webview.quickstart.start">Make it and start</button></div>
+  </dialog>
 
   <!-- ========================================== -->
   <!-- Character Creator / Editor Modal           -->

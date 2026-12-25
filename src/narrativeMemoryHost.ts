@@ -87,7 +87,8 @@ export function narrativeMemoryView(
 export async function handleNarrativeMemory(message: Record<string, any>, gate: DeterministicWorkspaceMutationGate,
     post: (m: Record<string, unknown>) => void, authorize: () => Promise<boolean>): Promise<void> {
     const workspace = getWorkspacePath();
-    if (!workspace) return;
+    // A sample can already be on screen before the first save: nothing to remember yet, and nothing wrong.
+    if (!workspace || !fs.existsSync(path.join(workspace, 'game_state.json'))) return;
     try {
         if (message.action === 'view') { post(narrativeMemoryView(workspace)); return; }
         if (message.action === 'authorView') {

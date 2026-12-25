@@ -1,8 +1,12 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getWorkspacePath } from './workspacePaths';
+import { getGmProvider, getWorkspacePath } from './workspacePaths';
 import { generateText } from './llmClient';
+import { runConnectedGmChat } from './gmConnectionHost';
+import { isConnectedGm } from './gmStatusCore';
+import { noteGmFailure } from './gmStatus';
+import { getConfiguredLocale, t } from './i18n';
 import { generateAndSaveWorldForge, getDefaultGeneratorInput } from './worldForgeGenerator';
 import { loadWorldForge } from './worldForge';
 import { resetWorldStateFromForge } from './worldState';
@@ -13,6 +17,8 @@ import { publishNewCampaignState } from './campaignStatePublication';
 import { recoverWaterNavigation } from './waterNavigationStore';
 import type { GameEntry } from './types/GameState';
 
+const LANGUAGE = { ja: 'Japanese', en: 'English', 'zh-CN': 'Simplified Chinese', 'zh-TW': 'Traditional Chinese' };
+
 interface QuickstartResult {
     success: boolean;
     error?: string;
@@ -21,7 +27,8 @@ interface QuickstartResult {
 export async function runQuickstart(userPrompt: string, overwrite: boolean): Promise<QuickstartResult> {
     const ws = getWorkspacePath();
     if (!ws) {
-        return { success: false, error: 'No workspace open.' };
+        noteGmFailure('folder');
+        return { success: false, error: t('extension.error.workspaceRequired') };
     }
 
     const worldForgePath = path.join(ws, 'world_forge.json');
@@ -37,8 +44,6 @@ export async function runQuickstart(userPrompt: string, overwrite: boolean): Pro
         resetGmBridgeSessions();
     }
 
-    vscode.window.showInformationMessage('Quickstart: Generating world and character... This may take a moment.');
-
     // LLM Call
     const systemPrompt = `You are a text adventure setup assistant.
 The user will provide a brief idea for a world and character they want to play.
@@ -51,11 +56,21 @@ Extract and expand this into a structured JSON response with exactly these field
   "scenarioTitle": "A catchy title for the adventure",
   "scenarioObjective": "The immediate goal or starting situation for the player"
 }
+Write every value in ${LANGUAGE[getConfiguredLocale()]}, except "theme".
 Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
 
     let parsed: any = null;
     try {
-        const rawResponse = await generateText(systemPrompt, userPrompt, { temperature: 0.7, maxTokens: 400 });
+        const provider = getGmProvider();
+        let rawResponse: string | null;
+        if (isConnectedGm(provider)) {
+            const reply = await runConnectedGmChat(`${systemPrompt}\n\n${userPrompt}`, provider);
+            // The chosen GM did not answer: nothing has been replaced yet, so stop here.
+            if (!reply.ok) { return { success: false, error: 'GM' }; }
+            rawResponse = reply.text;
+        } else {
+            rawResponse = await generateText(systemPrompt, userPrompt, { temperature: 0.7, maxTokens: 800 });
+        }
         if (rawResponse) {
             const cleaned = rawResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
             parsed = JSON.parse(cleaned);
@@ -69,10 +84,10 @@ Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
         parsed = {
             theme: "custom",
             seed: userPrompt,
-            characterName: "Player",
+            characterName: t('extension.quickstart.hero'),
             characterDescription: userPrompt,
-            scenarioTitle: "Quickstart Adventure",
-            scenarioObjective: "Survive and explore."
+            scenarioTitle: t('extension.quickstart.title'),
+            scenarioObjective: userPrompt
         };
     }
 
@@ -124,7 +139,7 @@ Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
             guidanceMode: "sandbox"
         },
         system_prompt: `You are the Game Master for a text adventure in a ${parsed.theme} setting. The player is ${parsed.characterName}: ${parsed.characterDescription}. Guide them through the world.`,
-        first_message: `Welcome to ${parsed.scenarioTitle}. ${parsed.scenarioObjective}\n\nWhat do you do?`
+        first_message: `${parsed.scenarioTitle}\n\n${parsed.scenarioObjective}`
     };
     fs.writeFileSync(scenarioPath, JSON.stringify(scenarioData, null, 2), 'utf-8');
 

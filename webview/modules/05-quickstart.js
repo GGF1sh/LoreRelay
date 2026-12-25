@@ -1,69 +1,76 @@
-// ===== Zero-Config Quickstart =====
-
+// "Say it in one line": the world, the hero and the opening are made from one sentence.
 (function initQuickstart() {
-  const modal = document.getElementById('quickstart-modal');
-  const overlay = document.getElementById('quickstart-overlay');
-  const closeBtn = document.getElementById('quickstart-close');
-  const startBtn = document.getElementById('quickstart-start-btn');
-  const promptInput = document.getElementById('quickstart-prompt');
-  const overwriteCb = document.getElementById('quickstart-overwrite-cb');
-  const loadingDiv = document.getElementById('quickstart-loading');
+  const dialog = document.getElementById('quickstart-modal');
+  if (!dialog) return;
+  const el = id => document.getElementById(id);
+  const prompt = el('quickstart-prompt');
+  const start = el('quickstart-start-btn');
+  const loading = el('quickstart-loading');
+  const error = el('quickstart-error');
+  const examples = el('quickstart-examples');
 
-  if (!modal) return;
+  function busy(on) {
+    loading.hidden = !on;
+    start.disabled = on;
+    prompt.readOnly = on;
+  }
 
-  let openedFrom = null;
+  // The same genres as the start screen, as sentences to change.
+  function drawExamples() {
+    examples.replaceChildren(...['beginnerFantasy', 'postApocalypse', 'cyberpunk', 'urbanFantasy'].map(key => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'start-hub-preset-chip';
+      chip.textContent = T(['webview', 'startHub', `preset${key[0].toUpperCase()}${key.slice(1)}`].join('.'));
+      chip.addEventListener('click', () => {
+        if (prompt.readOnly) return;
+        prompt.value = T(['webview', 'startPreset', key].join('.'));
+        error.textContent = '';
+        prompt.focus();
+      });
+      return chip;
+    }));
+  }
+
   function openQuickstart() {
-    openedFrom = document.activeElement;
-    modal.classList.remove('hidden');
-    promptInput.focus();
+    drawExamples();
+    error.textContent = '';
+    if (!dialog.open) dialog.showModal();
+    prompt.focus();
   }
 
-  function closeQuickstart() {
-    modal.classList.add('hidden');
-    openedFrom?.focus?.();
-    openedFrom = null;
-  }
-
-  // Global exposure
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.openQuickstart = openQuickstart;
 
-  closeBtn.addEventListener('click', closeQuickstart);
-  overlay.addEventListener('click', closeQuickstart);
+  // Closing while the GM is writing only hides the window; the result still arrives.
+  el('quickstart-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  prompt.addEventListener('input', () => { error.textContent = ''; });
 
-  promptInput.addEventListener('input', () => promptInput.classList.remove('invalid'));
-
-  startBtn.addEventListener('click', () => {
-    const promptText = promptInput.value.trim();
-    if (!promptText) {
-      // alert() is silently blocked by the VS Code webview iframe sandbox;
-      // use an inline invalid state instead.
-      promptInput.classList.add('invalid');
-      promptInput.focus();
+  start.addEventListener('click', () => {
+    const text = prompt.value.trim();
+    if (!text) {
+      error.textContent = T('webview.quickstart.empty');
+      prompt.focus();
       return;
     }
-
-    loadingDiv.classList.remove('hidden');
-    startBtn.disabled = true;
-
-    // Send to extension
-    vscode.postMessage({
-      type: 'runQuickstart',
-      prompt: promptText,
-      overwrite: !!overwriteCb.checked
-    });
+    error.textContent = '';
+    busy(true);
+    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked });
   });
 
-  // Listen for completion to hide loading
-  window.addEventListener('message', (event) => {
-    const message = event.data;
-    if (message.type === 'stateUpdate' || message.type === 'scenarioDirector') {
-      if (!modal.classList.contains('hidden')) {
-        loadingDiv.classList.add('hidden');
-        startBtn.disabled = false;
-        closeQuickstart();
-      }
+  window.addEventListener('message', ({ data }) => {
+    if (data?.type !== 'quickstartEnd') return;
+    busy(false);
+    if (data.success) {
+      prompt.value = '';
+      el('quickstart-overwrite-cb').checked = false;
+      dialog.close();
+      resumeCurrentSession();
+    } else if (!data.canceled) {
+      const kind = data.failure?.kind || 'unknown';
+      error.textContent = `${T('webview.quickstart.failed')} ${T(['webview', 'start', 'fail', kind].join('.'), { name: 'GM' })}`;
+      if (!dialog.open) dialog.showModal();
     }
   });
-
 })();

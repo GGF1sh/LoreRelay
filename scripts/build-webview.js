@@ -37,6 +37,7 @@ const JS_MODULE_ORDER = [
     '84a-webview-anim.js',
     '84b-responsive-shell.js',
     '84c-story-shell.js',
+    '84d-start-screen.js',
     '85-world.js',
     '85-water-navigation.js',
     '85a-cartography-assets.js',
@@ -106,7 +107,8 @@ const CSS_MODULE_ORDER = [
     '9b-genre-chrome.css',
     '9d-ui-presentation.css',
     '9e-story-shell.css',
-    '9f-settings-page.css'
+    '9f-settings-page.css',
+    '9g-start-screen.css'
 ];
 
 // Town style kits are found by name, so adding a kit means adding one file (see 86f-town-engine.js).

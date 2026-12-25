@@ -10,6 +10,7 @@ import { CHECKPOINT_MUTABLE_LEDGER_FILES } from './checkpointSnapshot';
 import { listCheckpointMetas } from './checkpoint';
 import { handleSaveCheckpoint, handleRestoreCheckpoint } from './checkpointHandlers';
 import { getWorkspacePath } from './workspacePaths';
+import { getConfiguredLocale } from './i18n';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 import type { ModManagerHost } from './mods/modManagerHost';
 import { createLiveQaProbe } from './liveQaProbeHost';
@@ -86,7 +87,7 @@ export function startLiveExtensionQa(context: vscode.ExtensionContext,
             }
             switch (request.op) {
                 case 'mod_state': result = { host: mods.readPublishedState() ?? null,
-                    locale: vscode.workspace.getConfiguration('textAdventure').get('locale', 'en') }; break;
+                    locale: getConfiguredLocale() }; break;
                 case 'rendered_state': result = await probe(); break;
                 case 'ui_action': result = await probe(args); break;
                 case 'adult_denial':

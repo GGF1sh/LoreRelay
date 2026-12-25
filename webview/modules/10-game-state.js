@@ -788,7 +788,9 @@ function setGameOverOverlay(gameOver) {
 }
 
 // ===== 選択肢ボタン =====
+let lastOptions = [];
 function renderOptions(options) {
+  lastOptions = options;
   optionsBar.innerHTML = '';
   if (isInputLocked()) return;
   options.forEach((opt, i) => {
@@ -803,14 +805,15 @@ function renderOptions(options) {
       const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
-      vscode.postMessage({
+      window.gmLastSend = {
         type: 'selectOption',
         text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
         utteranceScope: 'public',
         entryId
-      });
+      };
+      vscode.postMessage({ type: 'selectOption', ...window.gmLastSend });
       clearAuthorsNote();
       optionsBar.innerHTML = '';
       scrollToBottom();
@@ -821,6 +824,11 @@ function renderOptions(options) {
     });
     optionsBar.appendChild(btn);
   });
+}
+
+/** A turn that did not come back leaves the same choices open. */
+function restoreOptions() {
+  if (!optionsBar.children.length && lastOptions.length) renderOptions(lastOptions);
 }
 
 // ===== ギャラリー =====

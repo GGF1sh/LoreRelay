@@ -80,12 +80,6 @@
   });
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.presentation = { recommend, current: () => ({ preset, saved }) };
-  const demo = document.getElementById('start-hub-demo-options');
-  const resume = document.getElementById('start-hub-resume-row');
-  if (resume) document.getElementById('start-hub').prepend(resume);
-  for (const id of ['start-hub-demo-btn', 'start-hub-trading-demo-btn', 'start-hub-map-demo-btn', 'start-hub-debug-btn', 'start-hub-scavenger-demo-btn']) {
-    const button = document.getElementById(id); if (button) demo.appendChild(button);
-  }
   apply('story');
   new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
   vscode.postMessage({ type: 'getUiPresentation' });

@@ -8,6 +8,8 @@ import { GrokGmClient, type GrokGmEffort } from './grokGmClient';
 import { DeepSeekGmClient } from './deepSeekGmClient';
 import { ClaudeGmClient } from './claudeGmClient';
 import { GmCandidateGate, formatGmConnectionError, type GmConnectionWitness, type GmConnectionAdapter, type ConnectedGmProvider } from './gmConnectionCore';
+import { gmFailureKind } from './gmStatusCore';
+import { noteGmFailure } from './gmStatus';
 import { loadExistingAcceptedTurnScope, loadAcceptedTurnLedger } from './acceptedTurnReplayGuard';
 import { activeEpochLedgerHead } from './acceptedTurnReplayGuardCore';
 import { getWorkspacePath } from './workspacePaths';
@@ -54,10 +56,15 @@ export function cancelGmConnection(): void {
 
 export function isGmConnectionBusy(): boolean { return activeClient !== undefined; }
 
+/** The model saved for this folder, or undefined when this GM was never set up here. */
+export function savedGmModel(provider: ConnectedGmProvider): string | undefined {
+    return context?.workspaceState.get<Profile>(connectionProfileKey(provider))?.model;
+}
+
 export async function runConnectedGmChat(prompt: string, provider: ConnectedGmProvider = 'codex-app-server'): Promise<{ ok: boolean; text: string; model?: string; isCurrent?: () => boolean }> {
     if (!context || activeClient) { return { ok: false, text: '' }; }
     const profile = context.workspaceState.get<Profile>(connectionProfileKey(provider));
-    if (!profile) { return { ok: false, text: '' }; }
+    if (!profile) { noteGmFailure('unset'); return { ok: false, text: '' }; }
     const generation = cancellationGeneration;
     const workspace = getWorkspacePath();
     const isCurrent = () => generation === cancellationGeneration && workspace === getWorkspacePath();
@@ -69,7 +76,7 @@ export async function runConnectedGmChat(prompt: string, provider: ConnectedGmPr
         if (!isCurrent()) { return { ok: false, text: '' }; }
         return { ok: true, text, model: profile.model, isCurrent };
     } catch (error) {
-        if (generation === cancellationGeneration) void vscode.window.showErrorMessage(`GM: ${formatGmConnectionError(error)}`);
+        if (generation === cancellationGeneration) noteGmFailure(gmFailureKind(error));
         return { ok: false, text: '' };
     } finally { client?.dispose(); if (activeClient === client) activeClient = undefined; }
 }

@@ -188,29 +188,32 @@ console.log('ok: Selector-scoped CSS assertions passed');
 // --- 3. Story Summary containment ---
 const paneStatusIndex = indexHtml.indexOf('id="pane-status"');
 assert(paneStatusIndex > -1, 'id="pane-status" must exist');
-const paneCharIndex = indexHtml.indexOf('id="pane-character"', paneStatusIndex);
-assert(paneCharIndex > -1, 'id="pane-character" must exist after pane-status');
+const statusEnd = indexHtml.indexOf('<!-- /pane-status -->', paneStatusIndex);
+assert(statusEnd > paneStatusIndex, 'pane-status closing marker must exist');
+const paneMemoryIndex = indexHtml.indexOf('id="pane-memory"');
+const paneMemoryEnd = indexHtml.indexOf('<!-- /pane-memory -->', paneMemoryIndex);
+assert(paneMemoryEnd > paneMemoryIndex, 'pane-memory closing marker must exist');
 const summaryContainerIndex = indexHtml.indexOf('id="summary-container"');
-assert(summaryContainerIndex > paneStatusIndex && summaryContainerIndex < paneCharIndex, 'summary-container must occur strictly between pane-status and pane-character');
 const storySummaryIndex = indexHtml.indexOf('id="story-summary"');
-assert(storySummaryIndex > paneStatusIndex && storySummaryIndex < paneCharIndex, 'story-summary must occur strictly between pane-status and pane-character');
+assert.equal(indexHtml.split('id="summary-container"').length, 2, 'summary-container exists once');
+assert.equal(indexHtml.split('id="story-summary"').length, 2, 'story-summary exists once');
+assert(summaryContainerIndex > paneMemoryIndex && summaryContainerIndex < paneMemoryEnd, 'summary-container is inside pane-memory');
+assert(storySummaryIndex > summaryContainerIndex && storySummaryIndex < paneMemoryEnd, 'story-summary is inside pane-memory, after its container');
+const bannerIndex = indexHtml.indexOf('id="archive-suggest-banner"');
+assert(bannerIndex > paneMemoryIndex && bannerIndex < summaryContainerIndex, 'archive suggest banner sits above the summary');
+assert(/<\/div>\s*<div\s*$/.test(indexHtml.slice(bannerIndex, summaryContainerIndex)), 'archive suggest banner is immediately above summary-container');
 const themeHeaderIndex = indexHtml.indexOf('id="theme-header"');
-assert(themeHeaderIndex > -1, 'id="theme-header" must exist');
-// UX-PLAYABLE-STATUS-DECLUTTER-001: Story Summary sits after Checkpoints and
-// before collapsible utility tools (Dice/Calc/BGM/Gallery/Theme). Theme is no
-// longer required to appear before the summary.
+assert(themeHeaderIndex > paneStatusIndex && themeHeaderIndex < statusEnd, 'theme-header stays inside pane-status');
 const checkpointHeaderIndex = indexHtml.indexOf('id="checkpoint-header"');
-assert(checkpointHeaderIndex > -1, 'id="checkpoint-header" must exist');
+assert(checkpointHeaderIndex > paneMemoryIndex && checkpointHeaderIndex < paneMemoryEnd, 'checkpoint return block is inside pane-memory');
+assert.equal(indexHtml.split('id="checkpoint-header"').length, 2, 'checkpoint-header exists once');
+const statusHtml = indexHtml.slice(paneStatusIndex, statusEnd);
+for (const id of ['dice-header', 'calc-header', 'bgm-header', 'theme-header']) {
+  assert(statusHtml.includes(`id="${id}"`), `${id} stays in the Now pane`);
+}
 assert(
-  summaryContainerIndex > checkpointHeaderIndex &&
-    storySummaryIndex > checkpointHeaderIndex &&
-    summaryContainerIndex < themeHeaderIndex &&
-    storySummaryIndex < themeHeaderIndex,
-  'Story summary must occur after Checkpoints and before the World Theme section'
-);
-assert(
-  indexHtml.includes('status-tool-section') &&
-    indexHtml.includes('<details class="status-tool-section">'),
+  statusHtml.includes('status-tool-section') &&
+    statusHtml.includes('<details class="status-tool-section">'),
   'utility tools in Adventure Status must use status-tool-section details'
 );
 console.log('ok: Story Summary containment assertions passed');

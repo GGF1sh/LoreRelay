@@ -2,6 +2,7 @@
 
 let partyDirectorDraft = null;
 let partyMemberNames = {};
+let partyPlayerIds = new Set();
 
 window.addEventListener('DOMContentLoaded', () => {
     const saveBtn = document.getElementById('party-save-btn');
@@ -41,13 +42,16 @@ window.addEventListener('DOMContentLoaded', () => {
         if (message.type === 'characterList') {
             const chars = message.characters || [];
             partyMemberNames = {};
+            partyPlayerIds = new Set();
             chars.forEach((c) => {
                 if (c && c.id) {
                     partyMemberNames[c.id] = c.name || c.id;
+                if (c.controlledBy === 'player') { partyPlayerIds.add(c.id); }
                 }
             });
             if (partyDirectorDraft) {
                 renderPartyMembers(partyDirectorDraft);
+                syncPartyTab();
             }
         }
         if (message.type === 'partyDirectorSaved') {
@@ -68,6 +72,7 @@ function renderPartyDirector(director) {
         partyDirectorDraft = null;
         if (empty) { empty.classList.remove('hidden'); }
         content.classList.add('hidden');
+        syncPartyTab();
         return;
     }
 
@@ -101,6 +106,20 @@ function renderPartyDirector(director) {
 
     renderPartyMembers(director);
     markPartyDirty(false);
+    syncPartyTab();
+}
+
+function partyDisplayName(id) {
+    const named = partyMemberNames[id];
+    return named && named !== id ? named : T('webview.party.unnamed');
+}
+
+/** How talkative companions are: nothing to set while the protagonist travels alone. */
+function syncPartyTab() {
+    const hasMembers = Object.keys(partyDirectorDraft?.members || {}).some(id => !partyPlayerIds.has(id));
+    const tab = document.querySelector('#status-tabs .tab-btn[data-target="pane-party"]');
+    if (tab) { tab.classList.toggle('hidden', !hasMembers); }
+    window.LoreRelayShell?.sync();
 }
 
 function renderPartyMembers(director) {
@@ -118,7 +137,7 @@ function renderPartyMembers(director) {
         card.className = 'party-member-card';
 
         const title = document.createElement('h5');
-        title.textContent = partyMemberNames[id] ? `${partyMemberNames[id]} (${id})` : id;
+        title.textContent = partyDisplayName(id);
         card.appendChild(title);
 
         const verbRow = document.createElement('div');
@@ -167,7 +186,7 @@ function renderPartyMembers(director) {
                 const row = document.createElement('div');
                 row.className = 'party-rel-row';
                 const label = document.createElement('span');
-                label.textContent = partyMemberNames[otherId] || otherId;
+                label.textContent = partyDisplayName(otherId);
                 const sel = document.createElement('select');
                 relOptions.forEach((opt) => {
                     const o = document.createElement('option');

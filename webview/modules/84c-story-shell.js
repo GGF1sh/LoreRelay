@@ -4,8 +4,8 @@
 (() => {
   const GROUPS = {
     now: ['pane-status'],
-    people: ['pane-character', 'pane-party'],
-    map: ['pane-world', 'pane-vehicles'],
+    people: ['pane-people', 'pane-character', 'pane-party'],
+    map: ['pane-world', 'pane-powers', 'pane-vehicles'],
     memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
   };
   const LOOKS = { night: 'lookNight', book: 'lookBook' };
@@ -30,7 +30,19 @@
   const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
   const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '' });
 
+  const usablePanes = group => GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+
   function sync() {
+    const pane = paneShown();
+    const tab = tabs().find(item => item.dataset.target === pane);
+    // A tab that just became unusable must not stay open, and its rail button follows.
+    if (tab && !allowed(tab)) {
+      const fallback = usablePanes(groupOf(pane))[0] || tabs().find(item => allowed(item))?.dataset.target;
+      if (fallback && fallback !== pane) {
+        activateStatusPane(fallback);
+        return;
+      }
+    }
     // Other start-up code syncs before the page is ready; what it shows then is nobody's choice.
     if (ready) {
       const back = isWide() && !wasWide;
@@ -44,7 +56,6 @@
         widePane = paneShown();
       }
     }
-    const pane = paneShown();
     const group = groupOf(pane);
     const open = isOpen();
     lastPane[group] = pane;
@@ -78,7 +89,7 @@
   }
 
   function open(group) {
-    const usable = GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+    const usable = usablePanes(group);
     if (!usable.length) return;
     const wanted = usable.includes(lastPane[group]) ? lastPane[group] : usable[0];
     if (paneShown() !== wanted || group !== 'now') activateStatusPane(wanted);

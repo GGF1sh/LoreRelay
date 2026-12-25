@@ -17,6 +17,9 @@
 - **The story comes first.** The screen is now the story, one line above it with the place and time, and the input below. The panels are gathered into four places on the right (Now, People, Map, Memories) that open and close with one click; tabs not yet moved are under Memories > Other. Take back, rewrite, another story, keep and picture for the newest reply are right below it, and the rest is under +. No feature was removed; repeated buttons for the same thing were.
 - Spoken lines have a colour of their own, and the names of the GM and of the only player are no longer repeated above every message (screen readers still get them).
 - Below 720 px the four places move to the bottom of the screen.
+- **What the four places hold is sorted.** Now: place, time, condition, belongings, the objective, requests and saving. People: a list of those met with what ties them to you, then the characters. Map: the world, and a tab for powers. Memories: the recap, the shelf, promises, pictures, the synopsis, world lines, going back to a saved place, export.
+- What an adventure does not use is not shown: empty rows, talk settings without a companion, powers without any, notes from the GM before the first one. An adventure without a map says so in plain words.
+- Two buttons that never did anything (Quest Flow, Relations) are no longer shown.
 
 ### Fixed
 - With a GM that answers from outside, a reply that arrives while a world line is being started is no longer lost, and no longer makes the change fail. If the change does not succeed, the reply goes on in the story that stays; otherwise a notice offers it.

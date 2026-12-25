@@ -246,8 +246,8 @@
             <button type="button" class="qr-btn" id="qr-checkpoint" data-i18n="webview.quickReply.checkpoint">💾 Checkpoint</button>
             <button type="button" class="qr-btn" id="qr-summary" data-i18n="webview.quickReply.summary">📝 Summary</button>
             <button type="button" class="qr-btn" id="qr-archive" data-i18n="webview.quickReply.archive">📖 Archive</button>
-            <button type="button" class="qr-btn" id="qr-questflow" data-i18n="webview.quickReply.questFlow">🗺️ Quest Flow</button>
-            <button type="button" class="qr-btn" id="qr-relations" data-i18n="webview.quickReply.relations">🕸️ Relations</button>
+            <button type="button" class="qr-btn" id="qr-questflow" hidden data-i18n="webview.quickReply.questFlow">🗺️ Quest Flow</button>
+            <button type="button" class="qr-btn" id="qr-relations" hidden data-i18n="webview.quickReply.relations">🕸️ Relations</button>
             <button type="button" class="qr-btn" id="qr-export" data-i18n="webview.quickReply.export">🌐 Export HTML</button>
             <button type="button" class="qr-btn" id="qr-loadpack" data-i18n="webview.quickReply.loadPack">📂 Load Pack</button>
           </div>
@@ -268,15 +268,17 @@
       <div id="status-tabs" class="tabs-header">
         <details id="presentation-tool-tabs"><summary data-i18n="webview.presentation.tools">Tools</summary></details>
         <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
-        <button class="tab-btn" data-target="pane-character"><span class="tab-icon">👤</span><span class="tab-text" data-i18n="webview.tab.character">Character Profile</span></button>
-        <button class="tab-btn" data-target="pane-inspector"><span class="tab-icon">🔍</span><span class="tab-text" data-i18n="webview.tab.inspector">Inspector</span></button>
+        <button class="tab-btn" data-target="pane-people"><span class="tab-text" data-i18n="webview.tab.people">People met</span></button>
+        <button class="tab-btn" data-target="pane-character"><span class="tab-icon">👤</span><span class="tab-text" data-i18n="webview.tab.character">You and your companions</span></button>
+        <button class="tab-btn hidden" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Companion talk</span></button>
         <button class="tab-btn" data-target="pane-world" id="tab-btn-world"><span class="tab-icon">🌍</span><span class="tab-text" data-i18n="webview.tab.world">World</span></button>
-        <button class="tab-btn" data-target="pane-memory"><span class="tab-icon">🧠</span><span class="tab-text" data-i18n="webview.tab.memory">Memory</span></button>
-        <button class="tab-btn" data-target="pane-director"><span class="tab-icon">🎬</span><span class="tab-text" data-i18n="webview.tab.director">Director</span></button>
-        <button class="tab-btn" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Party</span></button>
+        <button class="tab-btn hidden" data-target="pane-powers"><span class="tab-text" data-i18n="webview.tab.powers">Powers</span></button>
         <button class="tab-btn hidden" data-target="pane-vehicles" id="tab-btn-vehicles"><span class="tab-icon">🚗</span><span class="tab-text" data-i18n="webview.tab.vehicles">Vehicles</span></button>
-        <button class="tab-btn" data-target="pane-ooc"><span class="tab-icon">💬</span><span class="tab-text" data-i18n="webview.tab.ooc">OOC</span></button>
-        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lorebook</span></button>
+        <button class="tab-btn" data-target="pane-memory"><span class="tab-icon">🧠</span><span class="tab-text" data-i18n="webview.tab.memory">Memories</span></button>
+        <button class="tab-btn hidden" data-target="pane-ooc"><span class="tab-icon">💬</span><span class="tab-text" data-i18n="webview.tab.ooc">A word from the GM</span></button>
+        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lore book</span></button>
+        <button class="tab-btn" data-target="pane-inspector"><span class="tab-icon">🔍</span><span class="tab-text" data-i18n="webview.tab.inspector">Inspector</span></button>
+        <button class="tab-btn" data-target="pane-director"><span class="tab-icon">🎬</span><span class="tab-text" data-i18n="webview.tab.director">Director</span></button>
       </div>
 
       <!-- ページ 1: Adventure Status (既存のステータス・ダイス・BGM等) -->
@@ -284,68 +286,51 @@
         <div id="narrative-resume-slot"></div>
         <!-- ステータス表示 -->
         <div id="status-content">
-        <div class="status-row" id="status-row-location">
+        <div class="status-row" id="status-row-location" style="display:none">
           <span class="status-label" data-i18n="webview.status.location">📍 Location</span>
-          <span id="status-location" class="status-value">---</span>
+          <span id="status-location" class="status-value"></span>
         </div>
-        <div class="status-row" id="status-row-time">
+        <div class="status-row" id="status-row-time" style="display:none">
           <span class="status-label" data-i18n="webview.status.time">🕐 Time</span>
-          <span id="status-time" class="status-value">---</span>
+          <span id="status-time" class="status-value"></span>
         </div>
-        <div class="status-row" id="status-row-funds">
+        <div class="status-row" id="status-row-funds" style="display:none">
           <span class="status-label" data-i18n="webview.status.funds">💰 Funds</span>
-          <span id="status-funds" class="status-value">---</span>
+          <span id="status-funds" class="status-value"></span>
         </div>
 
         <div id="dynamic-resources-container"></div>
 
-        <div class="status-block" id="status-block-condition">
+        <div class="status-block" id="status-block-condition" style="display:none">
           <span class="status-label" data-i18n="webview.status.condition">✨ Condition</span>
-          <div id="status-condition-list" class="tag-list">
-            <span class="tag-item empty-tag" style="color:var(--text-dim);">-</span>
-          </div>
+          <div id="status-condition-list" class="tag-list"></div>
         </div>
 
-        <div class="status-block" id="status-block-inventory">
+        <div class="status-block" id="status-block-inventory" style="display:none">
           <span class="status-label" data-i18n="webview.status.inventory">🎒 Inventory</span>
-          <div id="status-inventory-list" class="tag-list">
-            <span class="tag-item empty-tag" style="color:var(--text-dim);">-</span>
-          </div>
+          <div id="status-inventory-list" class="tag-list"></div>
         </div>
 
-        <div class="status-block" id="status-block-skills">
+        <div class="status-block" id="status-block-skills" style="display:none">
           <span class="status-label" data-i18n="webview.status.skills">⚔️ Skills</span>
-          <div id="status-skills-list" class="tag-list">
-            <span class="tag-item empty-tag" style="color:var(--text-dim);">-</span>
-          </div>
+          <div id="status-skills-list" class="tag-list"></div>
         </div>
       </div>
 
-      <div id="checkpoint-header">
-        <span data-i18n="webview.checkpoint.header">📍 Checkpoints &amp; Rewind</span>
-      </div>
-      <div id="checkpoint-area">
-        <div class="checkpoint-actions">
-          <button id="checkpoint-save-btn" data-i18n="webview.checkpoint.save">💾 Save</button>
-          <select id="rewind-select">
-            <option value="" data-i18n="webview.checkpoint.rewind">⏪ Rewind to turn…</option>
-          </select>
-          <button id="rewind-btn" data-i18n="webview.checkpoint.restore">Restore</button>
-        </div>
-        <ul id="checkpoint-list"></ul>
-        <div id="checkpoint-empty" class="checkpoint-empty" data-i18n="webview.checkpoint.empty">No saved checkpoints yet.</div>
+      <div id="now-objective" class="status-block hidden">
+        <span class="status-label" data-i18n="webview.director.objective">Current objective</span>
+        <p id="now-objective-text"></p>
       </div>
 
-      <div id="summary-container" style="margin-top: 16px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
-            <label data-i18n="webview.summary.label" style="color: var(--accent); font-weight: bold; font-size: 13px;">📜 Story Summary</label>
-            <div style="display: flex; gap: 6px;">
-              <button id="summarize-btn" data-i18n="webview.summary.generate" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;">♻️ Generate Summary</button>
-              <button id="archive-saga-btn" data-i18n="webview.saga.archive" style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;">📖 Archive Chapter</button>
-            </div>
-          </div>
-          <textarea id="story-summary" rows="4" data-i18n-placeholder="webview.summary.placeholder" placeholder="Story synopsis appears here. You can edit it manually." style="width: 100%; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.15); color: var(--text); padding: 8px; border-radius: 4px; font-size: 13px; resize: vertical; box-sizing: border-box;"></textarea>
-        </div>
+      <details id="world-quests-details" class="hidden" open>
+        <summary data-i18n="webview.world.questBoardTitle">📜 Quest Board</summary>
+        <div id="world-quests-list"></div>
+      </details>
+
+      <div id="now-save">
+        <button id="checkpoint-save-btn" type="button" data-i18n="webview.checkpoint.saveHere">Save up to here</button>
+        <p class="now-save-hint" data-i18n="webview.checkpoint.savedUnderMemories">Saved places are under Memories.</p>
+      </div>
 
       <details class="status-tool-section">
       <summary id="dice-header">
@@ -408,13 +393,6 @@
 
       </details>
       <details class="status-tool-section">
-      <summary id="gallery-header">
-        <span data-i18n="webview.gallery.header">🖼️ Scene Gallery</span>
-      </summary>
-      <div id="gallery"></div>
-
-      </details>
-      <details class="status-tool-section">
       <summary id="theme-header">
         <span data-i18n="webview.theme.header">🌍 World Theme</span>
       </summary>
@@ -430,16 +408,23 @@
           <button class="theme-btn" data-theme="steampunk" data-i18n="webview.theme.steampunk">Steampunk</button>
         </div>
 
-        <!-- アーカイブ促しバナー（履歴が閾値を超えた時） -->
-        <div id="archive-suggest-banner" class="archive-suggest-banner" style="display: none;">
-          <span id="archive-suggest-text"></span>
-          <button id="archive-suggest-btn" type="button" data-i18n="webview.saga.archiveNow">Archive now</button>
-          <button id="archive-suggest-dismiss" type="button" title="Dismiss">×</button>
-        </div>
-
-        <!-- あらすじ (Summary) -->
         </details>
       </div> <!-- /pane-status -->
+
+      <div id="pane-people" class="tab-pane">
+        <p id="people-status" role="status"></p>
+        <section id="people-panel"></section>
+        <details id="world-npc-whereabouts-details" class="hidden story-only" open>
+          <summary data-i18n="webview.world.npcWhereaboutsTitle">NPC Whereabouts</summary>
+          <p id="world-npc-whereabouts-clamped" class="img-gen-hint hidden" data-i18n="webview.world.npcWhereaboutsClamped">Showing the first 10 named NPCs.</p>
+          <div id="world-npc-whereabouts-list"></div>
+        </details>
+        <details id="world-npc-bonds-details" class="hidden story-only" open>
+          <summary data-i18n="webview.world.npcBondsTitle">NPC Bonds</summary>
+          <p class="img-gen-hint" data-i18n="webview.world.npcBondsHint">Bonds between named NPCs, shaped by the living world (hearsay).</p>
+          <div id="world-npc-bonds-list"></div>
+        </details>
+      </div> <!-- /pane-people -->
 
       <!-- ページ 2: Character Profile -->
       <div id="pane-character" class="tab-pane">
@@ -510,253 +495,6 @@
         </div>
       </div> <!-- /pane-character -->
 
-      <!-- ページ 3: Turn Inspector -->
-      <div id="pane-inspector" class="tab-pane">
-        <div class="inspector-lane-tabs" id="inspector-lane-tabs" role="tablist" aria-label="Inspector lane">
-          <button type="button" class="inspector-lane-btn is-active" data-lane="timeline" role="tab" aria-selected="true"><span aria-hidden="true">🕐</span> <span data-i18n="webview.inspector.lane.timeline">Timeline</span></button>
-          <button type="button" class="inspector-lane-btn" data-lane="debug" role="tab" aria-selected="false"><span aria-hidden="true">🔍</span> <span data-i18n="webview.inspector.lane.debug">Debug</span></button>
-          <button type="button" class="inspector-lane-btn" data-lane="qa" role="tab" aria-selected="false"><span aria-hidden="true">🧪</span> <span data-i18n="webview.inspector.lane.qa">QA</span></button>
-        </div>
-
-        <div class="inspector-lane" id="inspector-lane-timeline" data-lane-panel="timeline">
-        <div class="inspector-section" id="inspector-chronicle-section">
-          <h4 data-i18n="webview.inspector.chronicleTitle">Chronicle</h4>
-          <p class="img-gen-hint" data-i18n="webview.inspector.chronicleHint">Deterministic timeline from the state journal (read-only).</p>
-          <div id="inspector-chronicle-list" class="inspector-list"></div>
-          <button type="button" id="inspector-chronicle-refresh-btn" class="small-btn" data-i18n="webview.inspector.chronicleRefresh">Refresh</button>
-        </div>
-        <div class="inspector-section" id="inspector-replay-section">
-          <h4 data-i18n="webview.inspector.replayTitle">Replay Export</h4>
-          <p class="img-gen-hint" data-i18n="webview.inspector.replayHint">Export chat log + chronicle chapters + gallery images to Markdown or HTML under exports/.</p>
-          <div class="inspector-replay-options" style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center; margin:0.5rem 0;">
-            <label for="inspector-replay-format" style="display:flex; align-items:center; gap:0.35rem;">
-              <span data-i18n="webview.inspector.replayFormat">Format</span>
-              <select id="inspector-replay-format">
-                <option value="markdown" data-i18n="webview.inspector.replayFormatMarkdown">Markdown</option>
-                <option value="html" data-i18n="webview.inspector.replayFormatHtml">HTML</option>
-              </select>
-            </label>
-            <label style="display:flex; align-items:center; gap:0.35rem;">
-              <input type="checkbox" id="inspector-replay-images" checked />
-              <span data-i18n="webview.inspector.replayIncludeImages">Include images</span>
-            </label>
-            <label style="display:flex; align-items:center; gap:0.35rem;">
-              <input type="checkbox" id="inspector-replay-gm" checked />
-              <span data-i18n="webview.inspector.replayIncludeGm">Include GM</span>
-            </label>
-            <label style="display:flex; align-items:center; gap:0.35rem;">
-              <input type="checkbox" id="inspector-replay-dice" />
-              <span data-i18n="webview.inspector.replayIncludeDice">Include dice</span>
-            </label>
-          </div>
-          <button type="button" id="inspector-replay-export-btn" class="small-btn" data-i18n="webview.inspector.replayExport">Export replay</button>
-          <p id="inspector-replay-status" class="img-gen-hint" style="margin-top:0.5rem;"></p>
-        </div>
-        </div> <!-- /inspector-lane-timeline -->
-
-        <div class="inspector-lane hidden" id="inspector-lane-debug" data-lane-panel="debug">
-        <div class="inspector-section hidden" id="inspector-debug-console-section">
-          <h4 data-i18n="webview.inspector.debugConsoleTitle">Debug Console</h4>
-          <p id="inspector-debug-sandbox-badge" class="img-gen-hint hidden" data-i18n="webview.inspector.debugSandboxBadge">Debug sandbox active — chat commands apply instantly.</p>
-          <p class="img-gen-hint" data-i18n="webview.inspector.bulkSimHint">Runs emergent simulation steps without advancing GM turns.</p>
-          <div id="inspector-debug-quick-wrap" class="hidden" style="margin-top:0.5rem;">
-            <div class="img-gen-hint" data-i18n="webview.inspector.debugQuickLabel">Quick insert (edit &amp; send):</div>
-            <div id="inspector-debug-quick-chips" class="start-hub-presets" style="margin-top:0.35rem;"></div>
-          </div>
-          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
-            <label for="inspector-bulk-sim-steps" data-i18n="webview.inspector.bulkSimSteps">Steps</label>
-            <input type="number" id="inspector-bulk-sim-steps" min="1" max="100" value="10" style="width:5rem;" />
-            <button type="button" id="inspector-bulk-sim-run" class="small-btn" data-i18n="webview.inspector.bulkSimRun">Advance</button>
-          </div>
-          <pre id="inspector-bulk-sim-result" class="inspector-item" style="white-space:pre-wrap; font-size:12px; margin-top:0.5rem;"></pre>
-          <div id="inspector-lw-market-debug" class="hidden" style="margin-top:0.75rem;">
-            <div class="img-gen-hint" data-i18n="webview.inspector.lwMarketDebugHint">Multiply priceIndex at a market (debug only).</div>
-            <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center; margin-top:0.35rem;">
-              <label for="inspector-lw-market-location" data-i18n="webview.inspector.lwMarketLocation">Location</label>
-              <select id="inspector-lw-market-location"></select>
-              <label for="inspector-lw-market-commodity" data-i18n="webview.inspector.lwMarketCommodity">Commodity</label>
-              <select id="inspector-lw-market-commodity"></select>
-              <label for="inspector-lw-market-mult" data-i18n="webview.inspector.lwMarketMultiplier">×</label>
-              <input type="number" id="inspector-lw-market-mult" min="0.25" max="4" step="0.25" value="2" style="width:4rem;" />
-              <button type="button" id="inspector-lw-market-apply" class="small-btn" data-i18n="webview.inspector.lwMarketApply">Apply</button>
-            </div>
-            <p id="inspector-lw-market-result" class="img-gen-hint" style="margin-top:0.35rem;"></p>
-          </div>
-        </div>
-        <div class="inspector-section hidden" id="inspector-state-orchestrator-section">
-          <h4 data-i18n="webview.inspector.stateOrchestrator.title">State Orchestrator</h4>
-          <p class="img-gen-hint" data-i18n="webview.inspector.stateOrchestrator.hint">Visual representation of the active multi-ledger commit/rollback state.</p>
-          <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
-            <button type="button" id="inspector-so-preview-btn" class="small-btn" data-i18n="webview.inspector.stateOrchestrator.preview">Preview Plan</button>
-            <button type="button" id="inspector-so-retry-btn" class="small-btn" data-i18n="webview.inspector.stateOrchestrator.retry" disabled>Retry Failed</button>
-          </div>
-          <div id="inspector-so-error" class="so-error-msg hidden"></div>
-          <div id="inspector-so-mermaid" class="mermaid" style="background: var(--vscode-editor-background, #1e1e1e); padding: 0.5rem; border-radius: 4px;"></div>
-        </div>
-        <div class="inspector-section hidden" id="inspector-debug-trace-section">
-          <h4 data-i18n="webview.inspector.debugTrace.title">Debug Trace</h4>
-          <p class="img-gen-hint" data-i18n="webview.inspector.debugTrace.hint">Read-only causal trace of world/simulation decisions (event → rule condition → decision → effect).</p>
-          <div class="debug-trace-audience-toggle" id="debug-trace-audience-toggle">
-            <button type="button" class="small-btn debug-trace-audience-btn active" data-audience="internal" data-i18n="webview.inspector.debugTrace.audience.internal">Internal</button>
-            <button type="button" class="small-btn debug-trace-audience-btn" data-audience="gm_safe" data-i18n="webview.inspector.debugTrace.audience.gmSafe">GM-safe</button>
-            <button type="button" class="small-btn debug-trace-audience-btn" data-audience="player_safe" data-i18n="webview.inspector.debugTrace.audience.playerSafe">Player-safe</button>
-          </div>
-          <div id="inspector-debug-trace-warnings" class="debug-trace-warnings hidden"></div>
-          <div id="inspector-debug-trace-runs" class="debug-trace-runs"></div>
-        </div>
-        <p id="inspector-empty-text" class="empty-text" data-i18n="webview.inspector.empty">Complete a GM turn to inspect dice, patches, and lore triggers.</p>
-        <div id="inspector-content" class="hidden">
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.turnId">Turn</h4>
-            <div id="inspector-turn-id" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.integrity">State integrity</h4>
-            <div id="inspector-integrity" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.diceLedger">Dice ledger</h4>
-            <div id="inspector-dice-ledger" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.statePatch">State patches</h4>
-            <div id="inspector-state-patch" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.lorebook">Triggered lore</h4>
-            <div id="inspector-lorebook" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section hidden" id="inspector-living-world-ops-section">
-            <h4 data-i18n="webview.inspector.livingWorldOps">Living World ops</h4>
-            <div id="inspector-living-world-ops" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.promptContext">Prompt context (last GM call)</h4>
-            <div id="inspector-prompt-summary" class="inspector-item empty-text"></div>
-            <div id="inspector-context-inspector" class="inspector-list hidden"></div>
-            <div id="inspector-world-state-warnings" class="inspector-list hidden"></div>
-            <div id="inspector-prompt-sections" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.memoryMatches">Memory matches</h4>
-            <div id="inspector-memory-matches" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.loreMatches">Lorebook matches (this turn)</h4>
-            <div id="inspector-lore-matches" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.schemaErrors">Schema errors</h4>
-            <div id="inspector-schema-errors" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.inspector.hiddenState">Hidden State (GM Only)</h4>
-            <pre id="inspector-hidden-state" class="inspector-item" style="white-space: pre-wrap; font-size: 12px;"></pre>
-          </div>
-        </div>
-        </div> <!-- /inspector-lane-debug -->
-
-        <div class="inspector-lane hidden" id="inspector-lane-qa" data-lane-panel="qa">
-        <div class="inspector-section inspector-lane-qa-placeholder">
-          <h4 data-i18n="webview.inspector.qa.title">QA Runner</h4>
-          <p class="empty-text" data-i18n="webview.inspector.qa.comingSoon">QA Runner UI is not implemented yet. This lane is a placeholder.</p>
-        </div>
-        <!-- Combat authoring sandboxes mount here, and only when
-             textAdventure.debug.combatDevTools is on. They are developer tools,
-             so they must never appear in the player's Adventure Status pane. -->
-        <div class="inspector-section hidden" id="combat-dev-tools-section">
-          <h4 data-i18n="webview.combatDevTools.title">Combat authoring tools</h4>
-          <p class="img-gen-hint" data-i18n="webview.combatDevTools.hint">Developer sandboxes for building and balancing combat. They do not affect your campaign.</p>
-          <div id="combat-dev-tools"></div>
-        </div>
-        </div> <!-- /inspector-lane-qa -->
-      </div> <!-- /pane-inspector -->
-
-      <!-- ページ: Lorebook Editor -->
-      <div id="pane-lorebook" class="tab-pane">
-        <div class="lorebook-toolbar">
-          <button id="lorebook-add-btn" type="button" class="small-btn" data-i18n="webview.lorebook.addEntry">+ Add entry</button>
-          <button id="lorebook-save-btn" type="button" class="small-btn primary" data-i18n="webview.lorebook.saveAll">Save lorebook</button>
-          <span id="lorebook-dirty" class="lorebook-dirty hidden" data-i18n="webview.lorebook.unsaved">Unsaved changes</span>
-        </div>
-        <p id="lorebook-meta" class="empty-text" data-i18n="webview.lorebook.emptyFile">No lorebook.json in workspace</p>
-        <div id="lorebook-list" class="lorebook-list"></div>
-      </div> <!-- /pane-lorebook -->
-
-      <!-- ページ: Memory Bank -->
-      <div id="pane-memory" class="tab-pane">
-        <p id="keepsake-status" role="status"></p>
-        <section id="keepsake-shelf"></section>
-        <section id="people-panel"></section>
-        <section id="world-lines-panel"></section>
-        <section id="adventure-recap"></section>
-        <div id="narrative-memory-slot"></div>
-        <div class="memory-toolbar">
-          <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
-          <select id="memory-backend-select">
-            <option value="auto">auto</option>
-            <option value="tfidf">tfidf</option>
-            <option value="chromadb">chromadb</option>
-          </select>
-          <button id="memory-rebuild-btn" type="button" class="small-btn" data-i18n="webview.memory.rebuild">Rebuild index</button>
-        </div>
-        <p id="memory-status-meta" class="empty-text"></p>
-        <div class="memory-search-row">
-          <input id="memory-hint-input" type="text" data-i18n-placeholder="webview.memory.hintPlaceholder" placeholder="Search hint (recent narrative + action)..." />
-          <button id="memory-search-btn" type="button" class="small-btn primary" data-i18n="webview.memory.search">Search</button>
-        </div>
-        <p id="memory-token-budget" class="empty-text"></p>
-        <div id="memory-search-results" class="memory-search-results"></div>
-      </div> <!-- /pane-memory -->
-
-      <!-- ページ: Scenario Director -->
-      <div id="pane-director" class="tab-pane">
-        <p id="director-empty" class="empty-text" data-i18n="webview.director.empty">Load a scenario pack with a director block in scenario.json.</p>
-        <div id="director-content" class="hidden">
-          <p id="director-live-badge" class="lorebook-dirty hidden" data-i18n="webview.director.liveOverrides">Live progression (game_state.director)</p>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.title">Scenario</h4>
-            <div id="director-title" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.act">Act / Chapter</h4>
-            <div id="director-act" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.scene">Scene</h4>
-            <div id="director-scene" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.objective">Current objective</h4>
-            <div id="director-objective" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.guidance">Guidance</h4>
-            <div id="director-guidance" class="inspector-item"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.success">Success conditions</h4>
-            <div id="director-success" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.fail">Fail conditions</h4>
-            <div id="director-fail" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.endings">Ending flags</h4>
-            <div id="director-endings" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.achieved">Achieved endings</h4>
-            <div id="director-achieved" class="inspector-list"></div>
-          </div>
-          <div class="inspector-section">
-            <h4 data-i18n="webview.director.encounters">Optional encounters</h4>
-            <div id="director-encounters" class="inspector-list"></div>
-          </div>
-        </div>
-      </div> <!-- /pane-director -->
-
       <!-- ページ: Party Director -->
       <div id="pane-party" class="tab-pane">
         <p id="party-empty" class="empty-text" data-i18n="webview.party.empty">Add characters to the party to configure speech and relationships.</p>
@@ -774,31 +512,18 @@
             </label>
           </div>
           <div id="party-members-list" class="party-members-list"></div>
-          <button id="party-save-btn" type="button" class="small-btn primary" data-i18n="webview.party.save">Save party_director.json</button>
+          <button id="party-save-btn" type="button" class="small-btn primary" data-i18n="webview.party.save">Save</button>
         </div>
       </div> <!-- /pane-party -->
 
-      <!-- Vehicles (read-only garage; gated by enableVehicleSystem) -->
-      <div id="pane-vehicles" class="tab-pane">
-        <p id="vehicles-empty" class="empty-text" data-i18n="webview.vehicles.empty">Fleet is empty. Add vehicles to vehicle_state.json in your workspace.</p>
-        <div id="vehicles-content" class="hidden">
-          <p class="vehicle-garage-hint" data-i18n="webview.vehicles.hint">Fleet garage (read-only). Changes persist via turn_result.vehicleOps.</p>
-          <p id="vehicles-fleet-meta"></p>
-          <p id="vehicles-warnings" class="hidden"></p>
-          <div class="vehicle-garage-layout">
-            <div id="vehicles-list" role="list" data-i18n-aria-label="webview.vehicles.ariaFleetList" aria-label="Vehicle fleet"></div>
-            <div id="vehicles-detail" role="region" data-i18n-aria-label="webview.vehicles.ariaDetail" aria-label="Vehicle detail"></div>
-          </div>
-          <details id="vehicles-mobile-base-section" class="vehicles-mobile-base-section hidden">
-            <summary data-i18n="webview.mobileBase.sectionTitle">Mobile Base</summary>
-            <div id="vehicles-mobile-base-panel" role="region" data-i18n-aria-label="webview.mobileBase.ariaPanel" aria-label="Mobile base panel"></div>
-          </details>
-        </div>
-      </div> <!-- /pane-vehicles -->
-
       <!-- ページ: World Map -->
       <div id="pane-world" class="tab-pane">
-        <p id="world-empty" class="empty-text" data-i18n="webview.world.empty">Enable World Forge in Game Rules and add world_forge.json to your workspace.</p>
+        <p id="world-empty" class="empty-text" data-i18n="webview.world.empty">This adventure has no map yet. The story can go on as it is.</p>
+        <details id="world-gen-details">
+          <summary data-i18n="webview.world.makeMap">Make a new world map</summary>
+          <p class="world-gen-note" data-i18n="webview.world.makeMapNote">Places and people are created anew. They may not match where the story is now.</p>
+          <div id="world-gen-mount"></div>
+        </details>
         <div id="world-content" class="hidden">
           <div class="inspector-section" style="margin-bottom:0.75rem; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
             <div>
@@ -979,25 +704,6 @@
             </details>
           </details>
 
-          <!-- Domain Mode (D3): lordship stats, audience, rivals, missions, battle -->
-          <details id="world-domain-details" class="hidden" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.domainTitle">🏰 Domain</summary>
-            <div id="world-domain-panel"></div>
-          </details>
-
-          <!-- Guild Master (G1): quest board stats and roster (read-only) -->
-          <details id="world-guild-details" class="hidden" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.guildTitle">⚔️ Guild</summary>
-            <div id="world-guild-panel"></div>
-          </details>
-
-          <!-- Campaign Kit: discoveries ledger + hub job/rumor board (read-only) -->
-          <details id="world-campaign-kit-details" class="hidden" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.campaignKitTitle">📋 Campaign</summary>
-            <p id="world-campaign-kit-hint" class="img-gen-hint" data-i18n="webview.world.campaignKitHint">Expedition findings and hub postings (read-only).</p>
-            <div id="world-campaign-kit-panel"></div>
-          </details>
-
           <!-- 派閥ステータス -->
           <details id="world-commerce-details" class="hidden" open style="margin-top:0.75rem;">
             <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.commerceTitle">Caravan</summary>
@@ -1017,37 +723,336 @@
             <div id="world-logistics-panel" role="region" data-i18n-aria-label="webview.world.logisticsAria" aria-label="Economy logistics network"></div>
           </details>
 
-          <details id="world-npc-whereabouts-details" class="hidden" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.npcWhereaboutsTitle">NPC Whereabouts</summary>
-            <p id="world-npc-whereabouts-clamped" class="img-gen-hint hidden" data-i18n="webview.world.npcWhereaboutsClamped">Showing the first 10 named NPCs.</p>
-            <div id="world-npc-whereabouts-list"></div>
-          </details>
-
-          <details id="world-npc-bonds-details" class="hidden" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.npcBondsTitle">NPC Bonds</summary>
-            <p class="img-gen-hint" data-i18n="webview.world.npcBondsHint">Bonds between named NPCs, shaped by the living world (hearsay).</p>
-            <div id="world-npc-bonds-list"></div>
-          </details>
-
-          <details id="world-factions-details" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.factionsTitle">Factions</summary>
-            <div id="world-factions-list"></div>
-          </details>
-
-          <!-- Quest Board -->
-          <details id="world-quests-details" open style="margin-top:0.75rem;">
-            <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.questBoardTitle">📜 Quest Board</summary>
-            <div id="world-quests-list"></div>
-          </details>
         </div>
       </div> <!-- /pane-world -->
+
+      <div id="pane-powers" class="tab-pane">
+        <details id="world-domain-details" class="hidden" open>
+          <summary data-i18n="webview.world.domainTitle">🏰 Domain</summary>
+          <div id="world-domain-panel"></div>
+        </details>
+        <details id="world-guild-details" class="hidden" open>
+          <summary data-i18n="webview.world.guildTitle">⚔️ Guild</summary>
+          <div id="world-guild-panel"></div>
+        </details>
+        <details id="world-campaign-kit-details" class="hidden" open>
+          <summary data-i18n="webview.world.campaignKitTitle">📋 Campaign</summary>
+          <p id="world-campaign-kit-hint" class="img-gen-hint" data-i18n="webview.world.campaignKitHint">Expedition findings and hub postings (read-only).</p>
+          <div id="world-campaign-kit-panel"></div>
+        </details>
+        <details id="world-factions-details" class="hidden" open>
+          <summary data-i18n="webview.world.factionsTitle">Factions</summary>
+          <div id="world-factions-list"></div>
+        </details>
+      </div> <!-- /pane-powers -->
+
+      <!-- Vehicles (read-only garage; gated by enableVehicleSystem) -->
+      <div id="pane-vehicles" class="tab-pane">
+        <p id="vehicles-empty" class="empty-text" data-i18n="webview.vehicles.empty">Fleet is empty. Add vehicles to vehicle_state.json in your workspace.</p>
+        <div id="vehicles-content" class="hidden">
+          <p class="vehicle-garage-hint" data-i18n="webview.vehicles.hint">Fleet garage (read-only). Changes persist via turn_result.vehicleOps.</p>
+          <p id="vehicles-fleet-meta"></p>
+          <p id="vehicles-warnings" class="hidden"></p>
+          <div class="vehicle-garage-layout">
+            <div id="vehicles-list" role="list" data-i18n-aria-label="webview.vehicles.ariaFleetList" aria-label="Vehicle fleet"></div>
+            <div id="vehicles-detail" role="region" data-i18n-aria-label="webview.vehicles.ariaDetail" aria-label="Vehicle detail"></div>
+          </div>
+          <details id="vehicles-mobile-base-section" class="vehicles-mobile-base-section hidden">
+            <summary data-i18n="webview.mobileBase.sectionTitle">Mobile Base</summary>
+            <div id="vehicles-mobile-base-panel" role="region" data-i18n-aria-label="webview.mobileBase.ariaPanel" aria-label="Mobile base panel"></div>
+          </details>
+        </div>
+      </div> <!-- /pane-vehicles -->
+
+      <!-- ページ: Memory Bank -->
+      <div id="pane-memory" class="tab-pane">
+        <p id="keepsake-status" role="status"></p>
+        <section id="adventure-recap"></section>
+        <section id="keepsake-shelf"></section>
+        <div id="narrative-memory-slot"></div>
+        <details class="status-tool-section story-only">
+          <summary id="gallery-header">
+            <span data-i18n="webview.gallery.header">🖼️ Scene Gallery</span>
+          </summary>
+          <div id="gallery"></div>
+        </details>
+        <div id="archive-suggest-banner" class="archive-suggest-banner story-only" style="display: none;">
+          <span id="archive-suggest-text"></span>
+          <button id="archive-suggest-btn" type="button" data-i18n="webview.saga.archiveNow">Archive now</button>
+          <button id="archive-suggest-dismiss" type="button" title="Dismiss">×</button>
+        </div>
+        <div id="summary-container" class="summary-container story-only">
+          <div class="summary-toolbar">
+            <label data-i18n="webview.summary.label">📜 Story Summary</label>
+            <div class="summary-actions">
+              <button id="summarize-btn" data-i18n="webview.summary.generate">♻️ Generate Summary</button>
+              <button id="archive-saga-btn" data-i18n="webview.saga.archive">📖 Archive Chapter</button>
+            </div>
+          </div>
+          <textarea id="story-summary" rows="4" data-i18n-placeholder="webview.summary.placeholder" placeholder="Story synopsis appears here. You can edit it manually."></textarea>
+        </div>
+        <section id="world-lines-panel"></section>
+        <div id="checkpoint-header" class="story-only">
+          <span data-i18n="webview.checkpoint.header">Return to a saved place</span>
+        </div>
+        <div id="checkpoint-area" class="story-only">
+          <div class="checkpoint-actions">
+            <select id="rewind-select">
+              <option value="" data-i18n="webview.checkpoint.rewind">⏪ Rewind to turn…</option>
+            </select>
+            <button id="rewind-btn" data-i18n="webview.checkpoint.restore">Restore</button>
+          </div>
+          <ul id="checkpoint-list"></ul>
+          <div id="checkpoint-empty" class="checkpoint-empty" data-i18n="webview.checkpoint.empty">No saved checkpoints yet.</div>
+        </div>
+        <details class="story-only">
+          <summary data-i18n="webview.memory.exportBook">Export as a book</summary>
+          <div class="inspector-section" id="inspector-replay-section">
+            <p class="img-gen-hint" data-i18n="webview.inspector.replayHint">Export chat log + chronicle chapters + gallery images to Markdown or HTML under exports/.</p>
+            <div class="inspector-replay-options" style="display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center; margin:0.5rem 0;">
+              <label for="inspector-replay-format" style="display:flex; align-items:center; gap:0.35rem;">
+                <span data-i18n="webview.inspector.replayFormat">Format</span>
+                <select id="inspector-replay-format">
+                  <option value="markdown" data-i18n="webview.inspector.replayFormatMarkdown">Markdown</option>
+                  <option value="html" data-i18n="webview.inspector.replayFormatHtml">HTML</option>
+                </select>
+              </label>
+              <label style="display:flex; align-items:center; gap:0.35rem;">
+                <input type="checkbox" id="inspector-replay-images" checked />
+                <span data-i18n="webview.inspector.replayIncludeImages">Include images</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:0.35rem;">
+                <input type="checkbox" id="inspector-replay-gm" checked />
+                <span data-i18n="webview.inspector.replayIncludeGm">Include GM</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:0.35rem;">
+                <input type="checkbox" id="inspector-replay-dice" />
+                <span data-i18n="webview.inspector.replayIncludeDice">Include dice</span>
+              </label>
+            </div>
+            <button type="button" id="inspector-replay-export-btn" class="small-btn" data-i18n="webview.inspector.replayExport">Export replay</button>
+            <p id="inspector-replay-status" class="img-gen-hint" style="margin-top:0.5rem;"></p>
+          </div>
+        </details>
+        <details class="story-only">
+          <summary data-i18n="webview.memory.chronicleBook">Chronicle</summary>
+          <div class="inspector-section" id="inspector-chronicle-section">
+            <p class="img-gen-hint" data-i18n="webview.inspector.chronicleHint">Deterministic timeline from the state journal (read-only).</p>
+            <div id="inspector-chronicle-list" class="inspector-list"></div>
+            <button type="button" id="inspector-chronicle-refresh-btn" class="small-btn" data-i18n="webview.inspector.chronicleRefresh">Refresh</button>
+          </div>
+        </details>
+        <details id="memory-search-tools">
+          <summary data-i18n="webview.memory.searchTools">Search memories (for people who build)</summary>
+          <div class="memory-toolbar">
+            <label for="memory-backend-select" data-i18n="webview.memory.backendLabel">Backend</label>
+            <select id="memory-backend-select">
+              <option value="auto">auto</option>
+              <option value="tfidf">tfidf</option>
+              <option value="chromadb">chromadb</option>
+            </select>
+            <button id="memory-rebuild-btn" type="button" class="small-btn" data-i18n="webview.memory.rebuild">Rebuild index</button>
+          </div>
+          <p id="memory-status-meta" class="empty-text"></p>
+          <div class="memory-search-row">
+            <input id="memory-hint-input" type="text" data-i18n-placeholder="webview.memory.hintPlaceholder" placeholder="Search hint (recent narrative + action)..." />
+            <button id="memory-search-btn" type="button" class="small-btn primary" data-i18n="webview.memory.search">Search</button>
+          </div>
+          <p id="memory-token-budget" class="empty-text"></p>
+          <div id="memory-search-results" class="memory-search-results"></div>
+        </details>
+      </div> <!-- /pane-memory -->
 
       <!-- ページ 4: OOC Sidekick -->
       <div id="pane-ooc" class="tab-pane">
         <div id="ooc-log" class="ooc-log" style="flex: 1; overflow-y: auto; margin-bottom: 1rem; border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 0.5rem; background: var(--vscode-editor-background);">
           <div class="empty-text" data-i18n="webview.ooc.empty">OOC commentary will appear here after GM turns...</div>
         </div>
-      </div>
+      </div> <!-- /pane-ooc -->
+
+      <!-- ページ: Lorebook Editor -->
+      <div id="pane-lorebook" class="tab-pane">
+        <div class="lorebook-toolbar">
+          <button id="lorebook-add-btn" type="button" class="small-btn" data-i18n="webview.lorebook.addEntry">+ Add entry</button>
+          <button id="lorebook-save-btn" type="button" class="small-btn primary" data-i18n="webview.lorebook.saveAll">Save lorebook</button>
+          <span id="lorebook-dirty" class="lorebook-dirty hidden" data-i18n="webview.lorebook.unsaved">Unsaved changes</span>
+        </div>
+        <p id="lorebook-meta" class="empty-text" data-i18n="webview.lorebook.emptyFile">No lorebook.json in workspace</p>
+        <div id="lorebook-list" class="lorebook-list"></div>
+      </div> <!-- /pane-lorebook -->
+
+      <!-- ページ 3: Turn Inspector -->
+      <div id="pane-inspector" class="tab-pane">
+        <div class="inspector-lane-tabs" id="inspector-lane-tabs" role="tablist" aria-label="Inspector lane">
+          <button type="button" class="inspector-lane-btn is-active" data-lane="debug" role="tab" aria-selected="true"><span aria-hidden="true">🔍</span> <span data-i18n="webview.inspector.lane.debug">Debug</span></button>
+          <button type="button" class="inspector-lane-btn" data-lane="qa" role="tab" aria-selected="false"><span aria-hidden="true">🧪</span> <span data-i18n="webview.inspector.lane.qa">QA</span></button>
+        </div>
+
+        <div class="inspector-lane" id="inspector-lane-debug" data-lane-panel="debug">
+        <div class="inspector-section hidden" id="inspector-debug-console-section">
+          <h4 data-i18n="webview.inspector.debugConsoleTitle">Debug Console</h4>
+          <p id="inspector-debug-sandbox-badge" class="img-gen-hint hidden" data-i18n="webview.inspector.debugSandboxBadge">Debug sandbox active — chat commands apply instantly.</p>
+          <p class="img-gen-hint" data-i18n="webview.inspector.bulkSimHint">Runs emergent simulation steps without advancing GM turns.</p>
+          <div id="inspector-debug-quick-wrap" class="hidden" style="margin-top:0.5rem;">
+            <div class="img-gen-hint" data-i18n="webview.inspector.debugQuickLabel">Quick insert (edit &amp; send):</div>
+            <div id="inspector-debug-quick-chips" class="start-hub-presets" style="margin-top:0.35rem;"></div>
+          </div>
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
+            <label for="inspector-bulk-sim-steps" data-i18n="webview.inspector.bulkSimSteps">Steps</label>
+            <input type="number" id="inspector-bulk-sim-steps" min="1" max="100" value="10" style="width:5rem;" />
+            <button type="button" id="inspector-bulk-sim-run" class="small-btn" data-i18n="webview.inspector.bulkSimRun">Advance</button>
+          </div>
+          <pre id="inspector-bulk-sim-result" class="inspector-item" style="white-space:pre-wrap; font-size:12px; margin-top:0.5rem;"></pre>
+          <div id="inspector-lw-market-debug" class="hidden" style="margin-top:0.75rem;">
+            <div class="img-gen-hint" data-i18n="webview.inspector.lwMarketDebugHint">Multiply priceIndex at a market (debug only).</div>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center; margin-top:0.35rem;">
+              <label for="inspector-lw-market-location" data-i18n="webview.inspector.lwMarketLocation">Location</label>
+              <select id="inspector-lw-market-location"></select>
+              <label for="inspector-lw-market-commodity" data-i18n="webview.inspector.lwMarketCommodity">Commodity</label>
+              <select id="inspector-lw-market-commodity"></select>
+              <label for="inspector-lw-market-mult" data-i18n="webview.inspector.lwMarketMultiplier">×</label>
+              <input type="number" id="inspector-lw-market-mult" min="0.25" max="4" step="0.25" value="2" style="width:4rem;" />
+              <button type="button" id="inspector-lw-market-apply" class="small-btn" data-i18n="webview.inspector.lwMarketApply">Apply</button>
+            </div>
+            <p id="inspector-lw-market-result" class="img-gen-hint" style="margin-top:0.35rem;"></p>
+          </div>
+        </div>
+        <div class="inspector-section hidden" id="inspector-state-orchestrator-section">
+          <h4 data-i18n="webview.inspector.stateOrchestrator.title">State Orchestrator</h4>
+          <p class="img-gen-hint" data-i18n="webview.inspector.stateOrchestrator.hint">Visual representation of the active multi-ledger commit/rollback state.</p>
+          <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
+            <button type="button" id="inspector-so-preview-btn" class="small-btn" data-i18n="webview.inspector.stateOrchestrator.preview">Preview Plan</button>
+            <button type="button" id="inspector-so-retry-btn" class="small-btn" data-i18n="webview.inspector.stateOrchestrator.retry" disabled>Retry Failed</button>
+          </div>
+          <div id="inspector-so-error" class="so-error-msg hidden"></div>
+          <div id="inspector-so-mermaid" class="mermaid" style="background: var(--vscode-editor-background, #1e1e1e); padding: 0.5rem; border-radius: 4px;"></div>
+        </div>
+        <div class="inspector-section hidden" id="inspector-debug-trace-section">
+          <h4 data-i18n="webview.inspector.debugTrace.title">Debug Trace</h4>
+          <p class="img-gen-hint" data-i18n="webview.inspector.debugTrace.hint">Read-only causal trace of world/simulation decisions (event → rule condition → decision → effect).</p>
+          <div class="debug-trace-audience-toggle" id="debug-trace-audience-toggle">
+            <button type="button" class="small-btn debug-trace-audience-btn active" data-audience="internal" data-i18n="webview.inspector.debugTrace.audience.internal">Internal</button>
+            <button type="button" class="small-btn debug-trace-audience-btn" data-audience="gm_safe" data-i18n="webview.inspector.debugTrace.audience.gmSafe">GM-safe</button>
+            <button type="button" class="small-btn debug-trace-audience-btn" data-audience="player_safe" data-i18n="webview.inspector.debugTrace.audience.playerSafe">Player-safe</button>
+          </div>
+          <div id="inspector-debug-trace-warnings" class="debug-trace-warnings hidden"></div>
+          <div id="inspector-debug-trace-runs" class="debug-trace-runs"></div>
+        </div>
+        <p id="inspector-empty-text" class="empty-text" data-i18n="webview.inspector.empty">Complete a GM turn to inspect dice, patches, and lore triggers.</p>
+        <div id="inspector-content" class="hidden">
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.turnId">Turn</h4>
+            <div id="inspector-turn-id" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.integrity">State integrity</h4>
+            <div id="inspector-integrity" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.diceLedger">Dice ledger</h4>
+            <div id="inspector-dice-ledger" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.statePatch">State patches</h4>
+            <div id="inspector-state-patch" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.lorebook">Triggered lore</h4>
+            <div id="inspector-lorebook" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section hidden" id="inspector-living-world-ops-section">
+            <h4 data-i18n="webview.inspector.livingWorldOps">Living World ops</h4>
+            <div id="inspector-living-world-ops" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.promptContext">Prompt context (last GM call)</h4>
+            <div id="inspector-prompt-summary" class="inspector-item empty-text"></div>
+            <div id="inspector-context-inspector" class="inspector-list hidden"></div>
+            <div id="inspector-world-state-warnings" class="inspector-list hidden"></div>
+            <div id="inspector-prompt-sections" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.memoryMatches">Memory matches</h4>
+            <div id="inspector-memory-matches" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.loreMatches">Lorebook matches (this turn)</h4>
+            <div id="inspector-lore-matches" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.schemaErrors">Schema errors</h4>
+            <div id="inspector-schema-errors" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.inspector.hiddenState">Hidden State (GM Only)</h4>
+            <pre id="inspector-hidden-state" class="inspector-item" style="white-space: pre-wrap; font-size: 12px;"></pre>
+          </div>
+        </div>
+        </div> <!-- /inspector-lane-debug -->
+
+        <div class="inspector-lane hidden" id="inspector-lane-qa" data-lane-panel="qa">
+        <div class="inspector-section inspector-lane-qa-placeholder">
+          <h4 data-i18n="webview.inspector.qa.title">QA Runner</h4>
+          <p class="empty-text" data-i18n="webview.inspector.qa.comingSoon">QA Runner UI is not implemented yet. This lane is a placeholder.</p>
+        </div>
+        <!-- Combat authoring sandboxes mount here, and only when
+             textAdventure.debug.combatDevTools is on. They are developer tools,
+             so they must never appear in the player's Adventure Status pane. -->
+        <div class="inspector-section hidden" id="combat-dev-tools-section">
+          <h4 data-i18n="webview.combatDevTools.title">Combat authoring tools</h4>
+          <p class="img-gen-hint" data-i18n="webview.combatDevTools.hint">Developer sandboxes for building and balancing combat. They do not affect your campaign.</p>
+          <div id="combat-dev-tools"></div>
+        </div>
+        </div> <!-- /inspector-lane-qa -->
+      </div> <!-- /pane-inspector -->
+
+      <!-- ページ: Scenario Director -->
+      <div id="pane-director" class="tab-pane">
+        <p id="director-empty" class="empty-text" data-i18n="webview.director.empty">Load a scenario pack with a director block in scenario.json.</p>
+        <div id="director-content" class="hidden">
+          <p id="director-live-badge" class="lorebook-dirty hidden" data-i18n="webview.director.liveOverrides">Live progression (game_state.director)</p>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.title">Scenario</h4>
+            <div id="director-title" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.act">Act / Chapter</h4>
+            <div id="director-act" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.scene">Scene</h4>
+            <div id="director-scene" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.objective">Current objective</h4>
+            <div id="director-objective" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.guidance">Guidance</h4>
+            <div id="director-guidance" class="inspector-item"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.success">Success conditions</h4>
+            <div id="director-success" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.fail">Fail conditions</h4>
+            <div id="director-fail" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.endings">Ending flags</h4>
+            <div id="director-endings" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.achieved">Achieved endings</h4>
+            <div id="director-achieved" class="inspector-list"></div>
+          </div>
+          <div class="inspector-section">
+            <h4 data-i18n="webview.director.encounters">Optional encounters</h4>
+            <div id="director-encounters" class="inspector-list"></div>
+          </div>
+        </div>
+      </div> <!-- /pane-director -->
 
     </div>
 

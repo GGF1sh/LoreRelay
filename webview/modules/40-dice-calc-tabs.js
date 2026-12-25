@@ -226,12 +226,14 @@ function activateStatusPane(targetId, reveal) {
   if (targetId === 'pane-character') {
     vscode.postMessage({ type: 'loadCharacters' });
   }
+  if (targetId === 'pane-people') {
+    window.loadRelationChart?.();
+  }
   if (targetId === 'pane-memory') {
     window.loadAdventureRecap?.();
-    window.loadRelationChart?.();
     window.loadWorldLines?.();
   }
-  if (targetId === 'pane-world') {
+  if (targetId === 'pane-world' || targetId === 'pane-people' || targetId === 'pane-powers') {
     vscode.postMessage({ type: 'loadWorld' });
   }
   window.LoreRelayShell?.[reveal ? 'reveal' : 'sync']();
@@ -239,6 +241,7 @@ function activateStatusPane(targetId, reveal) {
 }
 
 const PARLOR_STATUS_PANES = new Set([
+  'pane-people',
   'pane-character',
   'pane-lorebook',
   'pane-memory',

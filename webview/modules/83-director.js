@@ -20,6 +20,7 @@ function renderScenarioDirector(director) {
     if (!director) {
         if (empty) { empty.classList.remove('hidden'); }
         content.classList.add('hidden');
+        syncNowObjective(null);
         return;
     }
 
@@ -38,6 +39,7 @@ function renderScenarioDirector(director) {
     setFieldWithTemplate('director-act', actLive, actTemplate);
     setFieldWithTemplate('director-scene', director.scene, director.templateSnapshot?.scene);
     setFieldWithTemplate('director-objective', director.objective, director.templateSnapshot?.objective);
+    syncNowObjective(director);
     setFieldWithTemplate('director-guidance', director.guidanceMode, director.templateSnapshot?.guidanceMode);
 
     renderList('director-success', director.successConditions);
@@ -45,6 +47,15 @@ function renderScenarioDirector(director) {
     renderEndingFlags('director-endings', director.endingFlags, director.achievedEndings || []);
     renderList('director-achieved', director.achievedEndings);
     renderList('director-encounters', director.optionalEncounters);
+}
+
+function syncNowObjective(director) {
+    const now = document.getElementById('now-objective');
+    const line = document.getElementById('now-objective-text');
+    if (!now || !line) { return; }
+    const text = director && typeof director.objective === 'string' ? director.objective.trim() : '';
+    line.textContent = text;
+    now.classList.toggle('hidden', !text);
 }
 
 function setText(id, value) {

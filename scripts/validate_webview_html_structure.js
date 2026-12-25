@@ -15,14 +15,17 @@ const INDEX_HTML = path.join(ROOT, 'webview', 'index.html');
 
 const REQUIRED_TAB_PANES = [
   'pane-status',
+  'pane-people',
   'pane-character',
-  'pane-inspector',
-  'pane-world',
-  'pane-lorebook',
-  'pane-memory',
-  'pane-director',
   'pane-party',
+  'pane-world',
+  'pane-powers',
+  'pane-vehicles',
+  'pane-memory',
   'pane-ooc',
+  'pane-lorebook',
+  'pane-inspector',
+  'pane-director',
 ];
 
 /** @param {string} html */

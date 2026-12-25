@@ -94,6 +94,7 @@
   "extension.info.checkpointRestored": "Restored checkpoint: {label}",
   "extension.info.checkpointSaved": "Checkpoint saved: {label}",
   "extension.info.clipboard": "Copied \"{text}\" to clipboard. Paste it into your AI chat.",
+  "extension.info.clipboardNewChat": "Copied \"{text}\" to the clipboard. Paste it into a new AI chat: the old chat still remembers what you took back or left in another world line.",
   "extension.info.firstSessionDemoLoaded": "Loaded demo \"{title}\"{extra}. Click an option or send one free-input turn to continue. See docs/FIRST_SESSION.md.",
   "extension.info.gmDone": "GM processed the turn.",
   "extension.info.gmTurnPlanComplete": "GM turn transaction plan preview complete ({plannedCount} planned step(s)). See \"LoreRelay State Orchestrator\" output. No files were changed.",

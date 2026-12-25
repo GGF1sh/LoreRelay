@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- With a GM that answers from outside, a reply that arrives while a world line is being started is no longer lost, and no longer makes the change fail. If the change does not succeed, the reply goes on in the story that stays; otherwise a notice offers it.
+- After taking back a turn, restoring a checkpoint or changing world lines, the clipboard connection now says to paste into a new AI chat, because the old one still remembers what was left.
+
 ## [1.97.0] - 2026-12-25
 
 ### Added

@@ -91,6 +91,7 @@
   "extension.info.checkpointRestored": "チェックポイントを復元しました: {label}",
   "extension.info.checkpointSaved": "チェックポイントを保存しました: {label}",
   "extension.info.clipboard": "「{text}」をクリップボードにコピーしました。AIチャットに貼り付けてください。",
+  "extension.info.clipboardNewChat": "「{text}」をクリップボードにコピーしました。AIの新しいチャットに貼り付けてください。前のチャットには、戻す前や別の世界線の会話が残っています。",
   "extension.info.firstSessionDemoLoaded": "デモ「{title}」を読み込みました{extra}。選択肢をクリックするか自由入力で1ターン送ってください。続きは docs/FIRST_SESSION.md を参照。",
   "extension.info.gmDone": "GM がターンを処理しました。",
   "extension.info.gmTurnPlanComplete": "GMターン台帳書き込み計画のプレビュー完了（planned {plannedCount} 件）。「LoreRelay State Orchestrator」出力を確認してください。ファイルは変更されていません。",

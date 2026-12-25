@@ -157,6 +157,7 @@
   "extension.info.checkpointRestored": "已恢复检查点: {label}",
   "extension.info.checkpointSaved": "已保存检查点: {label}",
   "extension.info.clipboard": "已将「{text}」复制到剪贴板。请粘贴到 AI 聊天中。",
+  "extension.info.clipboardNewChat": "已将“{text}”复制到剪贴板。请粘贴到新的 AI 聊天中：旧聊天仍保留着撤回之前或其他世界线的对话。",
   "extension.info.firstSessionDemoLoaded": "已加载演示「{title}」{extra}。点击选项或发送一次自由输入继续。详见 docs/FIRST_SESSION.md。",
   "extension.info.gmDone": "GM 已处理本回合。",
   "extension.info.gmTurnPlanComplete": "GM 回合台账写入计划预览完成（{plannedCount} 个 planned 步骤）。请查看「LoreRelay State Orchestrator」输出。未修改任何文件。",

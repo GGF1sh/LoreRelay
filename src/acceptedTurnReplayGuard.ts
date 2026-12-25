@@ -1280,6 +1280,29 @@ export function quarantineRetainedTurnResult(workspacePath: string, reason: stri
     return quarantinePath;
 }
 
+/** Every reply that was put aside, the oldest first. */
+export function listQuarantinedTurnResults(workspacePath: string): string[] {
+    const dir = getAcceptedTurnRuntimeDir(workspacePath);
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir)
+        .flatMap((name) => { const m = /^turn_result\..+\.(\d+)\.quarantined\.json$/.exec(name); return m ? [{ name, at: Number(m[1]) }] : []; })
+        .sort((a, b) => a.at - b.at)
+        .map(({ name }) => path.join(dir, name));
+}
+
+/** Whether this very reply is part of the adventure already, in whichever epoch. One that cannot be read cannot be handed in either. */
+export function wasTurnResultAccepted(workspacePath: string, filePath: string): boolean {
+    try {
+        const scope = loadExistingAcceptedTurnScope(workspacePath);
+        if (!scope) return false;
+        const { turnId, payloadHash } = buildAcceptedTurnIdentity(readJsonFile(filePath), scope);
+        return loadAcceptedTurnLedger(workspacePath, scope.campaignInstanceId).records
+            .some((record) => record.turnId === turnId && record.payloadHash === payloadHash);
+    } catch {
+        return true;
+    }
+}
+
 export async function prepareAcceptedTurnTimelineRestore(
     workspacePath: string,
     reason: string
@@ -1294,16 +1317,15 @@ export async function prepareAcceptedTurnTimelineRestore(
 export async function runAcceptedTurnTimelineRestoreTransaction<T>(
     workspacePath: string,
     reason: string,
-    restoreMutation: (scope: AcceptedTurnScope, quarantinedTurnResult?: string) => Promise<T> | T
+    restoreMutation: (scope: AcceptedTurnScope) => Promise<T> | T
 ): Promise<{ ok: true; scope: AcceptedTurnScope; value: T } | TurnResultFileOutcome> {
     return runAcceptedTurnSingleFlight(async () => {
         const leaseConflict = ensureAcceptedTurnWriterLease(workspacePath, reason);
         if (leaseConflict) {
             return leaseConflict;
         }
-        let quarantined: string | undefined;
         try {
-            quarantined = quarantineRetainedTurnResult(workspacePath, reason);
+            quarantineRetainedTurnResult(workspacePath, reason);
         } catch (e) {
             return {
                 kind: 'repairRequired',
@@ -1322,7 +1344,7 @@ export async function runAcceptedTurnTimelineRestoreTransaction<T>(
             };
         }
         try {
-            const value = await restoreMutation(scope, quarantined);
+            const value = await restoreMutation(scope);
             return { ok: true, scope, value };
         } catch (e) {
             const reason = `timeline restore failed after epoch rotation; manual repair required before accepting new TurnResult: ${e instanceof Error ? e.message : String(e)}`;

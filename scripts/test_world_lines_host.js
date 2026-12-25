@@ -32,7 +32,8 @@ const file = (name) => path.join(ws, name);
 const write = (name, value) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), typeof value === 'string' ? value : JSON.stringify(value, null, 2)); };
 const read = (name) => JSON.parse(fs.readFileSync(file(name), 'utf8'));
 const posted = [], logged = [];
-const panel = { webview: { postMessage: (m) => { posted.push(m); }, asWebviewUri: (u) => u } };
+let onPost;
+const panel = { webview: { postMessage: (m) => { posted.push(m); onPost?.(m); }, asWebviewUri: (u) => u } };
 const gate = createDeterministicWorkspaceMutationGate();
 let recording = Promise.resolve();
 sync.initGameStateSync({ getPanel: () => panel, getGameStatePath: () => file('game_state.json'), getWorkspacePath: () => ws, getSkillDir: () => undefined, getHistoryPath: () => file('game_history.json'),
@@ -255,15 +256,47 @@ const current = () => store.loadIndex(ws).current;
     assert.deepEqual(entries(), whole); assert.equal(read('game_history.json').length, 8); assert.equal(sync.getGameEntryHistory().length, 8);
     assert.equal(current(), first); assert.equal(store.loadIndex(ws).lines.length, 1);
     assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, logged.join('\n'));
-    assert.equal(await act('fork', { entryId: 'g1' }), undefined, logged.join('\n') + said.join('\n'));
+    // A reply that was waiting belongs to the story that came back, and goes on with it.
+    const outside = '外からの返事。', offers = () => said.filter(s => s.includes('別に取って') || s.includes('set aside')).length, sofar = offers();
+    result('w1', outside);
+    lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
+    try { assert.ok(await act('fork', { entryId: 'g1' })); } finally { fs.renameSync = rename; }
+    assert.equal(offers(), sofar, 'nothing to ask: ' + said.slice(-3).join('\n'));
+    outcome = await answered();
+    assert.equal(outcome.accepted, true, JSON.stringify(outcome) + logged.slice(-3).join('\n')); assert.equal(entries().at(-1).content, outside);
+    // The same file is no news once it was accepted.
+    assert.ok(fs.existsSync(file('turn_result.json')));
+    lock(from => !fs.readFileSync(from, 'utf8').includes('城の中'));
+    try { assert.ok(await act('fork', { entryId: 'g1' })); } finally { fs.renameSync = rename; }
+    assert.ok(!fs.existsSync(file('turn_result.json'))); assert.equal(entries().filter(e => e.content === outside).length, 1);
+    // One that comes while the new story is still being put in place waits, and does not get lost in it.
+    let early;
+    onPost = (m) => { if (!early && m.type === 'gameStateUpdate' && store.isBeingChanged(ws)) { result('w2', '遅れてきた返事。'); early = sync.processTurnResultFileAtForTests(file('turn_result.json')); } };
+    try { assert.equal(await act('fork', { entryId: 'g1' }), undefined, logged.join('\n') + said.join('\n')); } finally { onPost = undefined; }
+    assert.ok(early); assert.equal((await early).accepted, false);
     assert.deepEqual(ids(), ['u1', 'g1']); assert.equal(store.loadIndex(ws).lines.length, 2);
+    assert.equal(offers(), sofar + 1, 'the player is asked'); assert.ok(!fs.existsSync(file('turn_result.json')));
+    // The same on a plain change of lines, and the player lets it in.
+    result('w3', '岬の返事。');
+    answer = (_text, [use]) => use;
     await act('switch', { line: store.loadIndex(ws).lines[0].id });
-    assert.equal(entries().length, 8);
+    for (let i = 0; i < 100 && entries().at(-1).content !== '岬の返事。'; i += 1) await new Promise(r => setTimeout(r, 20));
+    answer = undefined;
+    assert.equal(offers(), sofar + 2); assert.equal(entries().at(-1).content, '岬の返事。'); assert.equal(entries().length, 10);
+    await sync.sendCurrentState(); await recording;
+
+    // ── A chat outside still knows what was taken back ──
+    const copied = async () => { await bridge.fallbackToClipboard('先へ進む', 'clipboard'); return /新しい|new AI chat/.test(said.at(-1)); };
+    assert.equal(await copied(), false); assert.equal(await copied(), false);
+    await checkpoints.handleUndoLastTurn();
+    assert.equal(await copied(), true, said.at(-1)); assert.equal(await copied(), false, 'said once');
+    await act('switch', { line: store.loadIndex(ws).lines[0].id }); assert.equal(await copied(), false, 'nothing was left');
+    store.forgetPrompt(ws);
     // A simulated world cannot be taken back without a record: refused, nothing changed, no line left over.
     write('world_state.json', { day: 4 });
-    const lines = store.loadIndex(ws).lines.length;
+    const lines = store.loadIndex(ws).lines.length, size = entries().length;
     assert.ok(await act('fork', { entryId: 'g1' }));
-    assert.equal(entries().length, 8); assert.equal(store.loadIndex(ws).lines.length, lines);
+    assert.equal(entries().length, size); assert.equal(store.loadIndex(ws).lines.length, lines);
     await act('read', { line: current(), entryId: 'g1' }); assert.equal(last('worldLineTalk').canFork, false);
 
     // ── What Git Timeline had is taken over once, and named after where it parts ──
@@ -289,7 +322,7 @@ const current = () => store.loadIndex(ws).current;
     for (const bad of [{ action: 'switch', line: '../x' }, { action: 'fork', entryId: '../../x' }, { action: 'read', line: 'w_a_00000000', entryId: 'g1' }, { action: 'format' }, { action: 'compare', line: current() }]) {
         await host.handleWorldLines({ type: 'worldLines', ...bad });
     }
-    assert.equal(entries().length, 8);
+    assert.equal(entries().length, size);
 
     // ── Whatever fails, and wherever it is cut off: one whole story is there, no line is half filled, and the next reply is accepted ──
     for (const f of ['.git', 'old-lines', 'older-lines', '.text-adventure/worldlines', '.text-adventure/checkpoints']) fs.rmSync(file(f), { recursive: true, force: true, maxRetries: 5 });
@@ -302,6 +335,10 @@ const current = () => store.loadIndex(ws).current;
     await checkpoints.handleSaveCheckpoint('塔');
     const tower = read(path.join('.text-adventure/checkpoints', fs.readdirSync(file('.text-adventure/checkpoints')).filter(f => f.startsWith('cp-')).find(f => read(path.join('.text-adventure/checkpoints', f)).meta.worldLine === second))).meta.id;
     await act('switch', { line: main });
+    // A GM outside has just answered.
+    const WAIT = '待っていた返事。';
+    result('waiting', WAIT);
+    const replies = () => [file('turn_result.json'), ...guard.listQuarantinedTurnResults(ws)].filter(f => fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes(WAIT));
     const saved = store.loadIndex(ws), quiet = { error: console.error, warn: console.warn };
     const jobs = { switch: () => act('switch', { line: second }), fork: () => act('fork', { entryId: 'g1' }), checkpoint: () => host.restoreCheckpointInItsLine(tower) };
     const ends = { switch: tale(['u1', 'g1', 'u2', 'g2', 'u9', 'g9']), checkpoint: tale(['u1', 'g1', 'u2', 'g2', 'u9', 'g9']), fork: tale(['u1', 'g1']) };
@@ -309,7 +346,7 @@ const current = () => store.loadIndex(ws).current;
     const start = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-world-lines-start-')); fs.cpSync(ws, start, { recursive: true });
     // Every third step; all of them with LORERELAY_ALL_FAULTS=1 (about a minute).
     const step = process.env.LORERELAY_ALL_FAULTS === '1' ? 1 : 3;
-    let tried = 0;
+    let tried = 0, back = 0, offered = offers();
     const began = Date.now();
     try {
         console.error = console.warn = () => {};
@@ -319,21 +356,31 @@ const current = () => store.loadIndex(ws).current;
                 fs.cpSync(start, ws, { recursive: true });
                 guard.resetAcceptedTurnReplayGuardForTests(); sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
                 const left = story();
-                let calls = 0; hit = false;
+                let calls = 0, hitOn = ''; hit = false;
                 for (const k of Object.keys(real)) fs[k] = (...args) => {
                     if (!String(args[0]).startsWith(ws)) return real[k](...args);
                     calls += 1;
-                    if (calls === n || (forGood && calls > n)) { hit = true; throw Object.assign(new Error('fault'), { code: 'EFAULT' }); }
+                    if (calls === n || (forGood && calls > n)) { hit = true; hitOn = `${k} ${path.basename(String(args[0]))}`; throw Object.assign(new Error('fault'), { code: 'EFAULT' }); }
                     return real[k](...args);
                 };
                 try { await job().catch(() => undefined); await recording; } finally { Object.assign(fs, real); }
                 const at = `${name} ${forGood ? 'cut off' : 'fault'} ${n}`;
+                assert.equal(replies().length, 1, at + ' the reply that was waiting');
+                // Everything ended well in one go, and the reply itself was not what could not be moved.
+                const calm = !forGood && !store.isBeingChanged(ws) && !guard.getAcceptedTurnRestoreRepairLatchOutcome(ws) && !hitOn.startsWith('renameSync turn_result.');
+                const asked = offers() > offered; offered = offers();
                 assert.equal(await host.finishWorldLineChange(), true, at + logged.slice(-3).join('\n'));
                 sync.forgetStoryInMemory(); sync.replaceHistoryFromDisk();
                 const now = story(), index = store.loadIndex(ws);
                 assert.ok(now === left || now === ends[name], `${at}: ${now}`);
                 assert.equal(guard.getAcceptedTurnRestoreRepairLatchOutcome(ws), undefined, at); assert.equal(store.readPending(ws), undefined, at);
                 assert.equal(index.current === main, now === left, at);
+                if (calm && now !== left) assert.ok(asked, at + ' the player is asked');
+                if (calm && now === left) {
+                    const reply = await answered();
+                    assert.equal(reply.accepted, true, at + JSON.stringify(reply)); assert.equal(entries().at(-1).content, WAIT, at);
+                    back += 1;
+                }
                 result(`after${tried}`, '続き。');
                 const next = await answered();
                 assert.equal(next.accepted, true, at + JSON.stringify(next)); assert.equal(entries().at(-1).content, '続き。', at);
@@ -342,8 +389,8 @@ const current = () => store.loadIndex(ws).current;
             }
         }
     } finally { Object.assign(fs, real); Object.assign(console, quiet); real.rmSync(start, { recursive: true, force: true, maxRetries: 5 }); }
-    assert.ok(tried > 180 / step && saved.lines.length === 2, String(tried));
-    console.log('Faults tried:', tried, 'in', Math.round((Date.now() - began) / 1000), 's');
+    assert.ok(tried > 180 / step && back > 30 / step && saved.lines.length === 2, `${tried} ${back}`);
+    console.log('Faults tried:', tried, 'reply handed back:', back, 'in', Math.round((Date.now() - began) / 1000), 's');
     console.log('World lines host: all passed');
     fs.rmSync(ws, { recursive: true, force: true, maxRetries: 5 });
     process.exit(0);

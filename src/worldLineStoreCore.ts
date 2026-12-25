@@ -449,13 +449,29 @@ export function finishPending(ws: string, ready?: () => void): boolean {
     finish(ws, line, { ready, ...(line === pending.line ? { drop: pending.drop } : {}) });
     return true;
 }
+/** No reply may be let in while this is so. */
+export function isBeingChanged(ws: string): boolean { return fs.existsSync(dir(ws, 'pending.json')); }
 /** The line has been filled. */
 export function clearReturnPoint(ws: string): void { fs.rmSync(dir(ws, 'pending.json'), { force: true }); }
 
 // ── A prompt that was copied for a GM outside ──
 // Nobody waits for its reply, and the reply does not say which story it is for. So the line it was copied in is remembered.
 const promptFile = (ws: string): string => dir(ws, 'prompt.json');
-export function notePrompt(ws: string): void { try { writeAtomic(promptFile(ws), '{}'); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
+/** True when the chat it goes to may still know a story that was left or taken back since. */
+export function notePrompt(ws: string): boolean {
+    try {
+        writeAtomic(promptFile(ws), '{}');
+        const behind = readBehind(ws);
+        writeAtomic(chatFile(ws), '{}');
+        return behind;
+    } catch (e) { console.warn('[LoreRelay] World lines:', e); return false; }
+}
+const chatFile = (ws: string): string => dir(ws, 'chat.json');
+function readBehind(ws: string): boolean { try { return JSON.parse(fs.readFileSync(chatFile(ws), 'utf8'))?.behind === true; } catch { return false; } }
+/** The chat outside is not told. It still knows what was said there. */
+export function storyLeft(ws: string): void {
+    try { if (fs.existsSync(chatFile(ws))) writeAtomic(chatFile(ws), JSON.stringify({ behind: true })); } catch (e) { console.warn('[LoreRelay] World lines:', e); }
+}
 /** It was answered, or another request took its place. */
 export function forgetPrompt(ws: string): void { try { fs.rmSync(promptFile(ws), { force: true }); } catch (e) { console.warn('[LoreRelay] World lines:', e); } }
 const promptLine = (ws: string): unknown => { try { return JSON.parse(fs.readFileSync(promptFile(ws), 'utf8'))?.line ?? ''; } catch { return undefined; } };

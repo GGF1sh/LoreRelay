@@ -97,7 +97,7 @@ import { markTurnResultHandled } from './turnResultFallback';
 import { getActiveModContributions } from './mods/modActivationGateHost';
 import { localizeModLoreLabels } from './mods/contributions/modLocalizationCore';
 import { getConfiguredLocale, t } from './i18n';
-import { currentLineId, forgetPrompt, isStrayReply } from './worldLineStoreCore';
+import { currentLineId, forgetPrompt, isBeingChanged, isStrayReply } from './worldLineStoreCore';
 import { handleGameStateMedia, handleTurnResultMedia } from './mediaAgent';
 import { pushGameStateToRemoteClients } from './remotePlayServer';
 import { pushScenarioDirectorToWebview } from './scenarioDirector';
@@ -733,7 +733,7 @@ export async function submitGmTurnCandidate(
 }
 
 /** Only the player knows whether the reply was meant for this story after all, such as one from a GM who was told so directly. */
-async function offerStrayReply(workspacePath: string, kept: string): Promise<void> {
+export async function offerStrayReply(workspacePath: string, kept: string): Promise<void> {
     const line = currentLineId(workspacePath), use = t('webview.worldLines.strayReplyUse');
     if (await vscode.window.showWarningMessage(t('webview.worldLines.strayReply'), use) !== use) return;
     const root = path.join(workspacePath, 'turn_result.json');
@@ -746,6 +746,9 @@ async function offerStrayReply(workspacePath: string, kept: string): Promise<voi
 async function processTurnResultFileAtSerialized(fsPath: string, retryCount = 0,
     submission?: { content: string; isCurrent: () => boolean }): Promise<TurnResultFileOutcome> {
     const workspacePath = path.dirname(fsPath);
+    // It stays where it is. Whoever is changing the story sees to it afterwards.
+    // Asking for an authorization here would take away the one that change is working with.
+    if (!submission && isBeingChanged(workspacePath)) return { kind: 'retryableFailure', accepted: false, reason: 'the world line is being changed' };
     const modAuthorization = await acquireModCanonicalAuthorization(workspacePath);
     if (!modAuthorization) {
         return {

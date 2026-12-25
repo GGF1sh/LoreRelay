@@ -1371,8 +1371,9 @@ export async function fallbackToClipboard(text: string, provider = getGmProvider
     }
     await vscode.env.clipboard.writeText(text);
     const ws = getWorkspacePath();
-    if (ws) notePrompt(ws);
-    vscode.window.showInformationMessage(t('extension.info.clipboard', { text }));
+    // Only a chat that starts anew reads the story as it is now.
+    const newChat = ws ? notePrompt(ws) : false;
+    vscode.window.showInformationMessage(t(newChat ? 'extension.info.clipboardNewChat' : 'extension.info.clipboard', { text }));
 }
 
 /** Parlor clipboard: plain-text contract + PARLOR_SKILL pointer (no secrets/paths dump). */

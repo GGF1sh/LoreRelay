@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+### Added
+- **Two looks**, Night Harbor (dark) and Book Page (paper and a serif face), switched from the rail or the settings menu and remembered. In high contrast the colours of VS Code are used.
+- The panel left open beside the story is open again next time.
+
+### Changed
+- **The story comes first.** The screen is now the story, one line above it with the place and time, and the input below. The panels are gathered into four places on the right (Now, People, Map, Memories) that open and close with one click; tabs not yet moved are under Memories > Other. Take back, rewrite, another story, keep and picture for the newest reply are right below it, and the rest is under +. No feature was removed; repeated buttons for the same thing were.
+- Spoken lines have a colour of their own, and the names of the GM and of the only player are no longer repeated above every message (screen readers still get them).
+- Below 720 px the four places move to the bottom of the screen.
+
 ### Fixed
 - With a GM that answers from outside, a reply that arrives while a world line is being started is no longer lost, and no longer makes the change fail. If the change does not succeed, the reply goes on in the story that stays; otherwise a notice offers it.
 - After taking back a turn, restoring a checkpoint or changing world lines, the clipboard connection now says to paste into a new AI chat, because the old one still remembers what was left.

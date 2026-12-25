@@ -165,6 +165,7 @@ function lrShellApplyDom() {
     }
   }
   lrShellSyncToggle();
+  window.LoreRelayShell?.sync();
 }
 
 function lrShellOpenDrawer(opts) {
@@ -183,7 +184,7 @@ function lrShellCloseDrawer(opts) {
   lrShellState.drawerOpen = false;
   lrShellApplyDom();
   if (!wasOpen) { return; }
-  const { toggle } = lrShellEls();
+  const toggle = lrShellEls().toggle || window.LoreRelayShell?.railButton();
   if (opts && opts.focus === false) { return; }
   if (toggle && typeof toggle.focus === 'function' && !toggle.hidden) {
     try { toggle.focus({ preventScroll: true }); } catch { toggle.focus(); }
@@ -307,6 +308,8 @@ function lrShellInit() {
       if (event.isComposing || event.keyCode === 229) { return; }
       if (lrShellState.mode === 'wide' || !lrShellState.drawerOpen) { return; }
       if (lrShellHasHigherPriorityEscapeOwner()) { return; }
+      // An open menu closes first, by its own handler.
+      if (event.target?.closest?.('#header-secondary[open], #presentation-action-tools[open]')) { return; }
       if (typeof event.preventDefault === 'function') { event.preventDefault(); }
       if (typeof event.stopPropagation === 'function') { event.stopPropagation(); }
       lrShellCloseDrawer();

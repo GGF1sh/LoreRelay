@@ -50,3 +50,13 @@ export function createUiPresentationStore(bindings: {
         key() { return bindings.scope().key; },
     };
 }
+
+/** How the screen looks and which side panel stays open. The same for every adventure. */
+export interface UiShell { look: 'night' | 'book'; side: '' | 'now' | 'people' | 'map' | 'memory' }
+export function normalizeUiShell(raw: unknown): UiShell {
+    const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+    return {
+        look: value.look === 'book' ? 'book' : 'night',
+        side: ['now', 'people', 'map', 'memory'].includes(String(value.side)) ? value.side as UiShell['side'] : '',
+    };
+}

@@ -1,0 +1,217 @@
+/* The story comes first: one line above it, the input below it, four places in the rail beside it.
+ * Two looks (night harbor, book page) share this layout. VS Code decides the colours only in high contrast. */
+
+/* ----- Colours. Maps and pictures drawn on dark stay on the night colours inside the book look. ----- */
+body[data-look="night"]:not(.vscode-high-contrast),
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+  --lk-bg: #0f141c; --lk-page: #131a24; --lk-panel: #182130; --lk-line: #2a3546;
+  --lk-ink: #e3e7ee; --lk-soft: #9aa7ba; --lk-say: #f3d9a4; --lk-me: #1d2a3c; --lk-keyink: #1a1204;
+  --lk-green: #8fcf9f; --lk-red: #f08a80; --lk-yellow: #e6bd62; --lk-blue: #86b6ee; --lk-purple: #c3a6ee;
+  --lk-tint: 255 255 255;
+  color-scheme: dark;
+}
+body[data-look="book"]:not(.vscode-high-contrast) {
+  --lk-bg: #e6ddcb; --lk-page: #f4eee1; --lk-panel: #ebe3d2; --lk-line: #cdc1a8;
+  --lk-ink: #2d2721; --lk-soft: #6a5f50; --lk-say: #7b2f1f; --lk-me: #e5dac4; --lk-keyink: #fff7ea;
+  --lk-green: #2f6b3c; --lk-red: #a12c22; --lk-yellow: #7a5200; --lk-blue: #245b8f; --lk-purple: #6a3f94;
+  --lk-tint: 90 62 30;
+  color-scheme: light;
+}
+body.vscode-high-contrast {
+  --lk-bg: var(--vscode-editor-background); --lk-page: var(--vscode-editor-background); --lk-panel: var(--vscode-editor-background);
+  --lk-line: var(--vscode-contrastBorder, currentColor); --lk-ink: var(--vscode-foreground); --lk-soft: var(--vscode-foreground);
+  --lk-say: var(--vscode-textLink-foreground, var(--vscode-foreground)); --lk-me: var(--vscode-editor-background);
+  --lk-keyink: var(--vscode-editor-background);
+}
+/* Themes with a strong colour of their own keep it; the plain ones take the accent of the look. */
+body[data-look="night"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])),
+body[data-look="book"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+  --vr-accent-rgb: 224, 164, 88; --vr-accent2-rgb: 196, 128, 60; --vr-gm-rgb: 243, 217, 164; --vr-accent-bright: #f0c283;
+}
+body[data-look="book"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])) {
+  --vr-accent-rgb: 123, 47, 31; --vr-accent2-rgb: 150, 84, 40; --vr-gm-rgb: 123, 47, 31; --vr-accent-bright: #97402d;
+}
+body[data-look="night"]:not(.vscode-high-contrast),
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) { --lk-key: rgb(var(--vr-accent-rgb, 224, 164, 88)); --accent: var(--lk-key); }
+body[data-look="book"]:not(.vscode-high-contrast) {
+  --lk-key: color-mix(in srgb, rgb(var(--vr-accent-rgb, 123, 47, 31)) 62%, #2d1c10);
+  --accent: var(--lk-key); --vr-accent-bright: var(--lk-key); --gm-color: var(--lk-key);
+}
+body.vscode-high-contrast { --lk-key: var(--vscode-focusBorder, currentColor); }
+
+body[data-look] {
+  --lk-read: "Yu Gothic Medium", "Yu Gothic", "Hiragino Sans", "Microsoft YaHei", Meiryo, sans-serif;
+  --lk-ui: "Yu Gothic UI", "Yu Gothic", "Hiragino Sans", "Microsoft YaHei UI", Meiryo, sans-serif;
+  background: var(--lk-page); color: var(--lk-ink); font-family: var(--lk-ui);
+  scrollbar-color: var(--lk-line) transparent; scrollbar-width: thin;
+}
+body[data-look="book"] { --lk-read: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "MS PMincho", "Songti SC", SimSun, serif; }
+
+/* Every older panel reads one of these, so they all follow the look. */
+body[data-look]:not(.vscode-high-contrast),
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+  --text: var(--lk-ink); --text-main: var(--lk-ink); --text-dim: var(--lk-soft);
+  --ui-surface: var(--lk-page); --ui-raised: var(--lk-panel); --ui-fg: var(--lk-ink); --ui-muted: var(--lk-soft); --ui-border: var(--lk-line); --ui-focus: var(--lk-key);
+  --glass-bg: var(--lk-panel); --glass-border: var(--lk-line); --border-color: var(--lk-line); --vr-hairline: var(--lk-line);
+  --surface-1: rgb(var(--lk-tint) / .04); --surface-2: rgb(var(--lk-tint) / .07); --bg-hover: rgb(var(--lk-tint) / .07);
+  --player-color: var(--lk-ink); --system-color: var(--lk-soft); --danger: var(--lk-red);
+  --text-success: var(--lk-green); --text-danger: var(--lk-red); --text-warning: var(--lk-yellow);
+  --vscode-editor-background: var(--lk-page); --vscode-sideBar-background: var(--lk-bg); --vscode-foreground: var(--lk-ink); --vscode-editor-foreground: var(--lk-ink);
+  --vscode-descriptionForeground: var(--lk-soft); --vscode-panel-border: var(--lk-line); --vscode-widget-border: var(--lk-line); --vscode-focusBorder: var(--lk-key);
+  --vscode-input-background: var(--lk-page); --vscode-input-foreground: var(--lk-ink); --vscode-input-border: var(--lk-line);
+  --vscode-dropdown-background: var(--lk-page); --vscode-dropdown-foreground: var(--lk-ink); --vscode-dropdown-border: var(--lk-line);
+  --vscode-button-background: var(--lk-key); --vscode-button-foreground: var(--lk-keyink); --vscode-button-border: var(--lk-line);
+  --vscode-button-secondaryBackground: var(--lk-me); --vscode-button-secondaryForeground: var(--lk-ink); --vscode-button-secondaryHoverBackground: var(--lk-line);
+  --vscode-textLink-foreground: var(--lk-key); --vscode-tab-activeBackground: var(--lk-panel); --vscode-editor-inactiveSelectionBackground: var(--lk-me);
+  --vscode-charts-green: var(--lk-green); --vscode-charts-red: var(--lk-red); --vscode-charts-yellow: var(--lk-yellow); --vscode-charts-orange: var(--lk-yellow); --vscode-charts-blue: var(--lk-blue); --vscode-charts-purple: var(--lk-purple);
+  --vscode-errorForeground: var(--lk-red); --vscode-editorError-foreground: var(--lk-red); --vscode-editorWarning-foreground: var(--lk-yellow);
+  --vr-ink-accent-focus: var(--lk-key); --vr-ink-accent-lantern: var(--lk-yellow); --vr-ink-accent-success: var(--lk-green); --vr-ink-accent-danger: var(--lk-red); --vr-ink-accent-info: var(--lk-blue);
+  accent-color: var(--lk-key);
+  --vscode-testing-iconPassed: var(--lk-green); --vscode-testing-iconFailed: var(--lk-red);
+}
+
+/* ----- Frame ----- */
+body[data-look] #app { gap: 0; padding: 0; min-width: 0; width: 100%; background: var(--lk-page); }
+body[data-look] :is(#chat-area, #status-area) { border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body[data-look] #chat-area { min-width: 0; background: none; }
+body[data-look] #genre-fx-overlay { display: none; }
+body[data-look] :is(button, summary, select, input, textarea):focus-visible { outline: 2px solid var(--lk-key); outline-offset: 2px; }
+#shell-rail svg, #turn-actions svg, #input-area svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+body[data-look] #chat-header { height: 44px; min-height: 44px; max-height: 44px; flex-wrap: nowrap; gap: 14px; padding: 0 20px; background: none; border-bottom: 1px solid var(--lk-line); color: var(--lk-soft); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+#shell-place { display: flex; align-items: baseline; gap: 14px; min-width: 0; flex: 1 1 auto; padding: 6px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#shell-where { flex: 0 1 auto; color: var(--lk-ink); font-size: 14px; }
+#shell-when { flex: 0 1 auto; }
+#shell-where, #shell-when, #presentation-context { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#presentation-context { flex: 0 1 auto; font-size: 12px; }
+#presentation-history-btn { display: none; flex: none; }
+
+/* ----- Story ----- */
+body[data-look] #chat-log { gap: 0; padding: 26px 28px 8px; min-height: 60px; scrollbar-gutter: stable both-edges; }
+body[data-look] #chat-log > *, #turn-actions, #next-row, #narrative-status, body[data-look] #authors-note-row, body[data-look] #input-area { width: 100%; max-width: 660px; margin-left: auto; margin-right: auto; align-self: center; }
+html[data-lr-shell] body[data-look] .msg { position: relative; flex: none; max-width: 660px; max-inline-size: 660px; margin-bottom: 1.1em; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; animation-duration: .2s; font: 17px/1.95 var(--lk-read); color: var(--lk-ink); }
+html[data-lr-shell] body[data-look] .msg .msg-body { max-inline-size: none; }
+html[data-lr-shell] body[data-look] .msg.user { margin: .5em auto 1.5em; padding: 2px 0 2px 14px; border-left: 3px solid var(--lk-key); color: var(--lk-soft); font-size: 15px; line-height: 1.8; }
+html[data-lr-shell] body[data-look] .msg.system { margin: .3em auto 1.2em; color: var(--lk-soft); font: 13px/1.7 var(--lk-ui); text-align: center; }
+body[data-look] .msg .spoken { color: var(--lk-say); }
+body[data-look] .msg-sender { margin-bottom: 2px; font: 600 13px/1.6 var(--lk-ui); letter-spacing: 0; text-transform: none; opacity: 1; }
+body[data-look="book"]:not(.vscode-high-contrast) .msg-sender { color: var(--lk-key) !important; }
+body[data-look] .msg-sender.plain, body[data-look] .utterance-scope-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.msg-scope { color: var(--lk-key); font: 600 12px/1.6 var(--lk-ui); }
+/* Older replies show their actions on hover or keyboard focus, without moving the text. */
+body[data-look] .msg-actions { display: flex; position: absolute; z-index: 5; right: 0; bottom: 100%; margin: 0; padding: 3px; flex-wrap: wrap; justify-content: flex-end; background: var(--lk-panel); border: 1px solid var(--lk-line); border-radius: 8px; opacity: 0; pointer-events: none; }
+body[data-look] .msg:hover > .msg-actions, body[data-look] .msg > .msg-actions:focus-within { opacity: 1; pointer-events: auto; }
+body[data-look] .msg:first-child > .msg-actions { bottom: auto; top: 100%; }
+body[data-look] .msg-action-btn { background: none; border: 0; color: var(--lk-ink); font-family: var(--lk-ui); }
+body[data-look] .msg-action-btn:hover { background: var(--lk-me); }
+
+/* ----- Actions for the newest reply, candidates, input ----- */
+#turn-actions, #next-row, #narrative-status, body[data-look] #authors-note-row { box-sizing: content-box; width: calc(100% - 56px); flex: none; }
+#turn-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0 6px; }
+#turn-actions .qr-btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; margin-left: 0; background: none; border: 0; border-radius: 6px; color: var(--lk-soft); font-size: 13px; }
+#turn-actions .qr-btn:first-child { margin-left: -9px; }
+#turn-actions .qr-btn:hover { background: var(--lk-me); color: var(--lk-ink); }
+#turn-actions svg { width: 16px; height: 16px; }
+#narrative-status { margin-top: 0; margin-bottom: 6px; color: var(--lk-soft); }
+#next-row { display: flex; flex-wrap: wrap; gap: 8px; max-height: 132px; overflow-y: auto; }
+#next-row:has(#options-bar:not(:empty)), #next-row:has(#primary-action-btn:not([hidden])) { padding-bottom: 10px; }
+body[data-look] #options-bar { flex: 1 1 0; min-width: 0; padding: 0; gap: 8px; background: none; border: 0; }
+body[data-look] .option-btn { padding: 6px 13px; background: none; border: 1px solid var(--lk-line); border-radius: 7px; box-shadow: none; color: var(--lk-ink); font-size: 14px; text-align: left; }
+body[data-look] .option-btn:hover { background: var(--lk-me); border-color: var(--lk-key); transform: none; box-shadow: none; }
+body[data-look] #authors-note-row { padding: 0 0 8px; }
+body[data-look] #authors-note-input { width: 100%; padding: 6px 2px; background: none; border: 0; border-bottom: 1px dashed var(--lk-line); color: var(--lk-ink); font-size: 13px; }
+body[data-look] #input-area { box-sizing: border-box; flex: none; flex-wrap: nowrap; align-items: flex-end; gap: 6px; width: calc(100% - 56px); margin-top: 0; margin-bottom: 18px; padding: 7px; background: var(--lk-panel); border: 1px solid var(--lk-line); border-radius: 10px; }
+body[data-look] #input-area:focus-within { border-color: var(--lk-key); }
+body[data-look] #free-input { flex: 1 1 160px; min-width: 0; min-height: 34px; padding: 5px 8px; background: none; border: 0; border-radius: 6px; box-shadow: none; color: var(--lk-ink); font: 15px/1.6 var(--lk-ui); }
+body[data-look] #free-input:focus { outline: 0; box-shadow: none; }
+body[data-look] #free-input:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body[data-look] #free-input::placeholder, body[data-look] #authors-note-input::placeholder { color: var(--lk-soft); opacity: 1; }
+body[data-look] #input-area :is(#utterance-scope, #utterance-target) { flex: 0 0 auto; height: 34px; padding: 0 8px; background: var(--lk-me); border: 0; border-radius: 6px; color: var(--lk-ink); font-size: 13px; }
+body[data-look] #utterance-target { width: 8em; min-width: 0; }
+body[data-look] #mic-btn, #presentation-action-tools > summary { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; background: none; border: 0; border-radius: 6px; color: var(--lk-soft); cursor: pointer; list-style: none; }
+#presentation-action-tools > summary::-webkit-details-marker { display: none; }
+body[data-look] #mic-btn:hover, #presentation-action-tools > summary:hover { background: var(--lk-me); color: var(--lk-ink); }
+#presentation-action-tools { position: relative; flex: none; }
+#presentation-extra-actions { position: absolute; z-index: 180; bottom: calc(100% + 12px); right: 0; width: 260px; max-width: 80vw; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--lk-panel); border: 1px solid var(--lk-line); border-radius: 10px; box-shadow: 0 12px 32px #0005; }
+#presentation-extra-actions .qr-btn { width: 100%; padding: 8px 10px; background: none; border: 0; border-radius: 6px; color: var(--lk-ink); font-size: 13px; text-align: left; white-space: normal; }
+#presentation-extra-actions .qr-btn:hover { background: var(--lk-me); }
+body[data-look] #send-btn { min-height: 34px; padding: 0 18px; background: var(--lk-key); border-radius: 7px; box-shadow: none; color: var(--lk-keyink); font-size: 14px; letter-spacing: 0; }
+body[data-look] #send-btn:hover { background: var(--vr-accent-bright, var(--lk-key)); box-shadow: none; transform: none; }
+body.profile-parlor :is(#dice-open-btn, #turn-fork, #turn-keep) { display: none; }
+#start-hub:not(.hidden) ~ :is(#turn-actions, #next-row) { display: none; }
+
+/* ----- Side panel ----- */
+html[data-lr-shell="wide"][data-side=""] :is(#status-area, #resizer) { display: none; }
+body[data-look] #status-area { min-width: 0; background: var(--lk-bg); border-left: 1px solid var(--lk-line); color: var(--lk-ink); }
+body[data-look] #status-area:focus { outline: 0; }
+body[data-look] #resizer { margin: 0 -4px; }
+body[data-look] #resizer:is(:hover, .dragging) { background: color-mix(in srgb, var(--lk-key) 40%, transparent); }
+#shell-side-title { flex: none; margin: 0; padding: 16px 18px 8px; font-size: 17px; line-height: 1.4; }
+body[data-look] #status-area #status-tabs.tabs-header { display: flex; flex: none; flex-wrap: wrap; gap: 4px; overflow: visible; padding: 0 14px 8px; background: none; border-bottom: 1px solid var(--lk-line); }
+body[data-look] #status-area #status-tabs.single { display: none; }
+body[data-look] #status-area #status-tabs .tab-btn { flex: 0 1 auto; min-width: 0; margin: 0; padding: 6px 10px; background: none; border: 0; border-radius: 6px; box-shadow: none; color: var(--lk-soft); font-size: 13px; }
+body[data-look] #status-area #status-tabs .tab-btn.active { background: var(--lk-me); color: var(--lk-ink); font-weight: 600; }
+body[data-look] #status-area #status-tabs .tab-btn.group-hidden { display: none; }
+#presentation-tool-tabs { order: 20; flex: 1 1 100%; }
+#presentation-tool-tabs > summary { padding: 6px 10px; color: var(--lk-soft); font-size: 13px; cursor: pointer; }
+
+/* ----- Rail ----- */
+#shell-rail { position: relative; z-index: 160; flex: 0 0 68px; display: flex; flex-direction: column; gap: 4px; padding: 10px 6px; background: var(--lk-bg); border-left: 1px solid var(--lk-line); }
+#shell-rail .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; min-width: 0; padding: 9px 0; background: none; border: 0; border-radius: 8px; color: var(--lk-soft); font: 12px/1.4 var(--lk-ui); text-align: center; cursor: pointer; }
+#shell-rail .rail-btn:hover { background: var(--lk-me); color: var(--lk-ink); }
+#shell-rail .rail-btn[aria-expanded="true"], #header-secondary[open] > .rail-btn { background: var(--lk-me); color: var(--lk-key); }
+.rail-gap { flex: 1; }
+html[data-lr-shell] body[data-look] #header-secondary { position: relative; display: block; flex: none; }
+html[data-lr-shell] body[data-look] #header-secondary > summary { display: flex; }
+html[data-lr-shell] body[data-look] #header-secondary-body { display: none; position: absolute; z-index: 190; top: auto; bottom: 0; right: calc(100% + 12px); width: 300px; min-width: 0; max-width: 80vw; max-height: calc(100vh - 32px); overflow-y: auto; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; padding: 12px; background: var(--lk-panel); border: 1px solid var(--lk-line); border-radius: 10px; box-shadow: 0 12px 32px #0005; }
+html[data-lr-shell] body[data-look] #header-secondary[open] > #header-secondary-body { display: flex; }
+body[data-look] #header-secondary-body > div { margin: 0; padding: 0; border: 0; opacity: 1; }
+body[data-look] #header-secondary-body button { width: 100%; padding: 8px 10px; background: none; border: 0; border-radius: 6px; color: var(--lk-ink); font-size: 13px; text-align: left; justify-content: flex-start; }
+body[data-look] #header-secondary-body button:hover { background: var(--lk-me); box-shadow: none; }
+body[data-look] #header-secondary-body :is(.presentation-switch, #locale-wrap) { display: flex; justify-content: space-between; align-items: center; width: 100%; margin: 0; padding: 4px 10px; color: var(--lk-ink); font-size: 13px; }
+body[data-look] #header-secondary-body select { width: 150px; min-height: 32px; padding: 4px 8px; background: var(--lk-page); border: 1px solid var(--lk-line); border-radius: 6px; color: var(--lk-ink); }
+
+/* ----- Presets ----- */
+@media (min-width: 960px) {
+  html[data-lr-shell="wide"] body[data-look][data-presentation="management"] #status-area { width: clamp(360px, 42vw, 720px); max-width: 52vw; }
+  body[data-look][data-presentation="cinematic"] #app { background: none; }
+  body[data-look][data-presentation="cinematic"] #chat-header { background: var(--lk-page); }
+  /* The shadows carry the page colour on below the text, so the picture ends where the text begins. */
+  body[data-look][data-presentation="cinematic"] #chat-log { flex: 0 1 42vh; margin-top: auto; background: var(--lk-page); border-top: 1px solid var(--lk-line); box-shadow: 0 20vh 0 var(--lk-page), 0 40vh 0 var(--lk-page); }
+  body[data-look][data-presentation="cinematic"].presentation-history-open #chat-log { flex: 1 1 auto; }
+}
+
+/* ----- Below 960px the panel lies over the story; below 720px the rail moves to the bottom. ----- */
+html[data-lr-shell^="drawer"] body[data-look] #status-area { right: 68px; width: min(360px, calc(100vw - 100px)); max-width: none; border-radius: 0; }
+html[data-lr-shell^="drawer"] body[data-look] #chat-header { padding: 0 16px; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #app { flex-direction: column; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #chat-area { flex: 1 1 0; max-height: none; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #status-area { top: 44px; right: 0; bottom: 58px; width: 100%; height: auto; max-height: none; border-left: 0; }
+html[data-lr-shell="drawer-narrow"] #shell-rail { flex: 0 0 58px; flex-direction: row; gap: 2px; padding: 4px 6px; border-left: 0; border-top: 1px solid var(--lk-line); }
+html[data-lr-shell="drawer-narrow"] #shell-rail > * { flex: 1 1 0; }
+html[data-lr-shell="drawer-narrow"] #shell-rail > .rail-gap { display: none; }
+html[data-lr-shell="drawer-narrow"] #shell-rail .rail-btn { padding: 5px 0; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #header-secondary { flex: 1 1 0; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #header-secondary-body { right: 0; bottom: calc(100% + 10px); max-height: calc(100vh - 90px); }
+html[data-lr-shell="drawer-narrow"] body[data-look] #chat-log { padding: 18px 16px 6px; }
+html[data-lr-shell="drawer-narrow"] :is(#turn-actions, #next-row, #narrative-status), html[data-lr-shell="drawer-narrow"] body[data-look] #authors-note-row { width: calc(100% - 32px); }
+html[data-lr-shell="drawer-narrow"] body[data-look] #input-area { width: calc(100% - 24px); margin-bottom: 10px; flex-wrap: wrap; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #input-area #free-input { order: -1; flex: 1 1 100%; }
+html[data-lr-shell="drawer-narrow"] body[data-look] #send-btn { margin-left: auto; }
+
+/* ----- Older panels: parts that were painted for one dark theme only ----- */
+body[data-look] .img-gen-panel { background: var(--lk-bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body[data-look] .genesis-hero-cta { background: var(--lk-key); color: var(--lk-keyink); box-shadow: none; }
+body[data-look] #rewind-select { min-width: 0; max-width: 100%; }
+body[data-look] :is(#checkpoint-header, #dice-header, #calc-header, #bgm-header, #gallery-header, #theme-header, #status-header) { background: none; border-left: 0; color: var(--lk-ink); font-size: 13px; letter-spacing: 0; text-transform: none; }
+body[data-look="book"] :is(#summarize-btn, #archive-saga-btn, .dice-btn, #dice-custom-btn, #calc-btn, #bgm-mode, #sfx-label, #sfx-row button, #char-delete-btn, #char-portrait-placeholder, #status-funds, .lorebook-preview, .regen-img-btn, .image-flag-btn, .world-gen-title, .world-gen-desc, .world-gen-label, .inspector-lane-btn.is-active) { color: var(--lk-ink) !important; }
+body[data-look="book"] :is(#summarize-btn, #archive-saga-btn, .dice-btn, #dice-custom-btn, #calc-btn, .world-gen-card) { background: var(--lk-me) !important; border-color: var(--lk-line) !important; }
+body[data-look="book"] :is(input, textarea, select):not([type="range"], [type="checkbox"], #free-input, #authors-note-input, #utterance-scope, #utterance-target) { background-color: var(--lk-page) !important; border-color: var(--lk-line) !important; color: var(--lk-ink) !important; }
+body[data-look="book"] .theme-btn.active { color: var(--lk-keyink) !important; background: var(--lk-key) !important; }
+body[data-look="book"] #status-area :is(.glass-btn, #checkpoint-save-btn, #rewind-btn) { background: var(--lk-me); border: 1px solid var(--lk-line); color: var(--lk-ink); }
+body[data-look="book"]:not(.vscode-high-contrast) :is(#relay-mode-banner, #relay-mode-banner *) { background: var(--lk-panel) !important; border-color: var(--lk-line) !important; color: var(--lk-ink) !important; }
+body[data-look="book"] #dice-result { color: var(--lk-say); text-shadow: none; }
+body[data-look="book"] #dice-send-gm { color: var(--lk-ink); background: var(--lk-me); border-color: var(--lk-line); }
+/* The world pane is built around dark maps, so the book look shows it as a night map laid on the page. */
+body[data-look="book"]:not(.vscode-high-contrast) #pane-world { padding: 10px; background: var(--lk-page); border-radius: 8px; color: var(--lk-ink); scrollbar-color: var(--lk-line) transparent; }
+body[data-look] .world-map-hint { color: var(--lk-soft); opacity: 1; }

@@ -393,20 +393,20 @@
    firm up the dashed region containers, and darken the header band so region
    headings read as framed elements rather than floating black text. Dark theme
    keeps its existing look. */
-body.vscode-light .logistics-network-viewport {
+body[data-look="book"] .logistics-network-viewport {
   background: color-mix(in srgb, var(--vscode-editor-background) 86%, var(--vscode-focusBorder) 14%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-panel-border) 55%, transparent);
 }
-body.vscode-light .logistics-region-box {
+body[data-look="book"] .logistics-region-box {
   stroke: var(--vscode-panel-border);
   stroke-opacity: 0.9;
   fill-opacity: 0.5;
 }
-body.vscode-light .logistics-region-collapse-hit {
+body[data-look="book"] .logistics-region-collapse-hit {
   fill: color-mix(in srgb, var(--vscode-editor-background) 76%, var(--vscode-panel-border) 24%);
   fill-opacity: 0.96;
 }
-body.vscode-light .logistics-minimap {
+body[data-look="book"] .logistics-minimap {
   background: color-mix(in srgb, var(--vscode-editor-background) 94%, var(--vscode-panel-border) 6%);
 }
 

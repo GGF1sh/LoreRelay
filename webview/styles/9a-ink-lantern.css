@@ -13,7 +13,8 @@
 }
 
 /* Light theme surfaces */
-body.vscode-light {
+body[data-look="book"]:not(.vscode-high-contrast),
+body.vscode-high-contrast-light {
   --vr-ink-surface-chrome: color-mix(in srgb, var(--vscode-sideBar-background, #f3f3f3) 92%, #000 8%);
   --vr-ink-surface-panel: rgba(0, 0, 0, 0.035);
   --vr-ink-surface-card: rgba(0, 0, 0, 0.055);
@@ -29,8 +30,9 @@ body.vscode-light {
 }
 
 /* Dark / high-contrast surfaces */
-body.vscode-dark,
-body.vscode-high-contrast {
+body[data-look="night"]:not(.vscode-high-contrast),
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox),
+body.vscode-high-contrast:not(.vscode-high-contrast-light) {
   --vr-ink-surface-chrome: color-mix(in srgb, var(--vscode-sideBar-background, #252526) 88%, #000 12%);
   --vr-ink-surface-panel: rgba(255, 255, 255, 0.04);
   --vr-ink-surface-card: rgba(255, 255, 255, 0.065);

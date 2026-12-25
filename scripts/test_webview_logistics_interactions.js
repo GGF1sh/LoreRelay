@@ -1332,7 +1332,7 @@ test('B: minimap paint tokens are non-transparent theme variables (dark and ligh
   assert.match(vpTok, /border:[^;]*--vscode-focusBorder/, 'viewport rect has a visible themed border');
   assert.match(vpTok, /background:\s*color-mix\([^;]*--vscode/, 'viewport rect has a visible themed fill');
   // Same tokens are VS Code theme variables → they resolve in both dark and light.
-  assert.match(LOGISTICS_CSS, /body\.vscode-light\s+\.logistics-minimap\s*\{[^}]*--vscode/, 'light theme keeps minimap themed');
+  assert.match(LOGISTICS_CSS, /body\[data-look="book"\]\s+\.logistics-minimap\s*\{[^}]*--vscode/, 'the light look keeps minimap themed');
 });
 
 test('B/#11/#12: minimap click and both drags preserve camera scale', () => {
@@ -1464,8 +1464,8 @@ test('F: light-theme region heading has a theme-aware backing and readable graph
   const hitBlock = cssBlock(LOGISTICS_CSS, '.logistics-region-collapse-hit');
   assert.match(hitBlock, /fill:\s*color-mix\([^;]*--vscode/, 'region heading sits on a theme-aware header backing');
   assert.ok(!/fill:\s*transparent/.test(hitBlock), 'region heading backing is no longer transparent');
-  assert.match(LOGISTICS_CSS, /body\.vscode-light\s+\.logistics-region-collapse-hit\s*\{[^}]*--vscode/, 'light theme firms up the heading backing');
-  assert.match(LOGISTICS_CSS, /body\.vscode-light\s+\.logistics-network-viewport\s*\{[^}]*--vscode-editor-background/, 'light theme graph field distinct from panel via theme var');
+  assert.match(LOGISTICS_CSS, /body\[data-look="book"\]\s+\.logistics-region-collapse-hit\s*\{[^}]*--vscode/, 'the light look firms up the heading backing');
+  assert.match(LOGISTICS_CSS, /body\[data-look="book"\]\s+\.logistics-network-viewport\s*\{[^}]*--vscode-editor-background/, 'the light look graph field distinct from panel via theme var');
   assert.match(LOGISTICS_CSS, /\.logistics-region-label\b[\s\S]*?paint-order:\s*stroke/, 'region heading keeps a theme-aware outline halo');
   // no hard-coded dark palette in the new region-heading rules
   assert.ok(!/#[0-9a-fA-F]{3,6}/.test(hitBlock), 'region heading backing uses theme variables, not hard-coded colors');

@@ -330,6 +330,17 @@ function getMessageDisplayContent(entry) {
   return content.replace(/(?:\\n){2,}/g, breaks => '\n'.repeat(breaks.length / 2));
 }
 
+/** Spoken lines get their own colour. Works on escaped text and changes no characters. */
+function markSpokenLines(html) {
+  return html.replace(/「(?:[^「」]|「[^「」]*」)*」|“[^“”\n]*”|"[^"\n]+"/g, line => `<span class="spoken">${line}</span>`);
+}
+
+/** The narrator and the only player need no name above every line; companions and guests do. */
+function isPlainSender(entry) {
+  const name = entry.sender || '';
+  return !name || ['Game Master', 'GM', 'Player', 'You', T('webview.sender.gm'), T('webview.sender.player')].includes(name);
+}
+
 function renderMessage(entry) {
   const div = document.createElement('div');
   div.className = `msg ${entry.role || 'gm'}`;
@@ -340,7 +351,7 @@ function renderMessage(entry) {
   const senderColor = getCharacterColor(entry.sender || (entry.role === 'user' ? 'Player' : 'Game Master'));
 
   const defaultSender = entry.role === 'user' ? T('webview.sender.player') : T('webview.sender.gm');
-  let html = `<div class="msg-sender" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
+  let html = `<div class="msg-sender${isPlainSender(entry) ? ' plain' : ''}" style="color: ${senderColor}">${escapeHtml(entry.sender || defaultSender)}</div>`;
 
   let bodyHtml = escapeHtml(getMessageDisplayContent(entry));
   if (bodyHtml.includes('```mermaid')) {
@@ -353,6 +364,11 @@ function renderMessage(entry) {
         window.mermaid.run({ querySelector: '.mermaid' }).catch(e => console.error('Mermaid render error:', e));
       }
     }, 100);
+  } else if (entry.role === 'gm') {
+    bodyHtml = markSpokenLines(bodyHtml);
+  }
+  if (isPrivateUtteranceEntry(entry)) {
+    html += `<div class="msg-scope">${escapeHtml(T(`webview.utterance.${entry.utterance.scope}`))}</div>`;
   }
 
   html += `<div class="msg-body">${bodyHtml}</div>`;
@@ -526,21 +542,6 @@ function renderMessage(entry) {
     ph.className = 'scene-img-placeholder';
     ph.textContent = T('webview.image.blocked');
     div.appendChild(ph);
-  } else if (entry.role === 'gm') {
-    // 画像がないGMターンでの手動生成ボタン
-    const manualGenBtn = document.createElement('button');
-    manualGenBtn.className = 'manual-gen-btn glass-btn';
-    manualGenBtn.textContent = T('webview.image.manualGenBtn');
-    manualGenBtn.onclick = () => {
-      vscode.postMessage({
-        type: 'generateImage',
-        prompt: entry.imagePrompt || entry.content.substring(0, 300),
-        mode: 'illustrious',
-        entryId: entry.id
-      });
-      addSystemMessage(T('webview.image.requested') || 'Requested image generation...');
-    };
-    div.appendChild(manualGenBtn);
   }
 
   chatLog.appendChild(div);
@@ -760,6 +761,8 @@ function setGameOverOverlay(gameOver) {
   if (!gameOverActive) {
     overlay.classList.add('hidden');
     setInputLocked(false);
+    // Every update of the page comes through here, also the one right after sending.
+    if (isInputLocked()) setTurnControlsLocked(true);
     return;
   }
   const victory = !!gameOver.victory;

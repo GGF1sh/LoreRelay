@@ -32,8 +32,10 @@ function render(content, role = 'gm') {
   context.renderMessage(entry);
   assert.equal(JSON.stringify(entry), before, 'rendering must not modify the entry supplied by history');
   const div = rendered.at(-1);
-  const body = div.innerHTML.match(/<div class="msg-body">([\s\S]*)<\/div>$/)[1];
-  return { div, body, entry };
+  const marked = div.innerHTML.match(/<div class="msg-body">([\s\S]*)<\/div>$/)[1];
+  // Speech is only coloured: without the marks the text must be exactly what was escaped.
+  const body = marked.replace(/<span class="spoken">|<\/span>/g, '');
+  return { div, body, marked, entry };
 }
 
 // Use the actual accepted JSON from the reported UI failure, not a separately escaped approximation.
@@ -71,6 +73,10 @@ assert.equal(render('前。\\n\\n<img src=x onerror=alert(1)>').body,
   '前。\n\n&lt;img src=x onerror=alert(1)&gt;', 'paragraph repair must still pass through HTML escaping');
 assert.equal(render(String.raw`引用 \" とタブ \t。\n\n続き。`).body,
   String.raw`引用 \" とタブ \t。` + '\n\n続き。', 'other JSON-style escapes must not be decoded');
+
+assert.equal(render('海を見た。「行こう、『青い鈴』へ」と言う。').marked, '海を見た。<span class="spoken">「行こう、『青い鈴』へ」</span>と言う。');
+assert.equal(render('「閉じない<b>').marked, '「閉じない&lt;b&gt;', 'an unclosed line stays plain');
+assert.equal(render('「はい」', 'user').marked, '「はい」', 'only GM text is coloured');
 
 console.log('PASS GM narrative display: observed paragraphs, normal newlines, verbatim copy/history, role/code/path boundaries, HTML escaping.');
 

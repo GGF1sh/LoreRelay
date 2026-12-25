@@ -51,7 +51,8 @@ async function turn(k, words, reply, more = {}) {
     await sync.sendCurrentState(); await recording;
 }
 const last = (type) => posted.filter(m => m.type === type).at(-1);
-const act = async (action, more = {}) => { posted.length = 0; await host.handleWorldLines({ type: 'worldLines', action, ...more }); return last('worldLinesError')?.error; };
+// Set-aside replies are told apart by the millisecond; no player starts the next change within the same one.
+const act = async (action, more = {}) => { posted.length = 0; for (const now = Date.now(); Date.now() === now;) await new Promise(setImmediate); await host.handleWorldLines({ type: 'worldLines', action, ...more }); return last('worldLinesError')?.error; };
 const view = async () => { assert.equal(await act('view'), undefined); return last('worldLinesView'); };
 const current = () => store.loadIndex(ws).current;
 

@@ -297,16 +297,6 @@ function sendFreeInput() {
   showGmLoading();
 }
 
-// ===== 画像生成ボタン =====
-imgBtn.addEventListener('click', () => {
-  const lastGmEntry = [...messageHistory].reverse().find(m => m && m.role === 'gm' && m.id);
-  if (!lastGmEntry) {
-    addSystemMessage(T('webview.image.noTurn'));
-    return;
-  }
-  window.visualComposer.open(lastGmEntry.id);
-});
-
 // ===== ユーティリティ =====
 function scrollToBottom() {
   requestAnimationFrame(() => {
@@ -386,14 +376,17 @@ let gmLoadingTimer = null;
 const ANTIGRAVITY_RELAY_TRIGGER_COMMAND = '/text-adventure-gm process pending LoreRelay request';
 let relayUiState = 'idle';
 
+/** The text field stays open so the next line can be written meanwhile; sending checks isInputLocked(). */
 function setTurnControlsLocked(locked) {
-  freeInput.disabled = locked;
+  freeInput.disabled = gameOverActive || (locked && relayUiState === 'pending');
   sendBtn.disabled = locked;
   document.querySelectorAll('.option-btn').forEach(b => { b.disabled = locked; });
   const qrUndoBtn = document.getElementById('qr-undo');
   if (qrUndoBtn) qrUndoBtn.disabled = locked;
   const qrRetryBtn = document.getElementById('qr-retry');
   if (qrRetryBtn) qrRetryBtn.disabled = locked;
+  const forkBtn = document.getElementById('turn-fork');
+  if (forkBtn) forkBtn.disabled = locked;
   const profileBtn = document.getElementById('experience-profile-btn');
   if (profileBtn) profileBtn.disabled = locked;
   const parlorSettingsBtn = document.getElementById('parlor-settings-btn');
@@ -536,7 +529,7 @@ function hideGmLoading(success) {
   const el = document.getElementById('gm-loading');
   if (el) { el.remove(); }
   if (gmLoadingTimer) { clearInterval(gmLoadingTimer); gmLoadingTimer = null; }
-  setTurnControlsLocked(false);
+  setTurnControlsLocked(isInputLocked());
   if (success !== false && window.antigravityRelayMode) {
     setRelayUiState('idle');
   }

@@ -523,7 +523,7 @@ window.focusVehicleOnMap = function focusVehicleOnMap(vehicleId) {
         return vid === vehicleId;
     });
     if (typeof activateStatusPane === 'function') {
-        activateStatusPane('pane-world');
+        activateStatusPane('pane-world', true);
     } else {
         document.getElementById('tab-btn-world')?.click();
     }

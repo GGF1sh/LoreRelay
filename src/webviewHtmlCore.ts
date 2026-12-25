@@ -6,6 +6,9 @@ export interface WebviewHtmlAssets {
     genesisAssetBaseUri: string;
     cspSource: string;
     nonce: string;
+    /** Look and open side panel, so the first paint already matches the saved choice. */
+    shellLook?: string;
+    shellSide?: string;
 }
 
 /** Pure production HTML renderer so resource and CSP injection are testable. */
@@ -18,6 +21,8 @@ export function renderWebviewHtml(template: string, assets: WebviewHtmlAssets): 
         ['{{genesisAssetBaseUri}}', assets.genesisAssetBaseUri],
         ['{{cspSource}}', assets.cspSource],
         ['{{nonce}}', assets.nonce],
+        ['{{shellLook}}', assets.shellLook ?? 'night'],
+        ['{{shellSide}}', assets.shellSide ?? ''],
     ];
     let html = template;
     for (const [placeholder, value] of replacements) {

@@ -34,6 +34,8 @@ export interface WebviewMessage {
 export interface WebviewHandlerDeps {
     /** Production may initialize the campaign gate; direct callers use the same host lease fallback. */
     authorizeCanonicalMutation?(): Promise<boolean>;
+    /** The page may be waiting for the answer to this message; tell it that none will come. */
+    handleBlockedMessage?(type: string): void;
     handlePlayerInput(
         text: unknown,
         authorsNote?: string,
@@ -214,7 +216,10 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
         const allowed = deps.authorizeCanonicalMutation
             ? await deps.authorizeCanonicalMutation()
             : !workspaceRoot || (authorization !== undefined && isModCanonicalAuthorizationCurrent(authorization));
-        if (!allowed) return;
+        if (!allowed) {
+            deps.handleBlockedMessage?.(message.type);
+            return;
+        }
     }
     switch (message.type) {
         case 'selectOption':

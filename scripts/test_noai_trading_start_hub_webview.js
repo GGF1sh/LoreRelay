@@ -11,7 +11,7 @@ const bootstrap = fs.readFileSync(path.join(root, 'webview', 'modules', '90-boot
 const scenarioPack = fs.readFileSync(path.join(root, 'src', 'scenarioPack.ts'), 'utf8');
 
 assert(html.includes('id="start-hub-trading-demo-btn"'), 'Start Hub renders a Trading Simulation card');
-assert(html.includes('webview.startHub.tradingDemoTitle') && html.includes('webview.startHub.tradingDemoDesc'), 'card uses localized copy');
+assert(html.includes('webview.start.trading"') && html.includes('webview.start.tradingDesc'), 'card uses localized copy');
 assert(bootstrap.includes("getElementById('start-hub-trading-demo-btn')"), 'Start Hub binds the trading card');
 assert(bootstrap.includes("type: 'loadBundledScenario', sampleId: 'trade-routes'"), 'card uses the existing bundled scenario message');
 assert(bootstrap.includes('resumeCurrentSession();'), 'card follows the existing Start Hub session behavior');

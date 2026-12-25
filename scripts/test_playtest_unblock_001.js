@@ -137,7 +137,7 @@ function runStartHubBehaviorTest() {
     const homeBtn = ensureElement('start-hub-home-btn', ['hidden']);
     const resumeRow = ensureElement('start-hub-resume-row', ['hidden']);
     const resumeBtn = ensureElement('start-hub-resume-btn');
-    const interviewBtn = ensureElement('start-hub-interview-btn');
+    const interviewBtn = ensureElement('start-hub-ask-btn');
     ensureElement('start-hub-presets');
     ensureElement('story-summary');
     ensureElement('status-content');

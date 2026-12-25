@@ -285,7 +285,8 @@ function sendFreeInput() {
   const spoken = utteranceForOptimisticEntry(text, utterance);
   // Reuse the unanswered bubble's id so a failed send does not draw a second copy.
   const entryId = pushOptimisticPlayerEntry(text, spoken);
-  vscode.postMessage({ type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance });
+  window.gmLastSend = { type: 'freeInput', text, authorsNote: getAuthorsNote(), entryId, ...utterance };
+  vscode.postMessage({ type: 'freeInput', ...window.gmLastSend });
   clearAuthorsNote();
   resetUtteranceForm();
   freeInput.value = '';
@@ -429,6 +430,7 @@ function setRelayUiState(state) {
 }
 
 function showGmLoading() {
+  window.LoreRelayStart?.clearFailure();
   if (document.getElementById('gm-loading')) { return; }
   const div = document.createElement('div');
   div.id = 'gm-loading';
@@ -525,7 +527,7 @@ function showRelayWaitingState() {
   setTurnControlsLocked(true);
 }
 
-function hideGmLoading(success) {
+function hideGmLoading(success, failure) {
   const el = document.getElementById('gm-loading');
   if (el) { el.remove(); }
   if (gmLoadingTimer) { clearInterval(gmLoadingTimer); gmLoadingTimer = null; }
@@ -534,7 +536,9 @@ function hideGmLoading(success) {
     setRelayUiState('idle');
   }
   if (success === false) {
-    if (window.gmPendingInput && freeInput && !freeInput.value) {
+    // A turn that was accepted and only failed to save must not be typed again.
+    const again = failure?.kind !== 'saved';
+    if (again && window.gmPendingInput && freeInput && !freeInput.value) {
       freeInput.value = window.gmPendingInput.text;
       const note = document.getElementById('authors-note-input');
       if (note && !note.value) note.value = window.gmPendingInput.authorsNote || '';
@@ -542,7 +546,11 @@ function hideGmLoading(success) {
       autoGrowFreeInput();
       saveState();
     }
-    addSystemMessage(T('webview.gm.failed'));
+    if (again && typeof restoreOptions === 'function') restoreOptions();
+    if (window.LoreRelayStart) window.LoreRelayStart.failed(failure);
+    else addSystemMessage(T('webview.gm.failed'));
+  } else {
+    window.gmLastSend = undefined;
   }
 }
 

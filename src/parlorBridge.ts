@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { runConnectedGmChat } from './gmConnectionHost';
+import { noteGmFailure, turnEnd } from './gmStatus';
 import { t, getConfiguredLocale } from './i18n';
 import {
     getActiveCharacterId,
@@ -255,7 +256,7 @@ async function invokeParlorByProfile(prompt: string, profile: ConnectionProfile)
             return result;
         } finally {
             const canceled = consumeGmBridgeCancellationRequest();
-            deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', success, canceled });
+            deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(success), canceled });
         }
     }
     if (profile.provider === 'vscode-lm') {
@@ -622,6 +623,7 @@ function assertChatModAuthorization(workspaceRoot: string | undefined): void {
 
 function handleChatModFailure(error: unknown): void {
     if (!(error instanceof ModDataError)) throw error;
+    noteGmFailure('blocked');
     vscode.window.showErrorMessage('LoreRelay: Safe Mode blocked chat because MOD content or authorization is invalid.');
 }
 
@@ -629,12 +631,14 @@ export async function handleParlorPlayerInput(text: string): Promise<void> {
     const workspaceRoot = getWorkspacePath();
     if (parlorInFlight || isParlorBridgeBusy()) {
         vscode.window.showWarningMessage(t('extension.error.gmBusy'));
+        noteGmFailure('busy');
         return;
     }
     const character = getActiveCharacterProfile();
     const characterId = character?.id || getActiveCharacterId();
     if (!character || !characterId) {
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
+        noteGmFailure('blocked');
         return;
     }
 
@@ -651,9 +655,9 @@ export async function handleParlorPlayerInput(text: string): Promise<void> {
             availableModelCount: modelCount,
         });
         if (!preflight.ok) {
-            vscode.window.showErrorMessage(
-                'vscode-lm: AI モデルが見つかりません。GitHub Copilot / Claude Code 等の拡張機能をインストールしてサインインしてください。'
-            );
+            const reason = t('extension.error.noVscodeModel');
+            vscode.window.showErrorMessage(reason);
+            noteGmFailure('start', reason);
             return;
         }
     }
@@ -697,12 +701,14 @@ export async function handleInWorldPlayerInput(text: string): Promise<void> {
     const workspaceRoot = getWorkspacePath();
     if (parlorInFlight || isParlorBridgeBusy()) {
         vscode.window.showWarningMessage(t('extension.error.gmBusy'));
+        noteGmFailure('busy');
         return;
     }
     const character = getActiveCharacterProfile();
     const characterId = character?.id || getActiveCharacterId();
     if (!character || !characterId) {
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
+        noteGmFailure('blocked');
         return;
     }
 

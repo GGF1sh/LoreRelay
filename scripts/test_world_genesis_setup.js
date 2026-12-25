@@ -264,11 +264,11 @@ async function main() {
     assert(htmlSource.includes('id="world-genesis-setup"') && htmlSource.includes('id="world-genesis-apply-btn"'));
     assert(htmlSource.includes('id="world-genesis-connection-density"') && htmlSource.includes('type="range"'));
     assert(bootstrapSource.includes('syncWorldGenesisDensityLabel'));
-    assert(htmlSource.includes('id="genesis-hero-cta"') && htmlSource.includes('id="genesis-hero-guide-btn"'));
+    assert(htmlSource.includes('id="start-hub-world-genesis-btn"') && htmlSource.includes('id="genesis-hero-guide-btn"'));
     assert(bootstrapSource.includes("type: 'requestWorldGenesisSetup'") && bootstrapSource.includes("type: 'previewWorldGenesis'"));
-    assert(bootstrapSource.includes("getElementById('genesis-hero-cta')") && bootstrapSource.includes('openWorldGenesisSetup'));
+    assert(bootstrapSource.includes("worldGenesisBtn.addEventListener('click', openWorldGenesisSetup)"));
     assert(guideSource.includes("getElementById('genesis-hero-guide-btn')") && guideSource.includes('openGenesisGuide'));
-    assert(!guideSource.includes("getElementById('genesis-hero-cta')"), 'hero CTA must not open the rules guide');
+    assert(!guideSource.includes("getElementById('start-hub-world-genesis-btn')"), 'the map button must not open the rules guide');
     assert(bootstrapSource.includes('current.open = false'), 'preview must collapse the current-world overview');
     assert(bootstrapSource.includes("addWorldGenesisFact(facts, summary.routeCount, 'webview.worldGenesis.routeCount')"));
     assert(extensionSource.includes('connectionDensity: normalized.input.connectionDensity'), 'preview echo must keep chosen density');

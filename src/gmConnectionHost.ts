@@ -8,6 +8,8 @@ import { GrokGmClient, type GrokGmEffort } from './grokGmClient';
 import { DeepSeekGmClient } from './deepSeekGmClient';
 import { ClaudeGmClient } from './claudeGmClient';
 import { GmCandidateGate, formatGmConnectionError, type GmConnectionWitness, type GmConnectionAdapter, type ConnectedGmProvider } from './gmConnectionCore';
+import { gmFailureKind } from './gmStatusCore';
+import { forgetGmTurn, noteGmFailure } from './gmStatus';
 import { loadExistingAcceptedTurnScope, loadAcceptedTurnLedger } from './acceptedTurnReplayGuard';
 import { activeEpochLedgerHead } from './acceptedTurnReplayGuardCore';
 import { getWorkspacePath } from './workspacePaths';
@@ -54,10 +56,28 @@ export function cancelGmConnection(): void {
 
 export function isGmConnectionBusy(): boolean { return activeClient !== undefined; }
 
+let setups = 0;
+/** Counts finished set-ups, so a caller can tell one from a dialog that was closed. */
+export const gmSetups = (): number => setups;
+export const gmSettingTarget = (): vscode.ConfigurationTarget =>
+    (vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+
+/** The last step of every way to set up a GM: from here on this one answers, and it has not yet. */
+export async function finishGmSetup(provider: string): Promise<void> {
+    forgetGmTurn();
+    await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', provider, gmSettingTarget());
+    setups += 1;
+}
+
+/** The model saved for this folder, or undefined when this GM was never set up here. */
+export function savedGmModel(provider: ConnectedGmProvider): string | undefined {
+    return context?.workspaceState.get<Profile>(connectionProfileKey(provider))?.model;
+}
+
 export async function runConnectedGmChat(prompt: string, provider: ConnectedGmProvider = 'codex-app-server'): Promise<{ ok: boolean; text: string; model?: string; isCurrent?: () => boolean }> {
-    if (!context || activeClient) { return { ok: false, text: '' }; }
+    if (!context || activeClient) { noteGmFailure('busy'); return { ok: false, text: '' }; }
     const profile = context.workspaceState.get<Profile>(connectionProfileKey(provider));
-    if (!profile) { return { ok: false, text: '' }; }
+    if (!profile) { noteGmFailure('unset'); return { ok: false, text: '' }; }
     const generation = cancellationGeneration;
     const workspace = getWorkspacePath();
     const isCurrent = () => generation === cancellationGeneration && workspace === getWorkspacePath();
@@ -69,7 +89,7 @@ export async function runConnectedGmChat(prompt: string, provider: ConnectedGmPr
         if (!isCurrent()) { return { ok: false, text: '' }; }
         return { ok: true, text, model: profile.model, isCurrent };
     } catch (error) {
-        if (generation === cancellationGeneration) void vscode.window.showErrorMessage(`GM: ${formatGmConnectionError(error)}`);
+        if (generation === cancellationGeneration) noteGmFailure(gmFailureKind(error));
         return { ok: false, text: '' };
     } finally { client?.dispose(); if (activeClient === client) activeClient = undefined; }
 }
@@ -179,7 +199,7 @@ export async function configureCodexGm(): Promise<void> {
         if (!model || generation !== cancellationGeneration || workspace !== getWorkspacePath()) { return; }
         profile.model = model;
         await context.workspaceState.update(profileKey, profile);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'codex-app-server', vscode.ConfigurationTarget.Workspace);
+        await finishGmSetup('codex-app-server');
         void vscode.window.showInformationMessage('Codex GM: 認証確認済み。実モデルの応答は次のゲーム入力で確認します。');
     } catch (error) {
         diagnostic(error instanceof Error && error.message === 'codex_login_timeout' ? 'timed_out'
@@ -222,7 +242,7 @@ export async function configureDeepSeekGm(): Promise<void> {
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.secrets.store(deepSeekSecretKey, apiKey);
         await context.workspaceState.update(deepSeekProfileKey, profile);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'deepseek-api', vscode.ConfigurationTarget.Workspace);
+        await finishGmSetup('deepseek-api');
         void vscode.window.showInformationMessage(`DeepSeek API認証・モデル一覧を確認済み。${model} / 最大${limit} tokens。実GM応答は次の入力で確認します。`);
     } catch (error) { void vscode.window.showErrorMessage(`DeepSeek GM: ${formatGmConnectionError(error)}`); }
     finally { client.dispose(); if (activeClient === client) activeClient = undefined; }
@@ -287,8 +307,8 @@ export async function configureGrokGm(): Promise<void> {
         }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(grokProfileKey, profile);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.grokEffort', effort.effort, vscode.ConfigurationTarget.Workspace);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'grok-acp', vscode.ConfigurationTarget.Workspace);
+        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.grokEffort', effort.effort, gmSettingTarget());
+        await finishGmSetup('grok-acp');
         void vscode.window.showInformationMessage('Grok GM: 認証とモデル設定を確認済み。実モデルの応答は次のゲーム入力で確認します。');
     } catch (error) {
         void vscode.window.showErrorMessage(`Grok GM: ${formatGmConnectionError(error)}`);
@@ -327,7 +347,7 @@ export async function configureAntigravityGm(): Promise<void> {
         }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(antigravityProfileKey, profile);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'antigravity-cli', vscode.ConfigurationTarget.Workspace);
+        await finishGmSetup('antigravity-cli');
         void vscode.window.showInformationMessage('Antigravity GM: CLI起動とツール無効化を確認しました。アカウント認証と実モデルの応答は未確認です。次のゲーム入力で確認します。');
     } catch (error) {
         void vscode.window.showErrorMessage(`Antigravity GM: ${formatGmConnectionError(error)}`);
@@ -361,7 +381,7 @@ export async function configureClaudeGm(): Promise<void> {
         }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(claudeProfileKey, profile);
-        await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.provider', 'claude-code-subscription', vscode.ConfigurationTarget.Workspace);
+        await finishGmSetup('claude-code-subscription');
         void vscode.window.showInformationMessage(`Claude GM: サブスク認証確認済み（CLI ${client.clientVersion}）。実モデルの応答は次のゲーム入力で確認します。`);
     } catch (error) {
         void vscode.window.showErrorMessage(`Claude GM接続: ${formatGmConnectionError(error)}`);

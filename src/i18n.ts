@@ -31,7 +31,18 @@ export function normalizeLocale(raw: string | undefined): SupportedLocale {
 
 export function getConfiguredLocale(): SupportedLocale {
     const config = vscode.workspace.getConfiguration('textAdventure');
-    return normalizeLocale(config.get<string>('locale', FALLBACK));
+    const set = config.inspect?.<string>('locale');
+    if (!set) { return normalizeLocale(config.get<string>('locale', FALLBACK)); }
+    return pickLocale(set.workspaceFolderValue ?? set.workspaceValue ?? set.globalValue, vscode.env?.language);
+}
+
+/** The language someone chose; until then, the one VS Code itself is shown in. */
+export function pickLocale(chosen: string | undefined, editor: string | undefined): SupportedLocale {
+    if (chosen) { return normalizeLocale(chosen); }
+    const language = (editor || '').toLowerCase();
+    if (/^zh-(tw|hk|mo|hant)/.test(language)) { return 'zh-TW'; }
+    if (language.startsWith('zh')) { return 'zh-CN'; }
+    return normalizeLocale(language.split('-')[0]);
 }
 
 function loadBundle(locale: SupportedLocale): Record<string, string> {

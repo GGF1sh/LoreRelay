@@ -78,7 +78,7 @@ function page({ mode = 'wide', side = '', look = 'night', parlor = false, note =
     addEventListener(type, run) { (listeners[id] ??= {})[type] = run; }, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; },
     contains: () => false, focus() { this.focused = true; }, closest: () => null });
   const parlorOpen = ['pane-people', 'pane-character', 'pane-lorebook', 'pane-memory', 'pane-ooc'];
-  const tabs = targets.map(target => ({ dataset: { target }, classList: parlor && !parlorOpen.includes(target) ? classes('profile-parlor-hidden') : classes() }));
+  const tabs = targets.map(target => ({ focus() { this.focused = true; }, dataset: { target }, classList: parlor && !parlorOpen.includes(target) ? classes('profile-parlor-hidden') : classes() }));
   const rail = ['now', 'people', 'map', 'memory'].map(group => Object.assign(Object.create(Element.prototype), { ...node(`rail-${group}`), dataset: { group } }));
   rail.forEach(b => { b.closest = () => b; });
   node('status-area').dataset.activePane = 'pane-status';
@@ -233,6 +233,41 @@ p.context.activateStatusPane('pane-people');
 p.tabs.find(tab => tab.dataset.target === 'pane-status').classList.toggle('hidden', true);
 p.context.window.LoreRelayShell.sync();
 assert.equal(p.rail[0].hidden, true, 'now disappears from the rail when its only tab is hidden');
+
+// ----- The keyboard is not left in a hidden part -----
+for (const inPane of [false, true]) {
+  p = page({ side: 'people' });
+  p.context.activateStatusPane('pane-party');
+  const gone = p.tabs.find(tab => tab.dataset.target === 'pane-party'), field = {};
+  p.context.document.activeElement = inPane ? field : gone;
+  p.node('pane-party').contains = item => item === field;
+  gone.classList.toggle('hidden', true);
+  p.context.window.LoreRelayShell.sync();
+  assert.equal(p.tabs.find(tab => tab.dataset.target === 'pane-people').focused, true, 'focus follows to the tab shown instead');
+}
+p = page({ side: 'map' });
+p.context.activateStatusPane('pane-powers');
+for (const tab of p.tabs) if (['pane-powers', 'pane-vehicles'].includes(tab.dataset.target)) tab.classList.toggle('hidden', true);
+p.context.document.activeElement = p.tabs.find(tab => tab.dataset.target === 'pane-powers');
+p.context.window.LoreRelayShell.sync();
+assert.equal(p.rail[2].focused, true, 'with one tab left the rail button takes the focus');
+p = page({ side: 'people' });
+p.context.activateStatusPane('pane-party');
+p.context.document.activeElement = {};
+p.tabs.find(tab => tab.dataset.target === 'pane-party').classList.toggle('hidden', true);
+p.context.window.LoreRelayShell.sync();
+assert(!p.tabs.some(tab => tab.focused) && !p.rail.some(b => b.focused), 'someone typing in the story is not disturbed');
+
+// ----- Values from data -----
+{
+  const vm = require('vm'), core = read('webview/modules/00-core.js'), state = read('webview/modules/10-game-state.js');
+  const from = (text, name) => { const at = text.indexOf(`function ${name}(`); return text.slice(at, text.indexOf('\n}', at) + 2); };
+  const context = vm.createContext({ i18nStrings: { k: 'Allies: {names}' } });
+  vm.runInContext(from(core, 'T') + from(state, 'shownStatusText'), context);
+  assert.equal(context.T('k', { names: "Cash$$ A$&B $'" }), "Allies: Cash$$ A$&B $'", 'a name with a dollar sign stays as it is');
+  assert.deepEqual([0, '0', '', '---', null, undefined, ' 朝 '].map(context.shownStatusText), ['0', '0', '', '', '', '', '朝']);
+  assert(/getElementById\('status-time'\)\.textContent = timeText;\s*if \(timeText\)/.test(state), 'a time that is gone leaves the line above the story too');
+}
 assert.equal(p.pane(), 'pane-people', 'hiding now leaves the pane that was open');
 p = page();
 for (const id of ['pane-powers', 'pane-vehicles']) p.tabs.find(tab => tab.dataset.target === id).classList.toggle('hidden', true);

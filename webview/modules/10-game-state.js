@@ -568,7 +568,7 @@ let lastNarrativeFunds;
 let lastNarrativeLocation;
 
 function shownStatusText(text) {
-  const value = String(text || '').trim();
+  const value = String(text ?? '').trim();
   return value && !/^[-—]+$/.test(value) ? value : '';
 }
 
@@ -609,8 +609,8 @@ function updateStatus(status) {
   // Time
   const timeRow = document.getElementById('status-row-time');
   const timeText = shownStatusText(status.time);
+  document.getElementById('status-time').textContent = timeText;
   if (timeText) {
-    document.getElementById('status-time').textContent = timeText;
     if (timeRow) timeRow.style.display = '';
   } else {
     if (timeRow) timeRow.style.display = 'none';

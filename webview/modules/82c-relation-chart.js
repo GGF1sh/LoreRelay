@@ -203,6 +203,7 @@
     function panel() {
         const root = document.getElementById('people-panel');
         if (!root) return;
+        root.setAttribute('aria-label', L('people'));
         const people = view.people.filter(p => !p.hidden), list = node('div', undefined, 'person-list');
         list.append(...people.slice(0, 12).map((p) => {
             const row = button('', () => open(p.id), 'person-row'), tie = tieWith(p.id), said = words(tie, p), about = node('span', undefined, 'person-about');

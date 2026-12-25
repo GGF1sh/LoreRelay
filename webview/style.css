@@ -9765,6 +9765,7 @@ body[data-look] #resizer:is(:hover, .dragging) { background: color-mix(in srgb, 
 body[data-look] #status-area #status-tabs.tabs-header { display: flex; flex: none; flex-wrap: wrap; gap: 4px; overflow: visible; padding: 0 14px 8px; background: none; border-bottom: 1px solid var(--lk-line); }
 body[data-look] #status-area #status-tabs.single { display: none; }
 body[data-look] #status-area #status-tabs .tab-btn { flex: 0 1 auto; min-width: 0; margin: 0; padding: 6px 10px; background: none; border: 0; border-radius: 6px; box-shadow: none; color: var(--lk-soft); font-size: 13px; }
+body[data-look] #status-area #status-tabs .tab-text { display: inline; }
 body[data-look] #status-area #status-tabs .tab-btn.active { background: var(--lk-me); color: var(--lk-ink); font-weight: 600; }
 body[data-look] #status-area #status-tabs .tab-btn.group-hidden { display: none; }
 #presentation-tool-tabs { order: 20; flex: 1 1 100%; }

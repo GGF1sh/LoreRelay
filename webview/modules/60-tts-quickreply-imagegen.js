@@ -244,7 +244,16 @@ function collectImageGenConfigFromForm() {
   };
 }
 
+/** Asks for the saved picture settings. Until they arrive the form is not saved: it would write blanks. */
+function requestImageGenForm() {
+  // A save on its way answers with the settings itself.
+  if (imageGenSaveTimer) { return; }
+  imageGenConfigDraft = null;
+  vscode.postMessage({ type: 'requestImageGenConfig' });
+}
+
 function scheduleImageGenConfigSave() {
+  if (!imageGenConfigDraft) { return; }
   if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); }
   imageGenSaveTimer = setTimeout(() => {
     imageGenSaveTimer = null;
@@ -258,16 +267,9 @@ function scheduleImageGenConfigSave() {
   }, 400);
 }
 
+// The picture settings are one category of the settings page, which asks the host for them when it opens.
 function setImageGenPanelOpen(open) {
-  const panel = document.getElementById('img-gen-panel');
-  const backdrop = document.getElementById('img-gen-backdrop');
-  if (!panel || !backdrop) { return; }
-  panel.classList.toggle('hidden', !open);
-  backdrop.classList.toggle('hidden', !open);
-  panel.setAttribute('aria-hidden', open ? 'false' : 'true');
-  if (open) {
-    vscode.postMessage({ type: 'requestImageGenConfig' });
-  }
+  if (open) { window.LoreRelaySettings?.open('art'); } else { window.LoreRelaySettings?.close(); }
 }
 
 function renderImageGenSuggestions(payload) {
@@ -348,12 +350,14 @@ function renderImageGenSuggestions(payload) {
   document.getElementById('ig-model-family')?.addEventListener('change', scheduleImageGenConfigSave);
 
   sceneSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     const config = collectImageGenConfigFromForm();
     imageGenManualSize = false;
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'scene', id: sceneSelect.value, config });
   });
   mapSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'map', id: mapSelect.value, config: collectImageGenConfigFromForm() });
   });

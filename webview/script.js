@@ -216,7 +216,7 @@ function findGalleryIndexByImagePath(imagePath) {
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    const menu = event.target.closest?.('#header-secondary[open], #presentation-action-tools[open], #presentation-tool-tabs[open]');
+    const menu = event.target.closest?.('#presentation-action-tools[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); event.preventDefault(); }
   });
   window.addEventListener('message', ({ data: message }) => {
@@ -232,28 +232,6 @@ function findGalleryIndexByImagePath(imagePath) {
   });
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.presentation = { recommend, current: () => ({ preset, saved }) };
-  // Keep existing IDs and listeners; the tab click delegation still owns both groups.
-  const tabs = document.getElementById('status-tabs');
-  const tools = document.getElementById('presentation-tool-tabs');
-  for (const id of ['pane-lorebook', 'pane-inspector', 'pane-director']) {
-    const button = tabs?.querySelector(`[data-target="${id}"]`);
-    if (button) tools.appendChild(button);
-  }
-  document.querySelectorAll('#header-secondary-body button').forEach(button => {
-    if (button.textContent.trim().length <= 3 && button.title) {
-      const refreshLabel = () => {
-        let label = button.querySelector('.presentation-setting-label');
-        if (!label) {
-          label = document.createElement('span'); label.className = 'presentation-setting-label';
-          button.appendChild(label);
-        }
-        if (label.textContent !== button.title) label.textContent = button.title;
-      };
-      refreshLabel();
-      // Locale bundles update titles; profile changes can replace the icon's textContent.
-      new MutationObserver(refreshLabel).observe(button, { attributes: true, attributeFilter: ['title'], childList: true, subtree: true });
-    }
-  });
   const demo = document.getElementById('start-hub-demo-options');
   const resume = document.getElementById('start-hub-resume-row');
   if (resume) document.getElementById('start-hub').prepend(resume);
@@ -279,13 +257,17 @@ function findGalleryIndexByImagePath(imagePath) {
 
   if (!modal) return;
 
+  let openedFrom = null;
   function openQuickstart() {
+    openedFrom = document.activeElement;
     modal.classList.remove('hidden');
     promptInput.focus();
   }
 
   function closeQuickstart() {
     modal.classList.add('hidden');
+    openedFrom?.focus?.();
+    openedFrom = null;
   }
 
   // Global exposure
@@ -2739,7 +2721,7 @@ bgmVolumeEl.addEventListener('input', () => {
 // UI: ミュート
 bgmMuteBtn.addEventListener('click', () => {
   bgmUserMuted = !bgmUserMuted;
-  bgmMuteBtn.textContent = bgmUserMuted ? '🔇' : '🔊';
+  bgmMuteBtn.setAttribute('aria-pressed', String(bgmUserMuted));
   applyBgmVolume();
 });
 
@@ -2809,7 +2791,7 @@ if (sfxVolumeEl) {
 if (sfxMuteBtn) {
   sfxMuteBtn.addEventListener('click', () => {
     sfxMuted = !sfxMuted;
-    sfxMuteBtn.textContent = sfxMuted ? '🔇' : '🔔';
+    sfxMuteBtn.setAttribute('aria-pressed', String(sfxMuted));
   });
 }
 
@@ -4072,7 +4054,10 @@ let remotePlayActive = false;
 function updateRemotePlayButton(status) {
   const btn = document.getElementById('remote-play-btn');
   if (!btn) { return; }
+  const wasActive = remotePlayActive;
   remotePlayActive = Boolean(status && status.running);
+  // The settings page would cover the panel that opens now.
+  if (remotePlayActive && !wasActive) { window.LoreRelaySettings?.close(); }
   btn.classList.toggle('active', remotePlayActive);
   const clients = status && typeof status.clientCount === 'number' ? status.clientCount : 0;
   btn.title = remotePlayActive
@@ -4147,25 +4132,22 @@ function renderRemotePlayPanel(status) {
 
   btn.addEventListener('click', () => {
     if (remotePlayActive && panel) {
-      panel.classList.toggle('hidden');
+      panel.classList.remove('hidden');
       syncRemotePlayBackdrop();
+      closeBtn?.focus();
       return;
     }
     vscode.postMessage({ type: 'toggleRemotePlay' });
   });
 
-  if (closeBtn && panel) {
-    closeBtn.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
-  if (backdrop && panel) {
-    backdrop.addEventListener('click', () => {
-      panel.classList.add('hidden');
-      syncRemotePlayBackdrop();
-    });
-  }
+  const closePanel = () => {
+    panel?.classList.add('hidden');
+    syncRemotePlayBackdrop();
+    // The button that opened it sits in the closed settings page.
+    document.getElementById('header-secondary-toggle')?.focus();
+  };
+  closeBtn?.addEventListener('click', closePanel);
+  backdrop?.addEventListener('click', closePanel);
   if (stopBtn) {
     stopBtn.addEventListener('click', () => {
       vscode.postMessage({ type: 'toggleRemotePlay' });
@@ -4436,7 +4418,16 @@ function collectImageGenConfigFromForm() {
   };
 }
 
+/** Asks for the saved picture settings. Until they arrive the form is not saved: it would write blanks. */
+function requestImageGenForm() {
+  // A save on its way answers with the settings itself.
+  if (imageGenSaveTimer) { return; }
+  imageGenConfigDraft = null;
+  vscode.postMessage({ type: 'requestImageGenConfig' });
+}
+
 function scheduleImageGenConfigSave() {
+  if (!imageGenConfigDraft) { return; }
   if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); }
   imageGenSaveTimer = setTimeout(() => {
     imageGenSaveTimer = null;
@@ -4450,16 +4441,9 @@ function scheduleImageGenConfigSave() {
   }, 400);
 }
 
+// The picture settings are one category of the settings page, which asks the host for them when it opens.
 function setImageGenPanelOpen(open) {
-  const panel = document.getElementById('img-gen-panel');
-  const backdrop = document.getElementById('img-gen-backdrop');
-  if (!panel || !backdrop) { return; }
-  panel.classList.toggle('hidden', !open);
-  backdrop.classList.toggle('hidden', !open);
-  panel.setAttribute('aria-hidden', open ? 'false' : 'true');
-  if (open) {
-    vscode.postMessage({ type: 'requestImageGenConfig' });
-  }
+  if (open) { window.LoreRelaySettings?.open('art'); } else { window.LoreRelaySettings?.close(); }
 }
 
 function renderImageGenSuggestions(payload) {
@@ -4540,12 +4524,14 @@ function renderImageGenSuggestions(payload) {
   document.getElementById('ig-model-family')?.addEventListener('change', scheduleImageGenConfigSave);
 
   sceneSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     const config = collectImageGenConfigFromForm();
     imageGenManualSize = false;
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'scene', id: sceneSelect.value, config });
   });
   mapSelect?.addEventListener('change', () => {
+    if (!imageGenConfigDraft) { return; }
     if (imageGenSaveTimer) { clearTimeout(imageGenSaveTimer); imageGenSaveTimer = null; }
     vscode.postMessage({ type: 'selectImageGenTemplate', group: 'map', id: mapSelect.value, config: collectImageGenConfigFromForm() });
   });
@@ -5074,9 +5060,6 @@ window.addEventListener('message', (event) => {
 
 (function() {
     const rulesBtn = document.getElementById('game-rules-settings-btn');
-    const rulesPanel = document.getElementById('game-rules-panel');
-    const rulesClose = document.getElementById('game-rules-panel-close');
-    const rulesBackdrop = document.getElementById('game-rules-backdrop');
     const rulesSavedToast = document.getElementById('game-rules-saved');
 
     const inputs = {
@@ -5134,6 +5117,8 @@ window.addEventListener('message', (event) => {
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
     let controlReady = false;
+    // Until the saved rules have arrived the form holds nothing but defaults, and saving would write those.
+    let rulesReady = false;
     function showControl(rules) {
         for (const key of controlKeys) {
             const input = inputs[key];
@@ -5178,21 +5163,7 @@ window.addEventListener('message', (event) => {
     Object.values(pacingInputs).forEach(input => input.addEventListener('change', () => { matchPacing(); triggerSave(); }));
     inputs.economyProfile.addEventListener('change', matchPacing);
 
-    function openPanel() {
-        rulesPanel.classList.remove('hidden');
-        rulesPanel.setAttribute('aria-hidden', 'false');
-        rulesBackdrop.classList.remove('hidden');
-    }
-
-    function closePanel() {
-        rulesPanel.classList.add('hidden');
-        rulesPanel.setAttribute('aria-hidden', 'true');
-        rulesBackdrop.classList.add('hidden');
-    }
-
-    if (rulesBtn) rulesBtn.addEventListener('click', openPanel);
-    if (rulesClose) rulesClose.addEventListener('click', closePanel);
-    if (rulesBackdrop) rulesBackdrop.addEventListener('click', closePanel);
+    if (rulesBtn) rulesBtn.addEventListener('click', () => window.LoreRelaySettings?.open('story'));
 
     function notifySave() {
         if (saveTimeout) clearTimeout(saveTimeout);
@@ -5203,6 +5174,7 @@ window.addEventListener('message', (event) => {
     }
 
     function triggerSave() {
+        if (!rulesReady) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,
@@ -5263,6 +5235,7 @@ window.addEventListener('message', (event) => {
     window.addEventListener('message', event => {
         const message = event.data;
         if (message.type === 'gameRules' && message.rules) {
+            rulesReady = true;
             const rules = message.rules;
             pacingPresets = message.pacingPresets || pacingPresets;
             pacingPreset.disabled = Object.keys(pacingPresets).length === 0;
@@ -5348,9 +5321,8 @@ window.addEventListener('message', (event) => {
             
             const label = document.createElement('label');
             label.htmlFor = cbId;
-            label.textContent = entry.label;
+            label.textContent = T(['webview', 'events', entry.label].join('.'));
             label.setAttribute('data-i18n', 'webview.events.' + entry.label);
-            label.title = 'Enabled in this world';
             
             const cb = document.createElement('input');
             cb.type = 'checkbox';
@@ -5381,11 +5353,6 @@ window.addEventListener('message', (event) => {
         });
         
         updateCounts(catalog, excludedSet);
-        if (window.i18nApplyToElement) {
-            window.i18nApplyToElement(domainList);
-            window.i18nApplyToElement(guildList);
-            window.i18nApplyToElement(audienceList);
-        }
         catalogRendered = true;
     }
     
@@ -5409,6 +5376,157 @@ window.addEventListener('message', (event) => {
     // Request initial rules
     vscode.postMessage({ type: 'getGameRules' });
 
+})();
+
+/* --- 70b-settings-page.js --- */
+/* global vscode, activateStatusPane, requestImageGenForm */
+// The settings page. The controls keep their ids and handlers; this file only shows, hides and searches their rows.
+// A hidden row keeps its controls and their values: the game rules are saved by reading every one of them.
+(() => {
+    const el = id => document.getElementById(id);
+    const page = el('settings-page');
+    if (!page) return;
+    const toggle = el('header-secondary-toggle'), search = el('settings-search'), main = page.querySelector('.set-main');
+    const all = selector => Array.from(page.querySelectorAll(selector));
+    let category = 'story';
+    // What the folded parts looked like before a search opened them.
+    let folds = null;
+    let wasParlor = false;
+
+    const parlor = () => document.body.classList.contains('profile-parlor');
+    const gone = node => node.classList.contains('hidden') || node.style.display === 'none';
+    /** Whether the row exists for this adventure at all. */
+    function available(row) {
+        if (row.dataset.parlor === (parlor() ? 'hide' : 'only')) return false;
+        const watched = row.dataset.watch && el(row.dataset.watch);
+        return !watched || !gone(watched);
+    }
+    const parentRow = row => (row.dataset.parent && el(row.dataset.parent)?.closest('.set-row')) || null;
+    /** A row under a setting that is off is folded away. */
+    const unfolded = row => !row.dataset.parent || (el(row.dataset.parent)?.checked === true && unfolded(parentRow(row)));
+
+    const plain = text => String(text || '').normalize('NFKC').toLowerCase();
+    const wordsOf = row => plain([
+        row.querySelector('.set-text')?.textContent,
+        ...Array.from(row.querySelectorAll('option, .gr-event-list label, .theme-btn'), node => node.textContent),
+        row.dataset.alias,
+    ].join('\n'));
+
+    function render() {
+        const query = plain(search.value).trim();
+        const rows = all('.set-row');
+        const usable = new Set(rows.filter(available));
+        const shown = new Set();
+        for (const row of usable) {
+            if (!query) { if (unfolded(row)) shown.add(row); continue; }
+            // A found child brings its parent along, so that it can be switched on.
+            if (wordsOf(row).includes(query)) for (let found = row; found; found = parentRow(found)) shown.add(found);
+        }
+        for (const row of rows) row.hidden = !shown.has(row);
+
+        const holds = node => rows.some(row => node.contains(row) && shown.has(row));
+        const sections = all('.set-main > section');
+        const stocked = new Set(sections.filter(section => rows.some(row => section.contains(row) && usable.has(row) && unfolded(row))).map(s => s.dataset.cat));
+        if (!stocked.has(category)) category = sections.find(s => stocked.has(s.dataset.cat))?.dataset.cat || category;
+        for (const section of sections) section.hidden = query ? !holds(section) : section.dataset.cat !== category;
+        for (const button of all('.set-cats [data-cat]')) {
+            button.hidden = !stocked.has(button.dataset.cat);
+            button.setAttribute('aria-current', !query && button.dataset.cat === category ? 'true' : 'false');
+        }
+
+        const details = all('.set-more');
+        if (query) {
+            folds ??= new Map(details.map(part => [part, part.open]));
+            for (const part of details) part.open = holds(part);
+        } else if (folds) {
+            for (const [part, open] of folds) part.open = open;
+            folds = null;
+        }
+        for (const part of details) part.hidden = !holds(part);
+        el('settings-none').hidden = !query || shown.size > 0;
+    }
+
+    function open(wanted) {
+        if (wanted) { category = wanted; search.value = ''; }
+        if (!page.open) {
+            page.showModal();
+            // The picture form is filled from the file each time, so that saving it never writes blanks.
+            wasParlor = parlor();
+            if (!wasParlor) requestImageGenForm();
+        }
+        toggle?.setAttribute('aria-expanded', 'true');
+        render();
+    }
+    function close() {
+        if (page.open) page.close();
+        toggle?.setAttribute('aria-expanded', 'false');
+    }
+    function leave() {
+        close();
+        toggle?.focus();
+    }
+
+    toggle?.addEventListener('click', () => open());
+    el('settings-close')?.addEventListener('click', leave);
+    // Escape: first empties the search box, then closes the page.
+    search.addEventListener('keydown', event => {
+        // While an input method is composing, Escape belongs to it.
+        if (event.key !== 'Escape' || event.isComposing || !search.value) return;
+        event.preventDefault();
+        search.value = '';
+        render();
+    });
+    page.addEventListener('cancel', () => setTimeout(() => toggle?.focus(), 0));
+    page.addEventListener('close', () => {
+        toggle?.setAttribute('aria-expanded', 'false');
+        search.value = '';
+    });
+    search.addEventListener('input', () => { render(); main.scrollTop = 0; });
+    for (const button of all('.set-cats [data-cat]')) {
+        button.addEventListener('click', () => {
+            category = button.dataset.cat;
+            search.value = '';
+            render();
+            main.scrollTop = 0;
+        });
+    }
+    page.addEventListener('change', () => render());
+
+    // These open something the page would cover, so the page goes first.
+    for (const id of ['mod-manager-btn', 'remote-play-btn', 'parlor-settings-btn', 'quickstart-btn', 'start-hub-home-btn', 'experience-profile-btn']) {
+        el(id)?.addEventListener('click', close, true);
+    }
+    el('quickstart-btn')?.addEventListener('click', () => window.LoreRelay?.openQuickstart?.());
+    for (const button of all('[data-open-pane]')) {
+        button.addEventListener('click', () => {
+            close();
+            activateStatusPane(button.dataset.openPane, true);
+            const tab = document.querySelector(`#status-tabs:not(.single) .tab-btn[data-target="${button.dataset.openPane}"]`);
+            (tab || el('shell-side-close'))?.focus();
+        });
+    }
+    for (const button of all('[data-host]')) {
+        button.addEventListener('click', () => vscode.postMessage({ type: 'openSettingsTarget', target: button.dataset.host }));
+    }
+
+    // Availability and words change from outside the page: profile, language, relay mode, loaded rules.
+    const watcher = new MutationObserver(() => {
+        if (!page.open) return;
+        // Leaving a character chat brings the picture settings back, not yet filled.
+        if (wasParlor && !parlor()) requestImageGenForm();
+        wasParlor = parlor();
+        render();
+    });
+    watcher.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    for (const id of new Set(all('.set-row[data-watch]').map(row => row.dataset.watch))) {
+        if (el(id)) watcher.observe(el(id), { attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    window.addEventListener('message', event => {
+        if (['gameRules', 'localeBundle'].includes(event.data?.type)) setTimeout(() => { if (page.open) render(); }, 0);
+    });
+
+    window.LoreRelaySettings = { open, close };
 })();
 
 /* --- 80-inspector.js --- */
@@ -6654,7 +6772,8 @@ function escapeHtml(str) {
     backdrop?.classList.add('hidden');
     panel?.setAttribute('aria-hidden', 'true');
     backdrop?.setAttribute('aria-hidden', 'true');
-    document.getElementById('mod-manager-btn')?.focus();
+    // The button that opened it sits in the closed settings page.
+    document.getElementById('header-secondary-toggle')?.focus();
   };
   const text = (tag, className, value) => {
     const element = document.createElement(tag);
@@ -6754,8 +6873,8 @@ function escapeHtml(str) {
         && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none';
       let actionAccepted = false;
       if (message.action && ((panel?.dataset.semanticRevision || null) === message.expectedRevision
-        || ['header-secondary-toggle', 'mod-manager-btn', 'mod-manager-rescan'].includes(message.action.controlId))) {
-        const allowed = ['mod-manager-close', 'header-secondary-toggle', 'locale-select', 'mod-manager-btn', 'mod-manager-rescan', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle'];
+        || ['header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'mod-manager-btn', 'mod-manager-rescan'].includes(message.action.controlId))) {
+        const allowed = ['mod-manager-close', 'header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'locale-select', 'mod-manager-btn', 'mod-manager-rescan', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle'];
         const target = allowed.includes(message.action.controlId) ? document.getElementById(message.action.controlId) : null;
         if (message.action.event === 'click' && visible(target) && !target.disabled) {
           target.click(); actionAccepted = true;
@@ -6767,7 +6886,7 @@ function escapeHtml(str) {
       }
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const controls = {};
-        for (const id of ['header-secondary-toggle', 'locale-select', 'mod-manager-btn', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle']) {
+        for (const id of ['header-secondary-toggle', 'settings-cat-look', 'settings-cat-maker', 'locale-select', 'mod-manager-btn', 'mod-manager-resolve', 'mod-manager-commit', 'qa-mod-general-toggle']) {
           const el = document.getElementById(id);
           controls[id] = { visible: visible(el), enabled: !!el && !el.disabled, ...(id === 'locale-select' ? { selected: el?.value } : {}) };
         }
@@ -8747,6 +8866,7 @@ function lrShellPersistWidthFromElement() {
 function lrShellHasHigherPriorityEscapeOwner() {
   if (typeof document === 'undefined') { return false; }
   if (document.querySelector('.wv-confirm-backdrop')) { return true; }
+  if (document.getElementById('settings-page')?.open) { return true; }
   const genesis = document.getElementById('genesis-guide-modal');
   if (genesis && !genesis.classList.contains('hidden')) { return true; }
   const parlor = document.getElementById('parlor-settings-panel');
@@ -8880,7 +9000,9 @@ if (typeof document !== 'undefined') {
     now: ['pane-status'],
     people: ['pane-people', 'pane-character', 'pane-party'],
     map: ['pane-world', 'pane-powers', 'pane-vehicles'],
-    memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
+    memory: ['pane-memory', 'pane-ooc'],
+    // For people who make adventures: no rail button, opened from the settings page.
+    maker: ['pane-lorebook', 'pane-inspector', 'pane-director'],
   };
   const LOOKS = { night: 'lookNight', book: 'lookBook' };
   const root = document.documentElement;
@@ -8910,7 +9032,7 @@ if (typeof document !== 'undefined') {
   function focusPlace(pane) {
     const single = el('status-tabs')?.classList.contains('single');
     const tab = single ? null : tabs().find(item => item.dataset.target === pane);
-    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`))?.focus();
+    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`) || el('header-secondary-toggle'))?.focus();
   }
 
   function sync() {
@@ -8957,6 +9079,8 @@ if (typeof document !== 'undefined') {
       tools.hidden = !shown.some(tab => tools.contains(tab));
       if (shown.some(tab => tools.contains(tab) && tab.dataset.target === pane)) tools.open = true;
     }
+    const leaveMaker = el('shell-side-close');
+    if (leaveMaker) leaveMaker.hidden = !(open && group === 'maker');
     const title = el('shell-side-title');
     if (title) title.textContent = label(group);
     for (const button of document.querySelectorAll('#shell-rail [data-group]')) {
@@ -9043,7 +9167,7 @@ if (typeof document !== 'undefined') {
 
   window.LoreRelayShell = {
     sync, reveal, showNote,
-    railButton: () => document.querySelector(`#shell-rail [data-group="${groupOf(paneShown())}"]`),
+    railButton: () => document.querySelector(`#shell-rail [data-group="${groupOf(paneShown())}"]`) || el('header-secondary-toggle'),
     followPresentation: preset => {
       if (preset === 'management' && !isOpen()) reveal();
       if (preset === 'cinematic' && isOpen()) close();
@@ -9069,18 +9193,30 @@ if (typeof document !== 'undefined') {
     el('turn-keep')?.addEventListener('click', () => { const entry = newestReply(); if (entry) window.keepAsKeepsake?.(entry.id); });
     el('note-open-btn')?.addEventListener('click', showNote);
     el('authors-note-input')?.addEventListener('blur', () => { noteOpen = false; syncNote(); });
+    // Dice and calculator sit in a small tray directly above the input.
+    const tray = el('dice-tray');
+    const closeTray = () => {
+      tray.hidden = true;
+      document.querySelector('#presentation-action-tools > summary')?.focus();
+    };
     el('dice-open-btn')?.addEventListener('click', () => {
-      open('now');
-      const section = el('dice-header')?.closest('details');
-      if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+      if (!tray) return;
+      tray.hidden = false;
+      el('dice-custom-btn')?.focus();
     });
+    el('dice-tray-close')?.addEventListener('click', closeTray);
+    tray?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeTray();
+    });
+    el('shell-side-close')?.addEventListener('click', () => { close(); el('header-secondary-toggle')?.focus(); });
     // Menus close once something in them has been chosen, or when the player goes elsewhere.
     document.addEventListener('click', event => {
-      for (const menu of [el('presentation-action-tools'), el('header-secondary')]) {
-        if (!menu?.open || !(event.target instanceof Element)) continue;
-        const choice = menu.id === 'presentation-action-tools' && event.target.closest('button');
-        if (!menu.contains(event.target) || choice) menu.open = false;
-      }
+      const menu = el('presentation-action-tools');
+      if (!menu?.open || !(event.target instanceof Element)) return;
+      if (!menu.contains(event.target) || event.target.closest('button')) menu.open = false;
     });
 
     const watch = (id, run) => { if (el(id)) new MutationObserver(run).observe(el(id), { childList: true, characterData: true, subtree: true }); };
@@ -29085,9 +29221,9 @@ window.addEventListener('DOMContentLoaded', () => {
             backdrop.classList.add('hidden');
             backdrop.setAttribute('aria-hidden', 'true');
         }
-        if (restoreFocus && wasOpen && settingsBtn && typeof settingsBtn.focus === 'function') {
-            settingsBtn.focus();
-        }
+        // The launcher sits in the settings page, which is closed by now.
+        const back = document.getElementById('header-secondary-toggle') || settingsBtn;
+        if (restoreFocus && wasOpen && back && typeof back.focus === 'function') back.focus();
     }
 
     // Availability (the launcher is Parlor-only) and open state are separate.
@@ -31622,19 +31758,6 @@ window.addEventListener('DOMContentLoaded', () => {
     ttsVolumeVal.textContent = Math.round(ttsVolume * 100) + '%';
   }
 
-  if (ttsToggleBtn && ttsMenu) {
-    ttsToggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      ttsMenu.classList.toggle('hidden');
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!ttsMenu.classList.contains('hidden') && !ttsMenu.contains(e.target) && e.target !== ttsToggleBtn) {
-        ttsMenu.classList.add('hidden');
-      }
-    });
-  }
-
   if (ttsEnabledCb && ttsToggleBtn) {
     ttsEnabledCb.addEventListener('change', () => {
       ttsEnabled = ttsEnabledCb.checked;
@@ -31956,13 +32079,18 @@ function applyExperienceProfile(profile) {
   }
   const profileBtn = document.getElementById('experience-profile-btn');
   if (profileBtn) {
-    profileBtn.textContent = experienceProfile === 'parlor' ? '🎭' : (experienceProfile === 'inworld' ? '🌐' : '⚔️');
+    labelProfileButton(profileBtn);
     profileBtn.title = experienceProfile === 'parlor'
       ? (T('webview.parlor.modeLabel') || 'Parlor')
       : (experienceProfile === 'inworld'
         ? (T('webview.inWorld.modeLabel') || 'In-World Chat')
         : (T('webview.campaign.modeLabel') || 'Campaign'));
   }
+}
+
+function labelProfileButton(button) {
+  const mode = T(['webview', 'settings', 'mode', experienceProfile].join('.'));
+  button.textContent = T('webview.settings.profile', { mode });
 }
 
 function applyParlorSession(msg) {
@@ -32587,6 +32715,8 @@ window.addEventListener('message', (event) => {
     // Relay toggle/send-btn text is set programmatically (not data-i18n) so it
     // survives a locale switch mid-session instead of staying in the old language.
     updateRelayToggleButton(window.antigravityRelayMode);
+    const profileBtnLocale = document.getElementById('experience-profile-btn');
+    if (profileBtnLocale) { labelProfileButton(profileBtnLocale); }
     const sBtnLocale = document.getElementById('send-btn');
     if (sBtnLocale) {
       sBtnLocale.textContent = window.antigravityRelayMode ? T('webview.relay.button.prepare') : T('webview.button.send');

@@ -464,6 +464,13 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     if (message.type === 'worldGenesisPresetSave') { await saveWorldGenesisUserPreset(message); return; }
     if (message.type === 'visualComposer') { await visualComposerHandle(message, panel); return; }
     if (message.type === 'getUiPresentation') { uiPresentation?.send(); return; }
+    if (message.type === 'openSettingsTarget') {
+        // Two fixed destinations; the page never names a command.
+        const target = (message as { target?: unknown }).target;
+        if (target === 'aiConnection') { void vscode.commands.executeCommand('textadventure.openAiConnection'); }
+        else if (target === 'vscode') { void vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionContext?.extension.id}`); }
+        return;
+    }
     if (message.type === 'setUiShell') {
         await extensionContext?.globalState.update(UI_SHELL_KEY, normalizeUiShell(message));
         return;

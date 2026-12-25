@@ -20,6 +20,7 @@ const JS_MODULE_ORDER = [
     '60a-visual-composer.js',
     '61-tts-npc.js',
     '70-game-rules.js',
+    '70b-settings-page.js',
     '80-inspector.js',
     '80a-debug-trace.js',
     '80b-state-orchestrator.js',
@@ -104,7 +105,8 @@ const CSS_MODULE_ORDER = [
     '9c-ux-playable-pass.css',
     '9b-genre-chrome.css',
     '9d-ui-presentation.css',
-    '9e-story-shell.css'
+    '9e-story-shell.css',
+    '9f-settings-page.css'
 ];
 
 // Town style kits are found by name, so adding a kit means adding one file (see 86f-town-engine.js).

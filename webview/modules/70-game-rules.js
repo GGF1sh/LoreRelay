@@ -2,9 +2,6 @@
 
 (function() {
     const rulesBtn = document.getElementById('game-rules-settings-btn');
-    const rulesPanel = document.getElementById('game-rules-panel');
-    const rulesClose = document.getElementById('game-rules-panel-close');
-    const rulesBackdrop = document.getElementById('game-rules-backdrop');
     const rulesSavedToast = document.getElementById('game-rules-saved');
 
     const inputs = {
@@ -62,6 +59,8 @@
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
     let controlReady = false;
+    // Until the saved rules have arrived the form holds nothing but defaults, and saving would write those.
+    let rulesReady = false;
     function showControl(rules) {
         for (const key of controlKeys) {
             const input = inputs[key];
@@ -106,21 +105,7 @@
     Object.values(pacingInputs).forEach(input => input.addEventListener('change', () => { matchPacing(); triggerSave(); }));
     inputs.economyProfile.addEventListener('change', matchPacing);
 
-    function openPanel() {
-        rulesPanel.classList.remove('hidden');
-        rulesPanel.setAttribute('aria-hidden', 'false');
-        rulesBackdrop.classList.remove('hidden');
-    }
-
-    function closePanel() {
-        rulesPanel.classList.add('hidden');
-        rulesPanel.setAttribute('aria-hidden', 'true');
-        rulesBackdrop.classList.add('hidden');
-    }
-
-    if (rulesBtn) rulesBtn.addEventListener('click', openPanel);
-    if (rulesClose) rulesClose.addEventListener('click', closePanel);
-    if (rulesBackdrop) rulesBackdrop.addEventListener('click', closePanel);
+    if (rulesBtn) rulesBtn.addEventListener('click', () => window.LoreRelaySettings?.open('story'));
 
     function notifySave() {
         if (saveTimeout) clearTimeout(saveTimeout);
@@ -131,6 +116,7 @@
     }
 
     function triggerSave() {
+        if (!rulesReady) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,
@@ -191,6 +177,7 @@
     window.addEventListener('message', event => {
         const message = event.data;
         if (message.type === 'gameRules' && message.rules) {
+            rulesReady = true;
             const rules = message.rules;
             pacingPresets = message.pacingPresets || pacingPresets;
             pacingPreset.disabled = Object.keys(pacingPresets).length === 0;
@@ -276,9 +263,8 @@
             
             const label = document.createElement('label');
             label.htmlFor = cbId;
-            label.textContent = entry.label;
+            label.textContent = T(['webview', 'events', entry.label].join('.'));
             label.setAttribute('data-i18n', 'webview.events.' + entry.label);
-            label.title = 'Enabled in this world';
             
             const cb = document.createElement('input');
             cb.type = 'checkbox';
@@ -309,11 +295,6 @@
         });
         
         updateCounts(catalog, excludedSet);
-        if (window.i18nApplyToElement) {
-            window.i18nApplyToElement(domainList);
-            window.i18nApplyToElement(guildList);
-            window.i18nApplyToElement(audienceList);
-        }
         catalogRendered = true;
     }
     

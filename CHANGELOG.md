@@ -19,9 +19,12 @@
 - Below 720 px the four places move to the bottom of the screen.
 - **What the four places hold is sorted.** Now: place, time, condition, belongings, the objective, requests and saving. People: a list of those met with what ties them to you, then the characters. Map: the world, and a tab for powers. Memories: the recap, the shelf, promises, pictures, the synopsis, world lines, going back to a saved place, export.
 - What an adventure does not use is not shown: empty rows, talk settings without a companion, powers without any, notes from the GM before the first one. An adventure without a map says so in plain words.
+- **One settings page.** Settings opens over the story with seven groups (how the story is written, how the world moves, how to play, the GM connection, look and sound, pictures, for makers) and a search that also knows the old names. Every setting has a plain name and a line saying what it changes. A setting that needs another one appears when that one is on. Values and saving are unchanged.
+- The lorebook, the inspector and the director open from "For makers", beside the story. Dice and calculator open from +, right above the input. Music, sounds and the world's theme are under look and sound.
 - Two buttons that never did anything (Quest Flow, Relations) are no longer shown.
 
 ### Fixed
+- "Create from a line" in the settings opens again, and the events of a domain or guild have names instead of internal ids.
 - With a GM that answers from outside, a reply that arrives while a world line is being started is no longer lost, and no longer makes the change fail. If the change does not succeed, the reply goes on in the story that stays; otherwise a notice offers it.
 - After taking back a turn, restoring a checkpoint or changing world lines, the clipboard connection now says to paste into a new AI chat, because the old one still remembers what was left.
 

@@ -203,19 +203,19 @@ const bannerIndex = indexHtml.indexOf('id="archive-suggest-banner"');
 assert(bannerIndex > paneMemoryIndex && bannerIndex < summaryContainerIndex, 'archive suggest banner sits above the summary');
 assert(/<\/div>\s*<div\s*$/.test(indexHtml.slice(bannerIndex, summaryContainerIndex)), 'archive suggest banner is immediately above summary-container');
 const themeHeaderIndex = indexHtml.indexOf('id="theme-header"');
-assert(themeHeaderIndex > paneStatusIndex && themeHeaderIndex < statusEnd, 'theme-header stays inside pane-status');
+const lookIndex = indexHtml.indexOf('<section data-cat="look">');
+const lookHtml = indexHtml.slice(lookIndex, indexHtml.indexOf('</section>', lookIndex));
+assert(lookIndex > -1 && themeHeaderIndex > lookIndex && themeHeaderIndex < lookIndex + lookHtml.length, 'theme-header is in the look and sound settings');
 const checkpointHeaderIndex = indexHtml.indexOf('id="checkpoint-header"');
 assert(checkpointHeaderIndex > paneMemoryIndex && checkpointHeaderIndex < paneMemoryEnd, 'checkpoint return block is inside pane-memory');
 assert.equal(indexHtml.split('id="checkpoint-header"').length, 2, 'checkpoint-header exists once');
 const statusHtml = indexHtml.slice(paneStatusIndex, statusEnd);
-for (const id of ['dice-header', 'calc-header', 'bgm-header', 'theme-header']) {
-  assert(statusHtml.includes(`id="${id}"`), `${id} stays in the Now pane`);
+const trayHtml = indexHtml.slice(indexHtml.indexOf('id="dice-tray"'), indexHtml.indexOf('id="input-area"'));
+for (const [id, place] of [['dice-header', trayHtml], ['calc-header', trayHtml], ['bgm-header', lookHtml], ['theme-header', lookHtml]]) {
+  assert.equal(indexHtml.split(`id="${id}"`).length, 2, `${id} exists once`);
+  assert(place.includes(`id="${id}"`) && !statusHtml.includes(`id="${id}"`), `${id} left the Now pane for its new place`);
 }
-assert(
-  statusHtml.includes('status-tool-section') &&
-    statusHtml.includes('<details class="status-tool-section">'),
-  'utility tools in Adventure Status must use status-tool-section details'
-);
+assert(!statusHtml.includes('status-tool-section'), 'no utility tools are left folded under the status');
 console.log('ok: Story Summary containment assertions passed');
 
 // --- 4. Theme switching scope ---

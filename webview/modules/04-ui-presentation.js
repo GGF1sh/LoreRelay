@@ -64,7 +64,7 @@
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    const menu = event.target.closest?.('#header-secondary[open], #presentation-action-tools[open], #presentation-tool-tabs[open]');
+    const menu = event.target.closest?.('#presentation-action-tools[open]');
     if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); event.preventDefault(); }
   });
   window.addEventListener('message', ({ data: message }) => {
@@ -80,28 +80,6 @@
   });
   window.LoreRelay = window.LoreRelay || {};
   window.LoreRelay.presentation = { recommend, current: () => ({ preset, saved }) };
-  // Keep existing IDs and listeners; the tab click delegation still owns both groups.
-  const tabs = document.getElementById('status-tabs');
-  const tools = document.getElementById('presentation-tool-tabs');
-  for (const id of ['pane-lorebook', 'pane-inspector', 'pane-director']) {
-    const button = tabs?.querySelector(`[data-target="${id}"]`);
-    if (button) tools.appendChild(button);
-  }
-  document.querySelectorAll('#header-secondary-body button').forEach(button => {
-    if (button.textContent.trim().length <= 3 && button.title) {
-      const refreshLabel = () => {
-        let label = button.querySelector('.presentation-setting-label');
-        if (!label) {
-          label = document.createElement('span'); label.className = 'presentation-setting-label';
-          button.appendChild(label);
-        }
-        if (label.textContent !== button.title) label.textContent = button.title;
-      };
-      refreshLabel();
-      // Locale bundles update titles; profile changes can replace the icon's textContent.
-      new MutationObserver(refreshLabel).observe(button, { attributes: true, attributeFilter: ['title'], childList: true, subtree: true });
-    }
-  });
   const demo = document.getElementById('start-hub-demo-options');
   const resume = document.getElementById('start-hub-resume-row');
   if (resume) document.getElementById('start-hub').prepend(resume);

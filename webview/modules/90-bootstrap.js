@@ -327,19 +327,6 @@ window.addEventListener('DOMContentLoaded', () => {
     ttsVolumeVal.textContent = Math.round(ttsVolume * 100) + '%';
   }
 
-  if (ttsToggleBtn && ttsMenu) {
-    ttsToggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      ttsMenu.classList.toggle('hidden');
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!ttsMenu.classList.contains('hidden') && !ttsMenu.contains(e.target) && e.target !== ttsToggleBtn) {
-        ttsMenu.classList.add('hidden');
-      }
-    });
-  }
-
   if (ttsEnabledCb && ttsToggleBtn) {
     ttsEnabledCb.addEventListener('change', () => {
       ttsEnabled = ttsEnabledCb.checked;
@@ -661,13 +648,18 @@ function applyExperienceProfile(profile) {
   }
   const profileBtn = document.getElementById('experience-profile-btn');
   if (profileBtn) {
-    profileBtn.textContent = experienceProfile === 'parlor' ? '🎭' : (experienceProfile === 'inworld' ? '🌐' : '⚔️');
+    labelProfileButton(profileBtn);
     profileBtn.title = experienceProfile === 'parlor'
       ? (T('webview.parlor.modeLabel') || 'Parlor')
       : (experienceProfile === 'inworld'
         ? (T('webview.inWorld.modeLabel') || 'In-World Chat')
         : (T('webview.campaign.modeLabel') || 'Campaign'));
   }
+}
+
+function labelProfileButton(button) {
+  const mode = T(['webview', 'settings', 'mode', experienceProfile].join('.'));
+  button.textContent = T('webview.settings.profile', { mode });
 }
 
 function applyParlorSession(msg) {
@@ -1292,6 +1284,8 @@ window.addEventListener('message', (event) => {
     // Relay toggle/send-btn text is set programmatically (not data-i18n) so it
     // survives a locale switch mid-session instead of staying in the old language.
     updateRelayToggleButton(window.antigravityRelayMode);
+    const profileBtnLocale = document.getElementById('experience-profile-btn');
+    if (profileBtnLocale) { labelProfileButton(profileBtnLocale); }
     const sBtnLocale = document.getElementById('send-btn');
     if (sBtnLocale) {
       sBtnLocale.textContent = window.antigravityRelayMode ? T('webview.relay.button.prepare') : T('webview.button.send');

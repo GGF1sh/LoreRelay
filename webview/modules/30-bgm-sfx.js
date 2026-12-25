@@ -176,7 +176,7 @@ bgmVolumeEl.addEventListener('input', () => {
 // UI: ミュート
 bgmMuteBtn.addEventListener('click', () => {
   bgmUserMuted = !bgmUserMuted;
-  bgmMuteBtn.textContent = bgmUserMuted ? '🔇' : '🔊';
+  bgmMuteBtn.setAttribute('aria-pressed', String(bgmUserMuted));
   applyBgmVolume();
 });
 
@@ -246,6 +246,6 @@ if (sfxVolumeEl) {
 if (sfxMuteBtn) {
   sfxMuteBtn.addEventListener('click', () => {
     sfxMuted = !sfxMuted;
-    sfxMuteBtn.textContent = sfxMuted ? '🔇' : '🔔';
+    sfxMuteBtn.setAttribute('aria-pressed', String(sfxMuted));
   });
 }

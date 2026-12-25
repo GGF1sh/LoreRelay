@@ -49,14 +49,19 @@ async function exercise(request, reload) {
         const result = await request('ui_action', { controlId, event: 'click' });
         assert.equal(result.rendered?.actionAccepted, true, `actual visible enabled control: ${controlId}`);
     }
+    // The MOD manager button is in the part of the settings page for makers.
+    async function openMods() {
+        await click('header-secondary-toggle');
+        await click('settings-cat-maker');
+        await click('mod-manager-btn');
+    }
     // Read-only probes may be retried while the real Webview starts; clicks never replay.
     for (let i = 0; i < 30; i++) {
         const result = await request('rendered_state');
         if (result.confirmed && result.rendered.controls['header-secondary-toggle'].visible) break;
         await pause();
     }
-    await click('header-secondary-toggle');
-    await click('mod-manager-btn');
+    await openMods();
     await state(s => s.safeMode && s.packages.length === 1);
     assert.deepEqual(await request('adult_denial'), { denied: true });
     await click('mod-manager-resolve');
@@ -64,13 +69,15 @@ async function exercise(request, reload) {
     await click('mod-manager-commit');
     await state(s => !s.safeMode && !s.preview);
     await click('mod-manager-close');
-    // The menu closed with the first click outside it.
+    // The settings page closed when the MOD manager opened; the language is under look and sound.
     await click('header-secondary-toggle');
+    await click('settings-cat-look');
     const selection = await request('ui_action', { controlId: 'locale-select', event: 'select', value: 'ja' });
     assert.equal(selection.rendered.actionAccepted, true);
     assert.equal(selection.rendered.controls['locale-select'].selected, 'ja');
     for (let i = 0; i < 50 && (await request('mod_state')).locale !== 'ja'; i++) await pause();
     assert.equal((await request('mod_state')).locale, 'ja', 'production locale handler updates Host configuration');
+    await click('settings-cat-maker');
     await click('mod-manager-btn');
     await state(s => !s.safeMode);
     await click('qa-mod-general-toggle');
@@ -82,8 +89,7 @@ async function exercise(request, reload) {
     await request('reopen');
     const notRendered = await request('rendered_state');
     assert.equal(notRendered.confirmed, false, 'new panel cannot confirm old rendered state');
-    await click('header-secondary-toggle');
-    await click('mod-manager-btn');
+    await openMods();
     const reopened = await state(s => s.packages[0].enabled);
     assert.notEqual(reopened.dom.generation, beforeReopen.dom.generation);
     await reload();
@@ -93,8 +99,7 @@ async function exercise(request, reload) {
         if (result.confirmed && result.rendered.controls['header-secondary-toggle'].visible) break;
         await pause();
     }
-    await click('header-secondary-toggle');
-    await click('mod-manager-btn');
+    await openMods();
     const afterReload = await state(s => !s.safeMode && s.packages[0].enabled);
     assert.equal((await request('mod_state')).locale, 'ja', 'Host locale survives reload');
     assert.equal(afterReload.dom.rendered.controls['locale-select'].selected, 'ja', 'locale bundle restores DOM selection');

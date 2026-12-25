@@ -108,10 +108,10 @@ PR本文と最終報告に、短く **Version decision: none / patch / minor / m
 
 | 項目 | 値 |
 |------|-----|
-| `package.json` | **1.96.0** |
-| CHANGELOG 先頭の版番号付きセクション | **[1.96.0]** |
+| `package.json` | **1.97.0** |
+| CHANGELOG 先頭の版番号付きセクション | **[1.97.0]** |
 
-Version decision: minor; 1.95.0 → 1.96.0。人物相関図、人と人の間柄の記録、会っていない人の名前が画面に出る問題の修正を、既存セーブをそのまま読める新しいプレイ候補として採番します。タグ・Release・VSIXは作成していません。
+Version decision: minor; 1.96.0 → 1.97.0。世界線の管理（Git Timelineの置き換え）と、GMに直前の会話を必ず届ける修正を、既存セーブをそのまま読める新しいプレイ候補として採番します。タグ・Release・VSIXは作成していません。
 
 ## 検証・配布スナップショット（2026-09-08, AI Connection V2）
 

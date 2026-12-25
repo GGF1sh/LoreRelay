@@ -203,14 +203,22 @@
     function panel() {
         const root = document.getElementById('people-panel');
         if (!root) return;
-        const people = view.people.filter(p => !p.hidden), list = node('div', undefined, 'keepsake-actions');
-        list.append(...people.slice(0, 12).map(p => button(nameOf(p.id) + (p.met ? '' : ' ?'), () => open(p.id))));
-        root.replaceChildren(node('h3', '👥 ' + L('people')));
+        root.setAttribute('aria-label', L('people'));
+        const people = view.people.filter(p => !p.hidden), list = node('div', undefined, 'person-list');
+        list.append(...people.slice(0, 12).map((p) => {
+            const row = button('', () => open(p.id), 'person-row'), tie = tieWith(p.id), said = words(tie, p), about = node('span', undefined, 'person-about');
+            const face = node('span', chars(nameOf(p.id))[0], 'person-face'); face.setAttribute('aria-hidden', 'true');
+            const line = node('small', said || L(p.party ? 'party' : p.met ? 'met' : 'heard'));
+            if (said && tie?.private) line.append(lock(tie));
+            about.append(node('strong', nameOf(p.id)), line); row.append(face, about);
+            return row;
+        }));
+        root.replaceChildren();
         if (!view.people.length) { root.append(node('p', L('none'), 'empty-text')); return; }
         root.append(list, button(L('open'), () => open(), 'small-btn primary'));
     }
-    const say = (text) => { for (const id of ['keepsake-status', 'chart-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };
-    const wanted = () => document.getElementById('pane-memory')?.classList.contains('active') || document.getElementById('relation-chart')?.open;
+    const say = (text) => { for (const id of ['people-status', 'chart-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };
+    const wanted = () => document.getElementById('pane-people')?.classList.contains('active') || document.getElementById('relation-chart')?.open;
     window.loadRelationChart = () => send('view');
     window.addEventListener('message', (e) => {
         const msg = e.data || {};

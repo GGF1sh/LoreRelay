@@ -1113,6 +1113,11 @@ window.addEventListener('message', (event) => {
       hideGmLoading(false);
     }
   } else if (msg.type === 'oocMessage') {
+    const oocTab = document.querySelector('#status-tabs .tab-btn[data-target="pane-ooc"]');
+    if (oocTab && oocTab.classList.contains('hidden')) {
+      oocTab.classList.remove('hidden');
+      window.LoreRelayShell?.sync();
+    }
     const oocLog = document.getElementById('ooc-log');
     if (oocLog) {
       const emptyEl = oocLog.querySelector('.empty-text');

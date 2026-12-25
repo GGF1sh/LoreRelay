@@ -11,7 +11,7 @@
     const tabs = document.getElementById('inspector-lane-tabs');
     if (!tabs) { return; }
 
-    const LANES = ['timeline', 'debug', 'qa'];
+    const LANES = ['debug', 'qa'];
     const panels = {};
     LANES.forEach((lane) => {
         panels[lane] = document.getElementById(`inspector-lane-${lane}`);
@@ -39,5 +39,5 @@
 
     // Default lane on load. Not persisted across reloads in Phase 1 — this is
     // a presentation-only slice, so no new storage/message surface is added.
-    setActiveLane('timeline');
+    setActiveLane('debug');
 })();

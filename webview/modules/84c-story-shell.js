@@ -4,8 +4,8 @@
 (() => {
   const GROUPS = {
     now: ['pane-status'],
-    people: ['pane-character', 'pane-party'],
-    map: ['pane-world', 'pane-vehicles'],
+    people: ['pane-people', 'pane-character', 'pane-party'],
+    map: ['pane-world', 'pane-powers', 'pane-vehicles'],
     memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
   };
   const LOOKS = { night: 'lookNight', book: 'lookBook' };
@@ -30,7 +30,28 @@
   const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
   const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '' });
 
+  const usablePanes = group => GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+
+  // Where the keyboard goes when the part it was in is no longer shown.
+  function focusPlace(pane) {
+    const single = el('status-tabs')?.classList.contains('single');
+    const tab = single ? null : tabs().find(item => item.dataset.target === pane);
+    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`))?.focus();
+  }
+
   function sync() {
+    const pane = paneShown();
+    const tab = tabs().find(item => item.dataset.target === pane);
+    // A tab that just became unusable must not stay open, and its rail button follows.
+    if (tab && !allowed(tab)) {
+      const fallback = usablePanes(groupOf(pane))[0] || tabs().find(item => allowed(item))?.dataset.target;
+      if (fallback && fallback !== pane) {
+        const held = isOpen() && (document.activeElement === tab || el(pane)?.contains(document.activeElement));
+        activateStatusPane(fallback);
+        if (held) focusPlace(fallback);
+        return;
+      }
+    }
     // Other start-up code syncs before the page is ready; what it shows then is nobody's choice.
     if (ready) {
       const back = isWide() && !wasWide;
@@ -44,7 +65,6 @@
         widePane = paneShown();
       }
     }
-    const pane = paneShown();
     const group = groupOf(pane);
     const open = isOpen();
     lastPane[group] = pane;
@@ -66,7 +86,9 @@
     const title = el('shell-side-title');
     if (title) title.textContent = label(group);
     for (const button of document.querySelectorAll('#shell-rail [data-group]')) {
+      const held = document.activeElement === button;
       button.hidden = !usable[button.dataset.group];
+      if (held && button.hidden) focusPlace(pane);
       button.setAttribute('aria-expanded', open && button.dataset.group === group ? 'true' : 'false');
     }
     document.body.dataset.look = look;
@@ -78,7 +100,7 @@
   }
 
   function open(group) {
-    const usable = GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+    const usable = usablePanes(group);
     if (!usable.length) return;
     const wanted = usable.includes(lastPane[group]) ? lastPane[group] : usable[0];
     if (paneShown() !== wanted || group !== 'now') activateStatusPane(wanted);

@@ -208,6 +208,33 @@ window.addEventListener('DOMContentLoaded', () => {
     initWorldPinDismiss();
 });
 
+const WORLD_BOUND_SECTIONS = [
+    'world-quests-details',
+    'world-npc-whereabouts-details',
+    'world-npc-bonds-details',
+    'world-domain-details',
+    'world-guild-details',
+    'world-campaign-kit-details',
+    'world-factions-details',
+];
+
+function hideSectionsWhenWorldOff() {
+    for (const id of WORLD_BOUND_SECTIONS) {
+        document.getElementById(id)?.classList.add('hidden');
+    }
+    syncPowersTab();
+}
+
+function syncPowersTab() {
+    const shown = ['world-domain-details', 'world-guild-details', 'world-campaign-kit-details', 'world-factions-details'].some((id) => {
+        const section = document.getElementById(id);
+        return !!section && !section.classList.contains('hidden');
+    });
+    const tab = document.querySelector('#status-tabs .tab-btn[data-target="pane-powers"]');
+    if (tab) { tab.classList.toggle('hidden', !shown); }
+    window.LoreRelayShell?.sync();
+}
+
 function renderWorldView(msg) {
     _worldViewMsg = msg;
     renderStatusLocation(msg);
@@ -219,13 +246,17 @@ function renderWorldView(msg) {
     const content = document.getElementById('world-content');
     if (!content) { return; }
 
+    const generator = document.getElementById('world-gen-details');
     if (!msg.enabled) {
         if (empty) { empty.classList.remove('hidden'); }
+        if (generator) { generator.classList.remove('hidden'); }
         content.classList.add('hidden');
+        hideSectionsWhenWorldOff();
         return;
     }
 
     if (empty) { empty.classList.add('hidden'); }
+    if (generator) { generator.classList.add('hidden'); }
     content.classList.remove('hidden');
 
     // ヘッダー
@@ -359,10 +390,16 @@ function renderWorldView(msg) {
                 };
                 const line = document.createElement('p'); line.textContent = `${c.factionA} / ${c.factionB}: ${labels[c.phase] || ''}`; pacing.append(line);
             }
+            if (pacing.childElementCount < 2) { pacing.hidden = true; }
         }
     }
 
     renderWorldMapItems(msg.mapItems || []);
+    // The faction block also carries what is going on in the world, which a world without factions has too.
+    const news = [...(document.getElementById('world-factions-details')?.children || [])]
+        .some(part => part.tagName !== 'SUMMARY' && !part.hidden && part.style.display !== 'none' && part.childElementCount > 0);
+    document.getElementById('world-factions-details')?.classList.toggle('hidden', !news);
+    syncPowersTab();
 }
 
 function ensureCartographyStyles() {
@@ -2100,7 +2137,7 @@ function renderGlobalEvents(events, simEnabled) {
             border-left: 3px solid ${color};
             padding: 0.3rem 0.5rem;
             margin-bottom: 0.3rem;
-            background: rgba(0,0,0,0.2);
+            background: var(--lk-panel);
             border-radius: 2px;
             font-size: 0.82em;
         `;
@@ -2160,7 +2197,7 @@ function renderRecentChanges(events, simEnabled) {
             border-left: 3px solid ${color};
             padding: 0.3rem 0.5rem;
             margin-bottom: 0.25rem;
-            background: rgba(0,0,0,0.2);
+            background: var(--lk-panel);
             border-radius: 2px;
             font-size: 0.8em;
             display: flex;
@@ -2187,7 +2224,7 @@ function renderRecentChanges(events, simEnabled) {
         }
 
         const turnSpan = document.createElement('div');
-        turnSpan.style.cssText = 'opacity:0.45;font-size:0.85em;margin-top:0.1rem;';
+        turnSpan.style.cssText = 'opacity:0.8;font-size:0.85em;margin-top:0.1rem;';
         turnSpan.textContent = `T${ev.worldTurn}`;
         textDiv.appendChild(turnSpan);
 
@@ -3649,15 +3686,19 @@ function renderNpcBonds(bonds, playerBonds) {
 }
 
 function renderFactions(factions, factionStates, showReputation) {
+    const section = document.getElementById('world-factions-details');
     const list = document.getElementById('world-factions-list');
     if (!list) { return; }
 
-    if (factions.length === 0) {
-        list.innerHTML = `<p class="empty-text" style="margin:0;">${T('webview.world.factionsEmpty')}</p>`;
+    if (!factions || factions.length === 0) {
+        list.innerHTML = '';
+        if (section) { section.classList.add('hidden'); }
         return;
     }
+    if (section) { section.classList.remove('hidden'); }
 
     list.innerHTML = '';
+    const factionNames = ids => ids.slice(0, 2).map(id => factions.find(f => f.id === id)?.name || id).join(', ');
     for (const faction of factions) {
         const icon = FACTION_TYPE_ICON[faction.type] || '❓';
         const bgColor = FACTION_TYPE_COLOR[faction.type] || '#333';
@@ -3666,11 +3707,12 @@ function renderFactions(factions, factionStates, showReputation) {
         const card = document.createElement('div');
         card.className = 'inspector-item';
         card.style.cssText = `
-            background: ${bgColor};
+            background: var(--lk-panel);
+            color: var(--lk-ink);
             border-radius: 4px;
             padding: 0.5rem 0.7rem;
             margin-bottom: 0.4rem;
-            border-left: 3px solid var(--vscode-focusBorder);
+            border-left: 3px solid ${bgColor};
         `;
 
         // ヘッダー行（名前 + パワー）
@@ -3701,13 +3743,13 @@ function renderFactions(factions, factionStates, showReputation) {
         // ゴール・敵対・同盟タグ
         const tags = [];
         if (faction.goals && faction.goals.length > 0) {
-            tags.push(`🎯 ${faction.goals.slice(0, 2).join(' / ')}`);
+            tags.push(faction.goals.slice(0, 2).join(' / '));
         }
         if (faction.enemies && faction.enemies.length > 0) {
-            tags.push(`⚔️ Enemy of: ${faction.enemies.slice(0, 2).join(', ')}`);
+            tags.push(T('webview.world.factionEnemies', { names: factionNames(faction.enemies) }));
         }
         if (faction.allies && faction.allies.length > 0) {
-            tags.push(`🤝 Ally of: ${faction.allies.slice(0, 2).join(', ')}`);
+            tags.push(T('webview.world.factionAllies', { names: factionNames(faction.allies) }));
         }
         if (tags.length > 0) {
             const tagDiv = document.createElement('div');
@@ -3775,7 +3817,7 @@ function buildBar(label, value, max, fillColor) {
     row.appendChild(labelEl);
 
     const track = document.createElement('div');
-    track.style.cssText = 'flex:1;background:rgba(255,255,255,0.1);border-radius:2px;height:5px;overflow:hidden;';
+    track.style.cssText = 'flex:1;background:var(--lk-line);border-radius:2px;height:5px;overflow:hidden;';
     const fill = document.createElement('div');
     fill.style.cssText = `width:${pct}%;height:100%;background:${fillColor};border-radius:2px;transition:width 0.4s;`;
     track.appendChild(fill);
@@ -3794,7 +3836,7 @@ function buildBar(label, value, max, fillColor) {
 // ---------------------------------------------------------------------------
 
 function buildWorldGenForm() {
-    const empty = document.getElementById('world-empty');
+    const empty = document.getElementById('world-gen-mount');
     if (!empty) { return; }
 
     // Inject styles
@@ -4949,13 +4991,16 @@ function buildDomainBattleSection(domain) {
 }
 
 function renderQuestHooks(quests) {
+    const section = document.getElementById('world-quests-details');
     const listEl = document.getElementById('world-quests-list');
     if (!listEl) return;
 
     if (!quests || quests.length === 0) {
-        listEl.innerHTML = '<p class="empty-text">' + escapeHtml(T('webview.world.questEmpty')) + '</p>';
+        listEl.innerHTML = '';
+        if (section) { section.classList.add('hidden'); }
         return;
     }
+    if (section) { section.classList.remove('hidden'); }
 
     listEl.innerHTML = '';
     quests.forEach(q => {
@@ -4971,9 +5016,9 @@ function renderQuestHooks(quests) {
         if (q.status === 'available') {
             actionsHtml = '<button type="button" class="small-btn primary quest-accept-btn">' + escapeHtml(T('webview.world.questAccept')) + '</button>';
         } else if (q.status === 'active') {
-            actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-orange); font-weight:600;">${escapeHtml(T('webview.world.questActive'))}</span>`;
+            actionsHtml = `<span class="quest-state quest-state-active">${escapeHtml(T('webview.world.questActive'))}</span>`;
         } else if (q.status === 'completed') {
-            actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-green); font-weight:600;">${escapeHtml(T('webview.world.questCompleted'))}</span>`;
+            actionsHtml = `<span class="quest-state quest-state-done">${escapeHtml(T('webview.world.questCompleted'))}</span>`;
         }
 
         const rewardHtml = q.reward
@@ -4983,7 +5028,7 @@ function renderQuestHooks(quests) {
         item.innerHTML = `
             <div class="quest-header">
                 <span class="quest-title">${escapeHtml(q.title)}</span>
-                <span class="quest-badge" style="border: 1px solid rgba(255,255,255,0.2)">${escapeHtml(sourceLabel)}</span>
+                <span class="quest-badge">${escapeHtml(sourceLabel)}</span>
             </div>
             <div class="quest-desc">${escapeHtml(q.description)}</div>
             ${rewardHtml}

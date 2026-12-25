@@ -30,8 +30,8 @@ function makeClassList(initial) {
 
 function createTabHarness() {
     const ids = [
-        'pane-status', 'pane-character', 'pane-inspector', 'pane-world', 'pane-lorebook',
-        'pane-memory', 'pane-director', 'pane-party', 'pane-vehicles', 'pane-ooc',
+        'pane-status', 'pane-people', 'pane-character', 'pane-party', 'pane-world', 'pane-powers',
+        'pane-vehicles', 'pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director',
     ];
     const buttons = ids.map((id) => ({
         dataset: { target: id },
@@ -100,8 +100,8 @@ function run() {
     assert.strictEqual(byTarget(h.buttons, 'pane-status').classList.contains('active'), true, 'Campaign preserves normal status tab');
 
     h.sync('parlor');
-    const allowed = ['pane-character', 'pane-lorebook', 'pane-memory', 'pane-ooc'];
-    const blocked = ['pane-status', 'pane-inspector', 'pane-world', 'pane-director', 'pane-party', 'pane-vehicles'];
+    const allowed = ['pane-people', 'pane-character', 'pane-lorebook', 'pane-memory', 'pane-ooc'];
+    const blocked = ['pane-status', 'pane-inspector', 'pane-world', 'pane-powers', 'pane-director', 'pane-party', 'pane-vehicles'];
     for (const target of allowed) {
         assert(!byTarget(h.buttons, target).classList.contains('profile-parlor-hidden'), `${target} remains visible in Parlor`);
         assert.strictEqual(byTarget(h.buttons, target).tabIndex, 0, `${target} remains keyboard reachable`);

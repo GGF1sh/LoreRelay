@@ -7358,9 +7358,9 @@ body[data-ui-theme="steampunk"] {
 
 /* ----- World タブ: 市場/請願/NPC/クエスト等のカード面を統一 ----- */
 #pane-world .world-market-card,
-#pane-world .domain-petition-card,
-#pane-world .world-npc-card,
-#pane-world .quest-item {
+:is(#pane-world, #pane-powers) .domain-petition-card,
+:is(#pane-world, #pane-people) .world-npc-card,
+:is(#pane-world, #pane-status) .quest-item {
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 10px;
@@ -7369,14 +7369,14 @@ body[data-ui-theme="steampunk"] {
 }
 
 #pane-world .world-market-card:hover,
-#pane-world .world-npc-card:hover,
-#pane-world .quest-item:hover {
+:is(#pane-world, #pane-people) .world-npc-card:hover,
+:is(#pane-world, #pane-status) .quest-item:hover {
   border-color: rgba(var(--vr-accent-rgb), 0.40);
   box-shadow: 0 4px 14px rgba(var(--vr-accent-rgb), 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transform: translateY(-1px);
 }
 
-#pane-world .quest-item.status-active {
+:is(#pane-world, #pane-status) .quest-item.status-active {
   border-color: rgba(245, 158, 11, 0.55);
   background: linear-gradient(165deg, rgba(245, 158, 11, 0.10), rgba(245, 158, 11, 0.03));
 }
@@ -7390,20 +7390,20 @@ body[data-ui-theme="steampunk"] {
 }
 
 /* ----- World タブ: ステータスバー（Domain/Guild）をアクセントグラデ + 発光に ----- */
-#pane-world .domain-stat-fill,
-#pane-world .guild-stat-fill {
+:is(#pane-world, #pane-powers) .domain-stat-fill,
+:is(#pane-world, #pane-powers) .guild-stat-fill {
   background: linear-gradient(90deg, rgba(var(--vr-accent-rgb), 0.85), rgba(var(--vr-accent2-rgb), 0.9));
   box-shadow: 0 0 6px rgba(var(--vr-accent-rgb), 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
-#pane-world .domain-stat-bar,
-#pane-world .guild-stat-bar {
+:is(#pane-world, #pane-powers) .domain-stat-bar,
+:is(#pane-world, #pane-powers) .guild-stat-bar {
   background: rgba(0, 0, 0, 0.35);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-#pane-world .domain-rank-badge,
-#pane-world .guild-rank-badge {
+:is(#pane-world, #pane-powers) .domain-rank-badge,
+:is(#pane-world, #pane-powers) .guild-rank-badge {
   border-color: rgba(var(--vr-accent-rgb), 0.45);
   background: rgba(var(--vr-accent-rgb), 0.12);
   border-radius: 999px;
@@ -7412,8 +7412,8 @@ body[data-ui-theme="steampunk"] {
 
 /* ----- チップ類: ピル化 + アクセントのほのかな色味 ----- */
 .tag-item,
-#pane-world .domain-officer-chip,
-#pane-world .domain-action-chip,
+:is(#pane-world, #pane-powers) .domain-officer-chip,
+:is(#pane-world, #pane-powers) .domain-action-chip,
 #pane-vehicles .vehicle-module-chip,
 #pane-vehicles .mb-facility-chip,
 #pane-vehicles .mb-stock-chip {
@@ -7423,12 +7423,12 @@ body[data-ui-theme="steampunk"] {
   transition: background 0.15s, border-color 0.15s;
 }
 
-#pane-world .domain-action-chip:hover {
+:is(#pane-world, #pane-powers) .domain-action-chip:hover {
   background: rgba(var(--vr-accent-rgb), 0.20);
   border-color: rgba(var(--vr-accent-rgb), 0.55);
 }
 
-#pane-world .domain-action-chip.is-selected {
+:is(#pane-world, #pane-powers) .domain-action-chip.is-selected {
   background: rgba(var(--vr-accent-rgb), 0.28);
   border-color: rgba(var(--vr-accent-rgb), 0.75);
   box-shadow: 0 0 8px rgba(var(--vr-accent-rgb), 0.22);
@@ -7590,8 +7590,8 @@ body[data-ui-theme="steampunk"] {
 /* ----- 縮小モーション設定を尊重（Wave 2 で追加した transition/transform を無効化） ----- */
 @media (prefers-reduced-motion: reduce) {
   #pane-world .world-market-card,
-  #pane-world .world-npc-card,
-  #pane-world .quest-item,
+  :is(#pane-world, #pane-people) .world-npc-card,
+  :is(#pane-world, #pane-status) .quest-item,
   #pane-vehicles .vehicle-list-item,
   #world-observatory .observatory-market-card,
   .gallery-thumb {
@@ -7599,8 +7599,8 @@ body[data-ui-theme="steampunk"] {
   }
 
   #pane-world .world-market-card:hover,
-  #pane-world .world-npc-card:hover,
-  #pane-world .quest-item:hover,
+  :is(#pane-world, #pane-people) .world-npc-card:hover,
+  :is(#pane-world, #pane-status) .quest-item:hover,
   #pane-vehicles .vehicle-list-item:hover,
   .gallery-item:hover .gallery-thumb {
     transform: none;
@@ -9765,6 +9765,7 @@ body[data-look] #resizer:is(:hover, .dragging) { background: color-mix(in srgb, 
 body[data-look] #status-area #status-tabs.tabs-header { display: flex; flex: none; flex-wrap: wrap; gap: 4px; overflow: visible; padding: 0 14px 8px; background: none; border-bottom: 1px solid var(--lk-line); }
 body[data-look] #status-area #status-tabs.single { display: none; }
 body[data-look] #status-area #status-tabs .tab-btn { flex: 0 1 auto; min-width: 0; margin: 0; padding: 6px 10px; background: none; border: 0; border-radius: 6px; box-shadow: none; color: var(--lk-soft); font-size: 13px; }
+body[data-look] #status-area #status-tabs .tab-text { display: inline; }
 body[data-look] #status-area #status-tabs .tab-btn.active { background: var(--lk-me); color: var(--lk-ink); font-weight: 600; }
 body[data-look] #status-area #status-tabs .tab-btn.group-hidden { display: none; }
 #presentation-tool-tabs { order: 20; flex: 1 1 100%; }
@@ -9830,3 +9831,52 @@ body[data-look="book"] #dice-send-gm { color: var(--lk-ink); background: var(--l
 /* The world pane is built around dark maps, so the book look shows it as a night map laid on the page. */
 body[data-look="book"]:not(.vscode-high-contrast) #pane-world { padding: 10px; background: var(--lk-page); border-radius: 8px; color: var(--lk-ink); scrollbar-color: var(--lk-line) transparent; }
 body[data-look] .world-map-hint { color: var(--lk-soft); opacity: 1; }
+
+/* Panels that left the world map follow the look. The map and the gallery stay night islands. */
+body.profile-parlor .story-only { display: none !important; }
+#dynamic-resources-container:empty { display: none !important; }
+/* One plain sheet per place: every part starts at the same edge, under a small heading and a thin line. */
+body[data-look] #status-area :is(#pane-status, #pane-people, #pane-powers, #pane-memory) { padding: 0 14px 18px; color: var(--lk-ink); font-size: 13px; line-height: 1.6; }
+body[data-look] :is(#pane-status, #pane-memory) > :is(details, section, div), body[data-look] :is(#pane-people, #pane-powers) > details { margin: 0; padding: 12px 0; background: none; border: 0; border-top: 1px solid var(--lk-line); border-radius: 0; box-shadow: none; }
+body[data-look] :is(#pane-status, #pane-memory) > :is(section, div):empty, body[data-look] #pane-status > #narrative-resume-slot, body[data-look] #pane-status > #status-content, body[data-look] #pane-memory > #adventure-recap { border-top: 0; }
+body[data-look] :is(#pane-status, #pane-memory) > :is(section, div):empty { padding: 0; }
+body[data-look] :is(#pane-people, #pane-powers) > details:first-of-type { border-top: 0; }
+body[data-look] :is(#pane-status, #pane-memory) .narrative-memory-panel { margin: 0; padding: 0; background: none; border: 0; }
+body[data-look] #pane-memory > #checkpoint-header { padding-bottom: 6px; }
+body[data-look] #pane-memory > #checkpoint-area { padding-top: 0; border-top: 0; }
+body[data-look] #pane-memory > section > h3, body[data-look] #pane-memory > #checkpoint-header span, body[data-look] :is(#pane-status, #pane-people, #pane-powers, #pane-memory) > details > summary, body[data-look] #pane-memory .summary-toolbar label, body[data-look] #pane-memory .narrative-memory-panel > summary { margin: 0; padding: 0; background: none; border: 0; color: var(--lk-ink); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+body[data-look] #pane-memory > section > h3 { margin-bottom: 8px; }
+body[data-look] :is(#pane-status, #pane-people, #pane-powers, #pane-memory) > details > summary { cursor: pointer; }
+body[data-look] :is(#pane-status, #pane-people, #pane-powers, #pane-memory) > details[open] > summary { margin-bottom: 8px; }
+body[data-look] :is(#pane-status, #pane-memory) > details > summary :is(span, div) { margin: 0; padding: 0; }
+body[data-look] #pane-memory .empty-text, body[data-look] #pane-world > .empty-text { margin: 0 0 8px; padding: 0; color: var(--lk-soft); font-style: normal; text-align: left; }
+body[data-look] #status-area #pane-status #status-content { display: block; margin: 0; padding: 10px 0; background: none; border: 0; box-shadow: none; }
+body[data-look] #status-area #pane-status #status-content :is(.status-row, .status-block), body[data-look] #now-objective { margin: 0; padding: 4px 0; background: none; border: 0; box-shadow: none; }
+body[data-look] #status-area #pane-status #status-content :is(.status-row, .status-block) { display: flex; flex-direction: row; gap: 12px; align-items: baseline; min-height: 0; }
+body[data-look] #pane-status .status-label { flex: 0 0 4.5em; color: var(--lk-soft); font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+body[data-look] #status-area #pane-status .status-value { flex: 1; color: var(--lk-ink); font-weight: 400; text-align: left; }
+body[data-look] #pane-status #now-objective { display: block; padding: 10px 0; border-top: 1px solid var(--lk-line); }
+body[data-look] #pane-status #now-objective.hidden { display: none; }
+body[data-look] #now-objective p { margin: 2px 0 0; color: var(--lk-ink); }
+body[data-look] #status-area :is(#checkpoint-save-btn, #summarize-btn, #archive-saga-btn, #rewind-btn, .small-btn:not(.primary)) { padding: 6px 12px; background: var(--lk-me); border: 1px solid var(--lk-line); border-radius: 6px; color: var(--lk-ink); font-size: 13px; }
+body[data-look] #status-area .small-btn.primary { padding: 6px 12px; font-size: 13px; }
+body[data-look] #checkpoint-save-btn { width: 100%; }
+body[data-look] .now-save-hint, body[data-look] .world-gen-note { margin: 6px 0 0; color: var(--lk-soft); font-size: 12px; }
+body[data-look] .world-gen-note { margin-bottom: 10px; }
+body[data-look] .summary-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+body[data-look] #story-summary { width: 100%; box-sizing: border-box; padding: 8px 10px; background: var(--lk-panel); border: 1px solid var(--lk-line); border-radius: 6px; color: var(--lk-ink); font: inherit; resize: vertical; }
+body[data-look] .checkpoint-actions { display: flex; gap: 8px; }
+body[data-look] .checkpoint-actions #rewind-select { flex: 1; }
+.person-list { display: flex; flex-direction: column; margin: 0 0 12px; }
+.person-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; background: none; border: 0; border-bottom: 1px solid var(--lk-line); color: var(--lk-ink); font: inherit; text-align: left; cursor: pointer; }
+.person-row:hover { background: var(--lk-me); }
+.person-face { display: grid; flex: none; place-items: center; width: 34px; height: 34px; background: var(--lk-me); border: 1px solid var(--lk-line); border-radius: 50%; }
+.person-about { display: grid; min-width: 0; }
+.person-about small { color: var(--lk-soft); font-size: 12px; overflow-wrap: anywhere; }
+body[data-look] .archive-suggest-banner { background: var(--lk-panel); border: 1px solid var(--lk-line); color: var(--lk-ink); }
+body[data-look] .archive-suggest-banner button { background: var(--lk-me); border-color: var(--lk-line); color: var(--lk-ink); }
+body[data-look] #pane-status .quest-item { background: var(--lk-panel); border: 1px solid var(--lk-line); color: var(--lk-ink); box-shadow: none; }
+body[data-look] .quest-badge { border: 1px solid var(--lk-line); color: var(--lk-ink); }
+body[data-look] .quest-state-active { color: var(--lk-yellow); }
+body[data-look] .quest-state-done { color: var(--lk-green); }
+body[data-look] :is(#pane-people, #pane-powers) { color: var(--lk-ink); }

@@ -79,6 +79,7 @@ function createFakeElement(id, initialClasses = []) {
     return {
         id,
         className: '',
+        closest() { return null; },
         classList: createClassList(initialClasses),
         style: {},
         dataset: {},

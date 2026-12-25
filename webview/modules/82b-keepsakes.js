@@ -97,7 +97,7 @@
             list.append(...items.map(card)); box.append(node('summary', title + ' (' + items.length + ')'), list); return box;
         };
         const open = [...root.querySelectorAll('details')].map(d => d.open);
-        const title = node('h3', '🎐 ' + (view.shelfName || L('shelf'))), name = node('input');
+        const title = node('h3', (view.shelfName || L('shelf'))), name = node('input');
         name.value = view.shelfName; name.maxLength = 40; name.placeholder = L('shelfName'); name.setAttribute('aria-label', L('shelfName'));
         name.onchange = () => send('shelfName', { name: name.value });
         const board = node('div', undefined, 'keepsake-grid keepsake-board'); board.append(...shelf.map(card));
@@ -128,7 +128,7 @@
         bar.append(select(L('person'), L('allPeople'), people.map(p => [p, p]), person, v => { person = v; }),
             select(L('kind'), L('allKinds'), Object.keys(ICON).map(k => [k, L('kinds.' + k)]), kind, v => { kind = v; }),
             button(L(newestFirst ? 'newest' : 'oldest'), () => { newestFirst = !newestFirst; shown = PAGE; drawRecap(); }));
-        root.replaceChildren(node('h3', '📖 ' + L('recap')), bar);
+        root.replaceChildren(node('h3', L('recap')), bar);
         const picked = sections.map(s => ({ ...s, rows: s.rows.filter(r => (!person || r.people.includes(person)) && (!kind || r.kind === kind)) }))
             .filter(s => s.rows.length || (!person && !kind && s.day !== undefined));
         if (newestFirst) picked.reverse();

@@ -19,7 +19,7 @@ function T(key, vars) {
   let text = i18nStrings[key] || key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
-      text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+      text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), () => String(v));
     }
   }
   return text;
@@ -1573,24 +1573,29 @@ function addSystemMessage(text) {
 let lastNarrativeFunds;
 let lastNarrativeLocation;
 
+function shownStatusText(text) {
+  const value = String(text ?? '').trim();
+  return value && !/^[-—]+$/.test(value) ? value : '';
+}
+
 function renderStatusLocation(worldView) {
   const id = worldView?.enabled === true ? worldView.currentLocationId : undefined;
   const pins = Array.isArray(worldView?.locationPinCatalog) ? worldView.locationPinCatalog : [];
   const pin = id ? pins.find(item => item.locationId === id) : undefined;
-  const location = id ? (pin?.locationName || id) : lastNarrativeLocation;
+  const location = shownStatusText(id ? (pin?.locationName || id) : lastNarrativeLocation);
   const value = document.getElementById('status-location');
   const row = document.getElementById('status-row-location');
-  if (value) value.textContent = location || '';
+  if (value) value.textContent = location;
   if (row) row.style.display = location ? '' : 'none';
 }
 
 
 function renderStatusFunds(commerce, commerceEnabled) {
-  const funds = commerceEnabled && Number.isFinite(commerce?.credits)
-    ? `${commerce.credits} credits` : lastNarrativeFunds;
+  const funds = shownStatusText(commerceEnabled && Number.isFinite(commerce?.credits)
+    ? `${commerce.credits} credits` : lastNarrativeFunds);
   const value = document.getElementById('status-funds');
   const row = document.getElementById('status-row-funds');
-  if (value) value.textContent = funds || '';
+  if (value) value.textContent = funds;
   if (row) row.style.display = funds ? '' : 'none';
 }
 
@@ -1609,8 +1614,9 @@ function updateStatus(status) {
 
   // Time
   const timeRow = document.getElementById('status-row-time');
-  if (status.time) {
-    document.getElementById('status-time').textContent = status.time;
+  const timeText = shownStatusText(status.time);
+  document.getElementById('status-time').textContent = timeText;
+  if (timeText) {
     if (timeRow) timeRow.style.display = '';
   } else {
     if (timeRow) timeRow.style.display = 'none';
@@ -1698,22 +1704,28 @@ function updateStatus(status) {
         dynamicContainer.appendChild(block);
       }
     }
+    dynamicContainer.style.display = dynamicContainer.childElementCount ? '' : 'none';
   }
 
   // リスト（タグ）の更新ヘルパー
   const renderList = (elementId, items) => {
     const container = document.getElementById(elementId);
+    const block = container?.closest('.status-block');
+    if (!container) return [];
     container.innerHTML = '';
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      container.innerHTML = `<span class="tag-item empty-tag" style="color:var(--text-dim);">${escapeHtml(T('webview.empty'))}</span>`;
-      return;
+    const list = Array.isArray(items) ? items.filter(item => shownStatusText(item)) : [];
+    if (!list.length) {
+      if (block) block.style.display = 'none';
+      return list;
     }
-    items.forEach(item => {
+    if (block) block.style.display = '';
+    list.forEach(item => {
       const span = document.createElement('span');
       span.className = 'tag-item';
       span.textContent = item;
       container.appendChild(span);
     });
+    return list;
   };
 
   // 後方互換: 旧形式の文字列 condition も配列として扱う
@@ -1723,27 +1735,24 @@ function updateStatus(status) {
       ? status.condition
       : (status.condition ? [String(status.condition)] : []);
     renderList('status-condition-list', conditions);
-    if (condBlock) condBlock.style.display = '';
-  } else {
-    if (condBlock) condBlock.style.display = 'none';
+  } else if (condBlock) {
+    condBlock.style.display = 'none';
   }
 
   // Inventory
   const invBlock = document.getElementById('status-block-inventory');
   if (status.inventory && Array.isArray(status.inventory)) {
     renderList('status-inventory-list', status.inventory);
-    if (invBlock) invBlock.style.display = '';
-  } else {
-    if (invBlock) invBlock.style.display = 'none';
+  } else if (invBlock) {
+    invBlock.style.display = 'none';
   }
 
   // Skills
   const skillBlock = document.getElementById('status-block-skills');
   if (status.skills && Array.isArray(status.skills)) {
     renderList('status-skills-list', status.skills);
-    if (skillBlock) skillBlock.style.display = '';
-  } else {
-    if (skillBlock) skillBlock.style.display = 'none';
+  } else if (skillBlock) {
+    skillBlock.style.display = 'none';
   }
 }
 
@@ -3033,12 +3042,14 @@ function activateStatusPane(targetId, reveal) {
   if (targetId === 'pane-character') {
     vscode.postMessage({ type: 'loadCharacters' });
   }
+  if (targetId === 'pane-people') {
+    window.loadRelationChart?.();
+  }
   if (targetId === 'pane-memory') {
     window.loadAdventureRecap?.();
-    window.loadRelationChart?.();
     window.loadWorldLines?.();
   }
-  if (targetId === 'pane-world') {
+  if (targetId === 'pane-world' || targetId === 'pane-people' || targetId === 'pane-powers') {
     vscode.postMessage({ type: 'loadWorld' });
   }
   window.LoreRelayShell?.[reveal ? 'reveal' : 'sync']();
@@ -3046,6 +3057,7 @@ function activateStatusPane(targetId, reveal) {
 }
 
 const PARLOR_STATUS_PANES = new Set([
+  'pane-people',
   'pane-character',
   'pane-lorebook',
   'pane-memory',
@@ -6584,7 +6596,7 @@ function escapeHtml(str) {
     const tabs = document.getElementById('inspector-lane-tabs');
     if (!tabs) { return; }
 
-    const LANES = ['timeline', 'debug', 'qa'];
+    const LANES = ['debug', 'qa'];
     const panels = {};
     LANES.forEach((lane) => {
         panels[lane] = document.getElementById(`inspector-lane-${lane}`);
@@ -6612,7 +6624,7 @@ function escapeHtml(str) {
 
     // Default lane on load. Not persisted across reloads in Phase 1 — this is
     // a presentation-only slice, so no new storage/message surface is added.
-    setActiveLane('timeline');
+    setActiveLane('debug');
 })();
 
 /* --- 80d-mod-manager.js --- */
@@ -7408,7 +7420,7 @@ function escapeHtml(str) {
             list.append(...items.map(card)); box.append(node('summary', title + ' (' + items.length + ')'), list); return box;
         };
         const open = [...root.querySelectorAll('details')].map(d => d.open);
-        const title = node('h3', '🎐 ' + (view.shelfName || L('shelf'))), name = node('input');
+        const title = node('h3', (view.shelfName || L('shelf'))), name = node('input');
         name.value = view.shelfName; name.maxLength = 40; name.placeholder = L('shelfName'); name.setAttribute('aria-label', L('shelfName'));
         name.onchange = () => send('shelfName', { name: name.value });
         const board = node('div', undefined, 'keepsake-grid keepsake-board'); board.append(...shelf.map(card));
@@ -7439,7 +7451,7 @@ function escapeHtml(str) {
         bar.append(select(L('person'), L('allPeople'), people.map(p => [p, p]), person, v => { person = v; }),
             select(L('kind'), L('allKinds'), Object.keys(ICON).map(k => [k, L('kinds.' + k)]), kind, v => { kind = v; }),
             button(L(newestFirst ? 'newest' : 'oldest'), () => { newestFirst = !newestFirst; shown = PAGE; drawRecap(); }));
-        root.replaceChildren(node('h3', '📖 ' + L('recap')), bar);
+        root.replaceChildren(node('h3', L('recap')), bar);
         const picked = sections.map(s => ({ ...s, rows: s.rows.filter(r => (!person || r.people.includes(person)) && (!kind || r.kind === kind)) }))
             .filter(s => s.rows.length || (!person && !kind && s.day !== undefined));
         if (newestFirst) picked.reverse();
@@ -7681,14 +7693,22 @@ function escapeHtml(str) {
     function panel() {
         const root = document.getElementById('people-panel');
         if (!root) return;
-        const people = view.people.filter(p => !p.hidden), list = node('div', undefined, 'keepsake-actions');
-        list.append(...people.slice(0, 12).map(p => button(nameOf(p.id) + (p.met ? '' : ' ?'), () => open(p.id))));
-        root.replaceChildren(node('h3', '👥 ' + L('people')));
+        root.setAttribute('aria-label', L('people'));
+        const people = view.people.filter(p => !p.hidden), list = node('div', undefined, 'person-list');
+        list.append(...people.slice(0, 12).map((p) => {
+            const row = button('', () => open(p.id), 'person-row'), tie = tieWith(p.id), said = words(tie, p), about = node('span', undefined, 'person-about');
+            const face = node('span', chars(nameOf(p.id))[0], 'person-face'); face.setAttribute('aria-hidden', 'true');
+            const line = node('small', said || L(p.party ? 'party' : p.met ? 'met' : 'heard'));
+            if (said && tie?.private) line.append(lock(tie));
+            about.append(node('strong', nameOf(p.id)), line); row.append(face, about);
+            return row;
+        }));
+        root.replaceChildren();
         if (!view.people.length) { root.append(node('p', L('none'), 'empty-text')); return; }
         root.append(list, button(L('open'), () => open(), 'small-btn primary'));
     }
-    const say = (text) => { for (const id of ['keepsake-status', 'chart-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };
-    const wanted = () => document.getElementById('pane-memory')?.classList.contains('active') || document.getElementById('relation-chart')?.open;
+    const say = (text) => { for (const id of ['people-status', 'chart-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };
+    const wanted = () => document.getElementById('pane-people')?.classList.contains('active') || document.getElementById('relation-chart')?.open;
     window.loadRelationChart = () => send('view');
     window.addEventListener('message', (e) => {
         const msg = e.data || {};
@@ -7932,7 +7952,7 @@ function escapeHtml(str) {
         const root = document.getElementById('world-lines-panel');
         if (!root) return;
         const now = currentLine(), others = view.lines.filter(l => !l.hidden).length - 1;
-        root.replaceChildren(node('h3', '⎇ ' + L('title')));
+        root.replaceChildren(node('h3', L('title')));
         root.append(node('p', now && others > 0 ? L('summary', { name: now.name, count: others }) : L('howTo'), now && others > 0 ? undefined : 'empty-text'), button(L('open'), open, 'small-btn primary'));
     }
     const say = (text) => { for (const id of ['world-lines-status', 'keepsake-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };
@@ -7980,6 +8000,7 @@ function renderScenarioDirector(director) {
     if (!director) {
         if (empty) { empty.classList.remove('hidden'); }
         content.classList.add('hidden');
+        syncNowObjective(null);
         return;
     }
 
@@ -7998,6 +8019,7 @@ function renderScenarioDirector(director) {
     setFieldWithTemplate('director-act', actLive, actTemplate);
     setFieldWithTemplate('director-scene', director.scene, director.templateSnapshot?.scene);
     setFieldWithTemplate('director-objective', director.objective, director.templateSnapshot?.objective);
+    syncNowObjective(director);
     setFieldWithTemplate('director-guidance', director.guidanceMode, director.templateSnapshot?.guidanceMode);
 
     renderList('director-success', director.successConditions);
@@ -8005,6 +8027,15 @@ function renderScenarioDirector(director) {
     renderEndingFlags('director-endings', director.endingFlags, director.achievedEndings || []);
     renderList('director-achieved', director.achievedEndings);
     renderList('director-encounters', director.optionalEncounters);
+}
+
+function syncNowObjective(director) {
+    const now = document.getElementById('now-objective');
+    const line = document.getElementById('now-objective-text');
+    if (!now || !line) { return; }
+    const text = director && typeof director.objective === 'string' ? director.objective.trim() : '';
+    line.textContent = text;
+    now.classList.toggle('hidden', !text);
 }
 
 function setText(id, value) {
@@ -8089,6 +8120,7 @@ function escapeHtml(str) {
 
 let partyDirectorDraft = null;
 let partyMemberNames = {};
+let partyPlayerIds = new Set();
 
 window.addEventListener('DOMContentLoaded', () => {
     const saveBtn = document.getElementById('party-save-btn');
@@ -8128,13 +8160,16 @@ window.addEventListener('DOMContentLoaded', () => {
         if (message.type === 'characterList') {
             const chars = message.characters || [];
             partyMemberNames = {};
+            partyPlayerIds = new Set();
             chars.forEach((c) => {
                 if (c && c.id) {
                     partyMemberNames[c.id] = c.name || c.id;
+                if (c.controlledBy === 'player') { partyPlayerIds.add(c.id); }
                 }
             });
             if (partyDirectorDraft) {
                 renderPartyMembers(partyDirectorDraft);
+                syncPartyTab();
             }
         }
         if (message.type === 'partyDirectorSaved') {
@@ -8155,6 +8190,7 @@ function renderPartyDirector(director) {
         partyDirectorDraft = null;
         if (empty) { empty.classList.remove('hidden'); }
         content.classList.add('hidden');
+        syncPartyTab();
         return;
     }
 
@@ -8188,6 +8224,20 @@ function renderPartyDirector(director) {
 
     renderPartyMembers(director);
     markPartyDirty(false);
+    syncPartyTab();
+}
+
+function partyDisplayName(id) {
+    const named = partyMemberNames[id];
+    return named && named !== id ? named : T('webview.party.unnamed');
+}
+
+/** How talkative companions are: nothing to set while the protagonist travels alone. */
+function syncPartyTab() {
+    const hasMembers = Object.keys(partyDirectorDraft?.members || {}).some(id => !partyPlayerIds.has(id));
+    const tab = document.querySelector('#status-tabs .tab-btn[data-target="pane-party"]');
+    if (tab) { tab.classList.toggle('hidden', !hasMembers); }
+    window.LoreRelayShell?.sync();
 }
 
 function renderPartyMembers(director) {
@@ -8205,7 +8255,7 @@ function renderPartyMembers(director) {
         card.className = 'party-member-card';
 
         const title = document.createElement('h5');
-        title.textContent = partyMemberNames[id] ? `${partyMemberNames[id]} (${id})` : id;
+        title.textContent = partyDisplayName(id);
         card.appendChild(title);
 
         const verbRow = document.createElement('div');
@@ -8254,7 +8304,7 @@ function renderPartyMembers(director) {
                 const row = document.createElement('div');
                 row.className = 'party-rel-row';
                 const label = document.createElement('span');
-                label.textContent = partyMemberNames[otherId] || otherId;
+                label.textContent = partyDisplayName(otherId);
                 const sel = document.createElement('select');
                 relOptions.forEach((opt) => {
                     const o = document.createElement('option');
@@ -8828,8 +8878,8 @@ if (typeof document !== 'undefined') {
 (() => {
   const GROUPS = {
     now: ['pane-status'],
-    people: ['pane-character', 'pane-party'],
-    map: ['pane-world', 'pane-vehicles'],
+    people: ['pane-people', 'pane-character', 'pane-party'],
+    map: ['pane-world', 'pane-powers', 'pane-vehicles'],
     memory: ['pane-memory', 'pane-ooc', 'pane-lorebook', 'pane-inspector', 'pane-director'],
   };
   const LOOKS = { night: 'lookNight', book: 'lookBook' };
@@ -8854,7 +8904,28 @@ if (typeof document !== 'undefined') {
   const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
   const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '' });
 
+  const usablePanes = group => GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+
+  // Where the keyboard goes when the part it was in is no longer shown.
+  function focusPlace(pane) {
+    const single = el('status-tabs')?.classList.contains('single');
+    const tab = single ? null : tabs().find(item => item.dataset.target === pane);
+    (tab || document.querySelector(`#shell-rail [data-group="${groupOf(pane)}"]`))?.focus();
+  }
+
   function sync() {
+    const pane = paneShown();
+    const tab = tabs().find(item => item.dataset.target === pane);
+    // A tab that just became unusable must not stay open, and its rail button follows.
+    if (tab && !allowed(tab)) {
+      const fallback = usablePanes(groupOf(pane))[0] || tabs().find(item => allowed(item))?.dataset.target;
+      if (fallback && fallback !== pane) {
+        const held = isOpen() && (document.activeElement === tab || el(pane)?.contains(document.activeElement));
+        activateStatusPane(fallback);
+        if (held) focusPlace(fallback);
+        return;
+      }
+    }
     // Other start-up code syncs before the page is ready; what it shows then is nobody's choice.
     if (ready) {
       const back = isWide() && !wasWide;
@@ -8868,7 +8939,6 @@ if (typeof document !== 'undefined') {
         widePane = paneShown();
       }
     }
-    const pane = paneShown();
     const group = groupOf(pane);
     const open = isOpen();
     lastPane[group] = pane;
@@ -8890,7 +8960,9 @@ if (typeof document !== 'undefined') {
     const title = el('shell-side-title');
     if (title) title.textContent = label(group);
     for (const button of document.querySelectorAll('#shell-rail [data-group]')) {
+      const held = document.activeElement === button;
       button.hidden = !usable[button.dataset.group];
+      if (held && button.hidden) focusPlace(pane);
       button.setAttribute('aria-expanded', open && button.dataset.group === group ? 'true' : 'false');
     }
     document.body.dataset.look = look;
@@ -8902,7 +8974,7 @@ if (typeof document !== 'undefined') {
   }
 
   function open(group) {
-    const usable = GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
+    const usable = usablePanes(group);
     if (!usable.length) return;
     const wanted = usable.includes(lastPane[group]) ? lastPane[group] : usable[0];
     if (paneShown() !== wanted || group !== 'now') activateStatusPane(wanted);
@@ -9238,6 +9310,33 @@ window.addEventListener('DOMContentLoaded', () => {
     initWorldPinDismiss();
 });
 
+const WORLD_BOUND_SECTIONS = [
+    'world-quests-details',
+    'world-npc-whereabouts-details',
+    'world-npc-bonds-details',
+    'world-domain-details',
+    'world-guild-details',
+    'world-campaign-kit-details',
+    'world-factions-details',
+];
+
+function hideSectionsWhenWorldOff() {
+    for (const id of WORLD_BOUND_SECTIONS) {
+        document.getElementById(id)?.classList.add('hidden');
+    }
+    syncPowersTab();
+}
+
+function syncPowersTab() {
+    const shown = ['world-domain-details', 'world-guild-details', 'world-campaign-kit-details', 'world-factions-details'].some((id) => {
+        const section = document.getElementById(id);
+        return !!section && !section.classList.contains('hidden');
+    });
+    const tab = document.querySelector('#status-tabs .tab-btn[data-target="pane-powers"]');
+    if (tab) { tab.classList.toggle('hidden', !shown); }
+    window.LoreRelayShell?.sync();
+}
+
 function renderWorldView(msg) {
     _worldViewMsg = msg;
     renderStatusLocation(msg);
@@ -9249,13 +9348,17 @@ function renderWorldView(msg) {
     const content = document.getElementById('world-content');
     if (!content) { return; }
 
+    const generator = document.getElementById('world-gen-details');
     if (!msg.enabled) {
         if (empty) { empty.classList.remove('hidden'); }
+        if (generator) { generator.classList.remove('hidden'); }
         content.classList.add('hidden');
+        hideSectionsWhenWorldOff();
         return;
     }
 
     if (empty) { empty.classList.add('hidden'); }
+    if (generator) { generator.classList.add('hidden'); }
     content.classList.remove('hidden');
 
     // ヘッダー
@@ -9389,10 +9492,16 @@ function renderWorldView(msg) {
                 };
                 const line = document.createElement('p'); line.textContent = `${c.factionA} / ${c.factionB}: ${labels[c.phase] || ''}`; pacing.append(line);
             }
+            if (pacing.childElementCount < 2) { pacing.hidden = true; }
         }
     }
 
     renderWorldMapItems(msg.mapItems || []);
+    // The faction block also carries what is going on in the world, which a world without factions has too.
+    const news = [...(document.getElementById('world-factions-details')?.children || [])]
+        .some(part => part.tagName !== 'SUMMARY' && !part.hidden && part.style.display !== 'none' && part.childElementCount > 0);
+    document.getElementById('world-factions-details')?.classList.toggle('hidden', !news);
+    syncPowersTab();
 }
 
 function ensureCartographyStyles() {
@@ -11130,7 +11239,7 @@ function renderGlobalEvents(events, simEnabled) {
             border-left: 3px solid ${color};
             padding: 0.3rem 0.5rem;
             margin-bottom: 0.3rem;
-            background: rgba(0,0,0,0.2);
+            background: var(--lk-panel);
             border-radius: 2px;
             font-size: 0.82em;
         `;
@@ -11190,7 +11299,7 @@ function renderRecentChanges(events, simEnabled) {
             border-left: 3px solid ${color};
             padding: 0.3rem 0.5rem;
             margin-bottom: 0.25rem;
-            background: rgba(0,0,0,0.2);
+            background: var(--lk-panel);
             border-radius: 2px;
             font-size: 0.8em;
             display: flex;
@@ -11217,7 +11326,7 @@ function renderRecentChanges(events, simEnabled) {
         }
 
         const turnSpan = document.createElement('div');
-        turnSpan.style.cssText = 'opacity:0.45;font-size:0.85em;margin-top:0.1rem;';
+        turnSpan.style.cssText = 'opacity:0.8;font-size:0.85em;margin-top:0.1rem;';
         turnSpan.textContent = `T${ev.worldTurn}`;
         textDiv.appendChild(turnSpan);
 
@@ -12679,15 +12788,19 @@ function renderNpcBonds(bonds, playerBonds) {
 }
 
 function renderFactions(factions, factionStates, showReputation) {
+    const section = document.getElementById('world-factions-details');
     const list = document.getElementById('world-factions-list');
     if (!list) { return; }
 
-    if (factions.length === 0) {
-        list.innerHTML = `<p class="empty-text" style="margin:0;">${T('webview.world.factionsEmpty')}</p>`;
+    if (!factions || factions.length === 0) {
+        list.innerHTML = '';
+        if (section) { section.classList.add('hidden'); }
         return;
     }
+    if (section) { section.classList.remove('hidden'); }
 
     list.innerHTML = '';
+    const factionNames = ids => ids.slice(0, 2).map(id => factions.find(f => f.id === id)?.name || id).join(', ');
     for (const faction of factions) {
         const icon = FACTION_TYPE_ICON[faction.type] || '❓';
         const bgColor = FACTION_TYPE_COLOR[faction.type] || '#333';
@@ -12696,11 +12809,12 @@ function renderFactions(factions, factionStates, showReputation) {
         const card = document.createElement('div');
         card.className = 'inspector-item';
         card.style.cssText = `
-            background: ${bgColor};
+            background: var(--lk-panel);
+            color: var(--lk-ink);
             border-radius: 4px;
             padding: 0.5rem 0.7rem;
             margin-bottom: 0.4rem;
-            border-left: 3px solid var(--vscode-focusBorder);
+            border-left: 3px solid ${bgColor};
         `;
 
         // ヘッダー行（名前 + パワー）
@@ -12731,13 +12845,13 @@ function renderFactions(factions, factionStates, showReputation) {
         // ゴール・敵対・同盟タグ
         const tags = [];
         if (faction.goals && faction.goals.length > 0) {
-            tags.push(`🎯 ${faction.goals.slice(0, 2).join(' / ')}`);
+            tags.push(faction.goals.slice(0, 2).join(' / '));
         }
         if (faction.enemies && faction.enemies.length > 0) {
-            tags.push(`⚔️ Enemy of: ${faction.enemies.slice(0, 2).join(', ')}`);
+            tags.push(T('webview.world.factionEnemies', { names: factionNames(faction.enemies) }));
         }
         if (faction.allies && faction.allies.length > 0) {
-            tags.push(`🤝 Ally of: ${faction.allies.slice(0, 2).join(', ')}`);
+            tags.push(T('webview.world.factionAllies', { names: factionNames(faction.allies) }));
         }
         if (tags.length > 0) {
             const tagDiv = document.createElement('div');
@@ -12805,7 +12919,7 @@ function buildBar(label, value, max, fillColor) {
     row.appendChild(labelEl);
 
     const track = document.createElement('div');
-    track.style.cssText = 'flex:1;background:rgba(255,255,255,0.1);border-radius:2px;height:5px;overflow:hidden;';
+    track.style.cssText = 'flex:1;background:var(--lk-line);border-radius:2px;height:5px;overflow:hidden;';
     const fill = document.createElement('div');
     fill.style.cssText = `width:${pct}%;height:100%;background:${fillColor};border-radius:2px;transition:width 0.4s;`;
     track.appendChild(fill);
@@ -12824,7 +12938,7 @@ function buildBar(label, value, max, fillColor) {
 // ---------------------------------------------------------------------------
 
 function buildWorldGenForm() {
-    const empty = document.getElementById('world-empty');
+    const empty = document.getElementById('world-gen-mount');
     if (!empty) { return; }
 
     // Inject styles
@@ -13979,13 +14093,16 @@ function buildDomainBattleSection(domain) {
 }
 
 function renderQuestHooks(quests) {
+    const section = document.getElementById('world-quests-details');
     const listEl = document.getElementById('world-quests-list');
     if (!listEl) return;
 
     if (!quests || quests.length === 0) {
-        listEl.innerHTML = '<p class="empty-text">' + escapeHtml(T('webview.world.questEmpty')) + '</p>';
+        listEl.innerHTML = '';
+        if (section) { section.classList.add('hidden'); }
         return;
     }
+    if (section) { section.classList.remove('hidden'); }
 
     listEl.innerHTML = '';
     quests.forEach(q => {
@@ -14001,9 +14118,9 @@ function renderQuestHooks(quests) {
         if (q.status === 'available') {
             actionsHtml = '<button type="button" class="small-btn primary quest-accept-btn">' + escapeHtml(T('webview.world.questAccept')) + '</button>';
         } else if (q.status === 'active') {
-            actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-orange); font-weight:600;">${escapeHtml(T('webview.world.questActive'))}</span>`;
+            actionsHtml = `<span class="quest-state quest-state-active">${escapeHtml(T('webview.world.questActive'))}</span>`;
         } else if (q.status === 'completed') {
-            actionsHtml = `<span style="font-size:11px; color:var(--vscode-charts-green); font-weight:600;">${escapeHtml(T('webview.world.questCompleted'))}</span>`;
+            actionsHtml = `<span class="quest-state quest-state-done">${escapeHtml(T('webview.world.questCompleted'))}</span>`;
         }
 
         const rewardHtml = q.reward
@@ -14013,7 +14130,7 @@ function renderQuestHooks(quests) {
         item.innerHTML = `
             <div class="quest-header">
                 <span class="quest-title">${escapeHtml(q.title)}</span>
-                <span class="quest-badge" style="border: 1px solid rgba(255,255,255,0.2)">${escapeHtml(sourceLabel)}</span>
+                <span class="quest-badge">${escapeHtml(sourceLabel)}</span>
             </div>
             <div class="quest-desc">${escapeHtml(q.description)}</div>
             ${rewardHtml}
@@ -32291,6 +32408,11 @@ window.addEventListener('message', (event) => {
       hideGmLoading(false);
     }
   } else if (msg.type === 'oocMessage') {
+    const oocTab = document.querySelector('#status-tabs .tab-btn[data-target="pane-ooc"]');
+    if (oocTab && oocTab.classList.contains('hidden')) {
+      oocTab.classList.remove('hidden');
+      window.LoreRelayShell?.sync();
+    }
     const oocLog = document.getElementById('ooc-log');
     if (oocLog) {
       const emptyEl = oocLog.querySelector('.empty-text');

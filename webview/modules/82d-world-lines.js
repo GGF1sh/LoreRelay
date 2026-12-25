@@ -224,7 +224,7 @@
         const root = document.getElementById('world-lines-panel');
         if (!root) return;
         const now = currentLine(), others = view.lines.filter(l => !l.hidden).length - 1;
-        root.replaceChildren(node('h3', '⎇ ' + L('title')));
+        root.replaceChildren(node('h3', L('title')));
         root.append(node('p', now && others > 0 ? L('summary', { name: now.name, count: others }) : L('howTo'), now && others > 0 ? undefined : 'empty-text'), button(L('open'), open, 'small-btn primary'));
     }
     const say = (text) => { for (const id of ['world-lines-status', 'keepsake-status']) { const e = document.getElementById(id); if (e) e.textContent = text; } };

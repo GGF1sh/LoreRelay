@@ -33,7 +33,10 @@ assert.equal(context.status.funds,'500 credits, empty wagon','display never muta
 console.log('Gameplay funds projection: passed.');
 
 vm.runInContext(world.slice(world.indexOf('function renderWorldView('), world.indexOf('function renderWorldView(') + world.slice(world.indexOf('function renderWorldView(')).indexOf('\nfunction ', 1)), context);
+let hiddenWithWorld = 0;
+context.hideSectionsWhenWorldOff = () => { hiddenWithWorld++; };
 vm.runInContext('renderWorldView({enabled:false}); updateStatus({funds:"12 silver"})',context);
+assert.equal(hiddenWithWorld, 1, 'what left the map pane is hidden with the world');
 assert.equal(element('status-funds').textContent,'12 silver','disabled World Forge clears stale commerce projection');
 console.log('World disabled after commerce: passed.');
 

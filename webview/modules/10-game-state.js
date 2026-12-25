@@ -567,24 +567,29 @@ function addSystemMessage(text) {
 let lastNarrativeFunds;
 let lastNarrativeLocation;
 
+function shownStatusText(text) {
+  const value = String(text ?? '').trim();
+  return value && !/^[-—]+$/.test(value) ? value : '';
+}
+
 function renderStatusLocation(worldView) {
   const id = worldView?.enabled === true ? worldView.currentLocationId : undefined;
   const pins = Array.isArray(worldView?.locationPinCatalog) ? worldView.locationPinCatalog : [];
   const pin = id ? pins.find(item => item.locationId === id) : undefined;
-  const location = id ? (pin?.locationName || id) : lastNarrativeLocation;
+  const location = shownStatusText(id ? (pin?.locationName || id) : lastNarrativeLocation);
   const value = document.getElementById('status-location');
   const row = document.getElementById('status-row-location');
-  if (value) value.textContent = location || '';
+  if (value) value.textContent = location;
   if (row) row.style.display = location ? '' : 'none';
 }
 
 
 function renderStatusFunds(commerce, commerceEnabled) {
-  const funds = commerceEnabled && Number.isFinite(commerce?.credits)
-    ? `${commerce.credits} credits` : lastNarrativeFunds;
+  const funds = shownStatusText(commerceEnabled && Number.isFinite(commerce?.credits)
+    ? `${commerce.credits} credits` : lastNarrativeFunds);
   const value = document.getElementById('status-funds');
   const row = document.getElementById('status-row-funds');
-  if (value) value.textContent = funds || '';
+  if (value) value.textContent = funds;
   if (row) row.style.display = funds ? '' : 'none';
 }
 
@@ -603,8 +608,9 @@ function updateStatus(status) {
 
   // Time
   const timeRow = document.getElementById('status-row-time');
-  if (status.time) {
-    document.getElementById('status-time').textContent = status.time;
+  const timeText = shownStatusText(status.time);
+  document.getElementById('status-time').textContent = timeText;
+  if (timeText) {
     if (timeRow) timeRow.style.display = '';
   } else {
     if (timeRow) timeRow.style.display = 'none';
@@ -692,22 +698,28 @@ function updateStatus(status) {
         dynamicContainer.appendChild(block);
       }
     }
+    dynamicContainer.style.display = dynamicContainer.childElementCount ? '' : 'none';
   }
 
   // リスト（タグ）の更新ヘルパー
   const renderList = (elementId, items) => {
     const container = document.getElementById(elementId);
+    const block = container?.closest('.status-block');
+    if (!container) return [];
     container.innerHTML = '';
-    if (!items || !Array.isArray(items) || items.length === 0) {
-      container.innerHTML = `<span class="tag-item empty-tag" style="color:var(--text-dim);">${escapeHtml(T('webview.empty'))}</span>`;
-      return;
+    const list = Array.isArray(items) ? items.filter(item => shownStatusText(item)) : [];
+    if (!list.length) {
+      if (block) block.style.display = 'none';
+      return list;
     }
-    items.forEach(item => {
+    if (block) block.style.display = '';
+    list.forEach(item => {
       const span = document.createElement('span');
       span.className = 'tag-item';
       span.textContent = item;
       container.appendChild(span);
     });
+    return list;
   };
 
   // 後方互換: 旧形式の文字列 condition も配列として扱う
@@ -717,27 +729,24 @@ function updateStatus(status) {
       ? status.condition
       : (status.condition ? [String(status.condition)] : []);
     renderList('status-condition-list', conditions);
-    if (condBlock) condBlock.style.display = '';
-  } else {
-    if (condBlock) condBlock.style.display = 'none';
+  } else if (condBlock) {
+    condBlock.style.display = 'none';
   }
 
   // Inventory
   const invBlock = document.getElementById('status-block-inventory');
   if (status.inventory && Array.isArray(status.inventory)) {
     renderList('status-inventory-list', status.inventory);
-    if (invBlock) invBlock.style.display = '';
-  } else {
-    if (invBlock) invBlock.style.display = 'none';
+  } else if (invBlock) {
+    invBlock.style.display = 'none';
   }
 
   // Skills
   const skillBlock = document.getElementById('status-block-skills');
   if (status.skills && Array.isArray(status.skills)) {
     renderList('status-skills-list', status.skills);
-    if (skillBlock) skillBlock.style.display = '';
-  } else {
-    if (skillBlock) skillBlock.style.display = 'none';
+  } else if (skillBlock) {
+    skillBlock.style.display = 'none';
   }
 }
 

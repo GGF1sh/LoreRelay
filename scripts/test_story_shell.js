@@ -77,7 +77,8 @@ function page({ mode = 'wide', side = '', look = 'night', parlor = false, note =
   const node = id => (nodes[id] ??= { id, dataset: {}, classList: classes(), hidden: false, value: '', textContent: '', attributes: {},
     addEventListener(type, run) { (listeners[id] ??= {})[type] = run; }, setAttribute(k, v) { this.attributes[k] = v; }, getAttribute(k) { return this.attributes[k]; },
     contains: () => false, focus() { this.focused = true; }, closest: () => null });
-  const tabs = targets.map(target => ({ dataset: { target }, classList: parlor && !['pane-character', 'pane-memory'].includes(target) ? classes('profile-parlor-hidden') : classes() }));
+  const parlorOpen = ['pane-people', 'pane-character', 'pane-lorebook', 'pane-memory', 'pane-ooc'];
+  const tabs = targets.map(target => ({ focus() { this.focused = true; }, dataset: { target }, classList: parlor && !parlorOpen.includes(target) ? classes('profile-parlor-hidden') : classes() }));
   const rail = ['now', 'people', 'map', 'memory'].map(group => Object.assign(Object.create(Element.prototype), { ...node(`rail-${group}`), dataset: { group } }));
   rail.forEach(b => { b.closest = () => b; });
   node('status-area').dataset.activePane = 'pane-status';
@@ -158,5 +159,121 @@ assert.equal(p.node('authors-note-row').hidden, false); assert.equal(p.node('aut
 p.fire('authors-note-input', 'blur');
 assert.equal(p.node('authors-note-row').hidden, true);
 assert.equal(page({ note: '雨を降らせて' }).node('authors-note-row').hidden, false, 'a note that will be sent is always in sight');
+
+// ----- Each moved piece lives in one place -----
+function paneHtml(id) {
+  const start = html.indexOf(`id="${id}"`);
+  const end = html.indexOf(`<!-- /${id} -->`, start);
+  assert(end > start, `${id} has a closing comment`);
+  return html.slice(start, end);
+}
+function once(id) {
+  assert.equal(html.split(`id="${id}"`).length, 2, `${id} exists once`);
+}
+assert.deepEqual([...html.matchAll(/\bid="(pane-[a-z]+)"/g)].map(m => m[1]), placed, 'pane order follows the four places');
+const home = {
+  'pane-status': ['now-objective', 'world-quests-details', 'checkpoint-save-btn', 'dice-header', 'calc-header', 'bgm-header', 'theme-header'],
+  'pane-people': ['people-status', 'people-panel', 'world-npc-whereabouts-details', 'world-npc-bonds-details'],
+  'pane-powers': ['world-domain-details', 'world-guild-details', 'world-campaign-kit-details', 'world-factions-details'],
+  'pane-world': ['world-empty', 'world-gen-details', 'world-gen-mount', 'world-commerce-details', 'world-markets-details', 'world-logistics-details'],
+  'pane-memory': ['keepsake-status', 'adventure-recap', 'keepsake-shelf', 'narrative-memory-slot', 'gallery', 'archive-suggest-banner', 'summary-container', 'story-summary', 'world-lines-panel', 'checkpoint-header', 'rewind-select', 'checkpoint-list', 'inspector-replay-section', 'inspector-chronicle-section', 'memory-search-tools'],
+};
+for (const [pane, ids] of Object.entries(home)) {
+  const slice = paneHtml(pane);
+  for (const id of ids) {
+    once(id);
+    assert(slice.includes(`id="${id}"`), `${id} is inside ${pane}`);
+  }
+}
+assert(!html.includes('id="inspector-lane-timeline"') && !html.includes('data-lane="timeline"'), 'the timeline lane left the inspector');
+assert(!paneHtml('pane-status').includes('id="summary-container"') && !paneHtml('pane-memory').includes('id="people-panel"'));
+assert(!paneHtml('pane-world').includes('id="world-quests-details"') && !paneHtml('pane-world').includes('id="world-factions-details"'));
+for (const id of ['world-npc-whereabouts-details', 'world-npc-bonds-details', 'archive-suggest-banner', 'summary-container', 'checkpoint-header', 'checkpoint-area']) {
+  const at = html.indexOf(`id="${id}"`);
+  assert(html.slice(at, html.indexOf('>', at)).includes('story-only'), `${id} stays out of a character chat`);
+}
+for (const id of ['inspector-replay-section', 'inspector-chronicle-section']) {
+  const at = html.indexOf(`id="${id}"`);
+  assert(html.slice(at - 220, at).includes('story-only'), `${id} stays out of a character chat`);
+}
+assert(/<details class="status-tool-section story-only">\s*<summary id="gallery-header">/.test(html), 'the scene gallery stays out of a character chat');
+assert(!html.slice(html.indexOf('id="memory-search-tools"') - 40, html.indexOf('id="memory-search-tools"') + 30).includes('story-only'), 'memory search stays in a character chat');
+assert(css.includes('body.profile-parlor .story-only'), 'a character chat hides story-only blocks');
+const worldJs = read('webview/modules/85-world.js');
+const bound = worldJs.slice(worldJs.indexOf('WORLD_BOUND_SECTIONS'), worldJs.indexOf('function hideSectionsWhenWorldOff'));
+for (const id of ['world-quests-details', 'world-npc-whereabouts-details', 'world-npc-bonds-details', 'world-domain-details', 'world-guild-details', 'world-campaign-kit-details', 'world-factions-details']) {
+  assert(bound.includes(`'${id}'`), `world off hides ${id}`);
+}
+assert(worldJs.includes('hideSectionsWhenWorldOff()') && worldJs.includes("tab.classList.toggle('hidden', !shown)"));
+{
+  const vm = require('vm'), listeners = {}, seen = new Set(['hidden']);
+  const tab = { classList: { toggle: (name, on) => (on ? seen.add(name) : seen.delete(name)), contains: name => seen.has(name) } };
+  const context = vm.createContext({ window: { addEventListener: (type, fn) => { listeners[type] = fn; } }, document: { getElementById: () => null, querySelector: () => tab } });
+  vm.runInContext(read('webview/modules/84-party.js'), context);
+  const state = (members, characters) => {
+    listeners.DOMContentLoaded?.();
+    listeners.message({ data: { type: 'characterList', characters } });
+    vm.runInContext(`partyDirectorDraft = ${JSON.stringify({ members })}; syncPartyTab()`, context);
+    return tab.classList.contains('hidden');
+  };
+  const me = { id: 'char_me', name: 'Ao', controlledBy: 'player' }, friend = { id: 'char_friend', name: 'Alicia', controlledBy: 'gm' };
+  assert.equal(state({ char_me: {} }, [me]), true, 'alone there is no companion to set up');
+  assert.equal(state({ char_me: {}, char_friend: {} }, [me, friend]), false, 'a companion brings the tab back');
+  assert.equal(state({}, [me, friend]), true);
+}
+assert(read('webview/modules/90-bootstrap.js').includes("oocTab.classList.remove('hidden')"));
+
+p = page();
+p.context.activateStatusPane('pane-party');
+p.tabs.find(tab => tab.dataset.target === 'pane-party').classList.toggle('hidden', true);
+p.context.window.LoreRelayShell.sync();
+assert.equal(p.pane(), 'pane-people', 'a hidden companion tab gives way to the people already met');
+p = page();
+p.context.activateStatusPane('pane-people');
+p.tabs.find(tab => tab.dataset.target === 'pane-status').classList.toggle('hidden', true);
+p.context.window.LoreRelayShell.sync();
+assert.equal(p.rail[0].hidden, true, 'now disappears from the rail when its only tab is hidden');
+
+// ----- The keyboard is not left in a hidden part -----
+for (const inPane of [false, true]) {
+  p = page({ side: 'people' });
+  p.context.activateStatusPane('pane-party');
+  const gone = p.tabs.find(tab => tab.dataset.target === 'pane-party'), field = {};
+  p.context.document.activeElement = inPane ? field : gone;
+  p.node('pane-party').contains = item => item === field;
+  gone.classList.toggle('hidden', true);
+  p.context.window.LoreRelayShell.sync();
+  assert.equal(p.tabs.find(tab => tab.dataset.target === 'pane-people').focused, true, 'focus follows to the tab shown instead');
+}
+p = page({ side: 'map' });
+p.context.activateStatusPane('pane-powers');
+for (const tab of p.tabs) if (['pane-powers', 'pane-vehicles'].includes(tab.dataset.target)) tab.classList.toggle('hidden', true);
+p.context.document.activeElement = p.tabs.find(tab => tab.dataset.target === 'pane-powers');
+p.context.window.LoreRelayShell.sync();
+assert.equal(p.rail[2].focused, true, 'with one tab left the rail button takes the focus');
+p = page({ side: 'people' });
+p.context.activateStatusPane('pane-party');
+p.context.document.activeElement = {};
+p.tabs.find(tab => tab.dataset.target === 'pane-party').classList.toggle('hidden', true);
+p.context.window.LoreRelayShell.sync();
+assert(!p.tabs.some(tab => tab.focused) && !p.rail.some(b => b.focused), 'someone typing in the story is not disturbed');
+
+// ----- Values from data -----
+{
+  const vm = require('vm'), core = read('webview/modules/00-core.js'), state = read('webview/modules/10-game-state.js');
+  const from = (text, name) => { const at = text.indexOf(`function ${name}(`); return text.slice(at, text.indexOf('\n}', at) + 2); };
+  const context = vm.createContext({ i18nStrings: { k: 'Allies: {names}' } });
+  vm.runInContext(from(core, 'T') + from(state, 'shownStatusText'), context);
+  assert.equal(context.T('k', { names: "Cash$$ A$&B $'" }), "Allies: Cash$$ A$&B $'", 'a name with a dollar sign stays as it is');
+  assert.deepEqual([0, '0', '', '---', null, undefined, ' 朝 '].map(context.shownStatusText), ['0', '0', '', '', '', '', '朝']);
+  assert(/getElementById\('status-time'\)\.textContent = timeText;\s*if \(timeText\)/.test(state), 'a time that is gone leaves the line above the story too');
+}
+assert.equal(p.pane(), 'pane-people', 'hiding now leaves the pane that was open');
+p = page();
+for (const id of ['pane-powers', 'pane-vehicles']) p.tabs.find(tab => tab.dataset.target === id).classList.toggle('hidden', true);
+p.context.window.LoreRelayShell.sync();
+assert.equal(p.rail[2].hidden, false, 'the map stays while the world tab remains');
+p.click('map');
+assert.equal(p.pane(), 'pane-world');
 
 console.log('PASS story shell: saved values, every pane reachable, readable looks, open/close/switch, drawer, Parlor, note.');

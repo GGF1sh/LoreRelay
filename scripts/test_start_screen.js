@@ -28,7 +28,7 @@ const { formatGmConnectionError } = require('../out/gmConnectionCore');
     assert.match(formatGmConnectionError(error), /再送せず/);
   }
   assert.equal(gmFailureKind('secret text'), 'unknown');
-  for (const kind of ['saved', 'busy', 'folder', 'blocked', undefined]) assert(!countsAgainstConnection(kind));
+  for (const kind of ['saved', 'busy', 'folder', 'blocked', 'changed', 'cannot', undefined]) assert(!countsAgainstConnection(kind));
   assert(countsAgainstConnection('login'));
 }
 
@@ -79,7 +79,7 @@ const { formatGmConnectionError } = require('../out/gmConnectionCore');
   const providers = JSON.parse(read('package.json')).contributes.configuration;
   const all = Object.assign({}, ...[providers].flat().map(part => part.properties));
   const names = [...all['textAdventure.gmBridge.provider'].enum, 'relay'];
-  const kinds = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked', 'unknown'];
+  const kinds = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked', 'changed', 'cannot', 'unknown'];
   for (const code of ['ja', 'en', 'zh-CN', 'zh-TW']) {
     const words = JSON.parse(read(`locales/${code}.json`));
     for (const id of names) assert(words[`webview.start.gm.name.${id}`], `${code} ${id}`);
@@ -203,6 +203,40 @@ function page() {
   assert(!q.nodes['turn-failed']);
 }
 {
+  // Another story, or this one at an earlier point: the failed words are not offered there.
+  const fail = (entries, kind = 'unknown') => {
+    const p = page();
+    p.messageHistory.push(...entries);
+    p.window.gmLastSend = { type: 'freeInput', text: 'Hi' };
+    p.hideGmLoading(false, { kind });
+    assert(p.nodes['turn-failed']);
+    return p;
+  };
+  const mine = { id: 'u1', role: 'user', content: 'Hi' };
+  const gone = (p, why) => { assert(!p.nodes['turn-failed'], why); assert.equal(p.window.gmLastSend, undefined, why); };
+  let p = fail([mine]);
+  p.chatLog.innerHTML = '';
+  p.hear({ type: 'gameStateUpdate', fullHistory: true });
+  assert(p.nodes['turn-failed'] && p.window.gmLastSend, 'the same story drawn again keeps it');
+  p.messageHistory.pop();
+  p.hear({ type: 'gameStateUpdate', fullHistory: true });
+  gone(p, 'taken back');
+  p = fail([mine]);
+  p.messageHistory.splice(0, 2, { id: 'g1', role: 'gm', content: 'Another opening with the same id.' });
+  p.hear({ type: 'gameStateUpdate', fullHistory: true });
+  gone(p, 'another adventure');
+  p = fail([mine], 'saved');
+  p.messageHistory.push({ id: 'g2', role: 'gm', content: 'Done.' });
+  p.hear({ type: 'gameStateUpdate' });
+  assert(p.nodes['turn-failed'], 'the warning stays beside the reply that came');
+  p.hear({ type: 'gameStateUpdate', fullHistory: true });
+  gone(p, 'saved');
+  p = fail([mine]);
+  p.messageHistory.splice(0, 2);
+  p.hear({ type: 'parlorSessionUpdate' });
+  gone(p, 'a conversation');
+}
+{
   // A hero without a story: the way to begin comes before the sample, and goes when there is a story.
   const p = page();
   p.messageHistory.length = 0;
@@ -231,4 +265,86 @@ function page() {
   context.applyParlorSession({ entries: [] });
   assert.equal(hub.open, true);
 }
-console.log('Start screen: failure reasons, retry, GM status, language and words passed.');
+// ----- The end of a turn reaches the page, once, with its reason -----
+{
+  const status = require('../out/gmStatus');
+  const before = status.turnsEnded();
+  status.noteGmFailure('start', 'why');
+  assert.deepEqual(status.turnEnd(false), { success: false, failure: { kind: 'start', detail: 'why' } });
+  assert.deepEqual(status.turnEnd(false), { success: false }, 'a reason is told once');
+  assert.equal(status.turnsEnded(), before + 2);
+  for (const file of ['gmBridgeRunner', 'agenticGmRunner', 'parlorBridge']) {
+    const ends = read(`src/${file}.ts`).match(/type: 'gmEnd'[^)]*\)?/g);
+    for (const end of ends) assert.match(end, /\.\.\.turnEnd\(/, `${file}: every end is counted`);
+  }
+}
+
+// ----- "Say it in one line" touches nothing before there is a whole answer -----
+const { readQuickstartReply } = require('../out/quickstartCore');
+const idea = { theme: 'harbour', seed: 'rain', characterName: 'Nagi', characterDescription: 'postman', scenarioTitle: 'Rain', scenarioObjective: 'Deliver it' };
+{
+  assert.deepEqual(readQuickstartReply('Here:\n```json\n' + JSON.stringify(idea) + '\n```'), idea);
+  assert.equal(readQuickstartReply(JSON.stringify({ ...idea, theme: undefined })).theme, 'custom');
+  for (const bad of ['', 'no', 'null', '[]', '{"theme":"cyberpunk"}', JSON.stringify({ ...idea, seed: 7 }), JSON.stringify({ ...idea, characterName: ' ' }), JSON.stringify(idea).slice(0, -5)])
+    assert.equal(readQuickstartReply(bad), undefined, bad);
+}
+async function quickstart() {
+  const os = require('os');
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'lorerelay-quickstart-'));
+  const world = { provider: 'grok-acp', state: 'set', reply: async () => ({ ok: true, text: JSON.stringify(idea) }), generated: null, folder: own };
+  const done = [];
+  let noted;
+  const stubs = {
+    vscode: {}, './workspacePaths': { getGmProvider: () => world.provider, getWorkspacePath: () => world.folder }, './llmClient': { generateText: async () => world.generated },
+    './gmConnectionHost': { runConnectedGmChat: () => world.reply() }, './gmStatus': { noteGmFailure: kind => { noted = kind; } }, './gmChooser': { currentGmStatus: () => ({ state: world.state }) },
+    './i18n': { t: key => key, getConfiguredLocale: () => 'ja' }, './worldForgeGenerator': { getDefaultGeneratorInput: () => ({}), generateAndSaveWorldForge: async () => { done.push('world'); return { success: true }; } },
+    './worldForge': { loadWorldForge: () => null }, './worldState': {}, './protagonistBootstrap': { quickstartFieldsToDraft: () => null }, './gmBridgeRunner': { resetGmBridgeSessions: () => done.push('reset') },
+    './gameStateSync': {}, './campaignStatePublication': { publishNewCampaignState: async () => { done.push('published'); } }, './waterNavigationStore': { recoverWaterNavigation() {} },
+  };
+  const load = Module._load;
+  Module._load = function (request, ...rest) { return stubs[request] ?? load.call(this, request, ...rest); };
+  let runQuickstart;
+  try { ({ runQuickstart } = require('../out/quickstartRunner')); } finally { Module._load = load; }
+  const saved = path.join(own, 'game_state.json');
+  const story = JSON.stringify({ entries: [{ id: 'a', role: 'gm', content: 'Fog.' }] });
+  const run = async (overwrite, hooks) => { done.length = 0; noted = undefined; const result = await runQuickstart('idea', overwrite, hooks); return [result.success, result.error, noted, [...done]]; };
+  try {
+    fs.writeFileSync(saved, story);
+    assert.deepEqual(await run(false), [false, 'ALREADY_EXISTS', undefined, []], 'a story without a world file is an adventure too');
+    fs.writeFileSync(saved, '{broken');
+    assert.equal((await run(false))[1], 'ALREADY_EXISTS', 'so is one that cannot be read');
+    fs.writeFileSync(saved, story);
+    const nothing = async (kind, why) => { const [ok, , said, did] = await run(true, { beforeReplace: () => done.push('relay') }); assert.deepEqual([ok, said, did], [false, kind, []], why); assert.equal(fs.readFileSync(saved, 'utf8'), story); };
+    world.reply = async () => ({ ok: false, text: '' });
+    await nothing(undefined, 'no answer; the connection has noted why');
+    world.reply = async () => ({ ok: true, text: '{"theme":"cyberpunk"}' });
+    await nothing('reply', 'half an answer');
+    Object.assign(world, { provider: 'grok', state: 'unset' });
+    await nothing('unset', 'no GM');
+    Object.assign(world, { provider: 'clipboard', state: 'manual' });
+    await nothing('cannot', 'a GM that cannot be asked');
+    world.provider = 'ollama';
+    await nothing('unknown', 'a local model that is not running');
+    world.provider = 'grok-acp';
+    world.reply = async () => { fs.writeFileSync(saved, JSON.stringify({ entries: [{ id: 'b', content: 'Another story' }] })); return { ok: true, text: JSON.stringify(idea) }; };
+    assert.deepEqual(await run(true), [false, 'GM', 'changed', []], 'the adventure changed meanwhile');
+    world.reply = async () => ({ ok: true, text: JSON.stringify(idea) });
+    assert.deepEqual(await run(true, { hold: () => undefined }), [false, 'GM', 'busy', []]);
+    let held = 0;
+    assert.deepEqual(await run(true, { hold: () => { held += 1; return () => { held -= 1; }; }, beforeReplace: () => done.push('relay') }), [true, undefined, undefined, ['relay', 'reset', 'world', 'published']]);
+    assert.equal(held, 0, 'let go again');
+  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+}
+
+// ----- A message that MOD protection stops: the page hears about it -----
+async function blocked() {
+  const load = Module._load;
+  Module._load = function (request, ...rest) { return request === 'vscode' ? { workspace: {}, window: {} } : load.call(this, request, ...rest); };
+  try {
+    const { handleWebviewMessage } = require('../out/webviewHandlers');
+    const told = [];
+    for (const type of ['freeInput', 'runQuickstart']) await handleWebviewMessage({ type, text: 'x', prompt: 'x' }, { authorizeCanonicalMutation: async () => false, handleBlockedMessage: kind => told.push(kind) });
+    assert.deepEqual(told, ['freeInput', 'runQuickstart']);
+  } finally { Module._load = load; }
+}
+quickstart().then(blocked).then(() => console.log('Start screen: failure reasons, retry, GM status, language and words passed.')).catch(error => { console.error(error); process.exitCode = 1; });

@@ -215,6 +215,9 @@ function applyGameState(state, fullHistory) {
     }
   }
 
+  // Taking back the very first turn leaves nothing to draw, so no message has done this yet.
+  if (fullHistory && messageHistory.length === 0 && typeof updateStartHubVisibility === 'function') updateStartHubVisibility();
+
   // ステータスの更新
   updateStatus(state.status);
 

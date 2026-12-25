@@ -1204,6 +1204,9 @@ function applyGameState(state, fullHistory) {
     }
   }
 
+  // Taking back the very first turn leaves nothing to draw, so no message has done this yet.
+  if (fullHistory && messageHistory.length === 0 && typeof updateStartHubVisibility === 'function') updateStartHubVisibility();
+
   // ステータスの更新
   updateStatus(state.status);
 
@@ -9265,8 +9268,9 @@ if (typeof document !== 'undefined') {
   let restored = false;
   let wasOpen = false;
   let heroName = '';
-  // The newest reply when the failure was reported; a newer one makes the notice out of date.
+  // The newest reply, and the end of the story, when the failure was reported.
   let seen;
+  let storyEnd = '';
 
   // ----- Views -----
   function show(view, focus = true) {
@@ -9340,6 +9344,12 @@ if (typeof document !== 'undefined') {
     failure = null;
     el('turn-failed')?.remove();
   }
+  /** Another story, or an earlier point of this one: what failed must not be sent there. */
+  function forget() {
+    clearFailure();
+    window.gmLastSend = undefined;
+  }
+  const endOfStory = () => JSON.stringify(messageHistory.slice(-2).map(entry => [entry.role, entry.content]));
   function resend() {
     if (isInputLocked()) return;
     const last = window.gmLastSend;
@@ -9388,6 +9398,7 @@ if (typeof document !== 'undefined') {
   }
   function failed(reason) {
     seen = lastReply()?.id;
+    storyEnd = endOfStory();
     const known = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked'];
     failure = { kind: known.includes(reason?.kind) ? reason.kind : 'unknown', detail: reason?.detail || '' };
     restored = Boolean(window.gmPendingInput) && freeInput?.value === window.gmPendingInput.text;
@@ -9407,14 +9418,15 @@ if (typeof document !== 'undefined') {
       if (wasOpen) sync(true, messageHistory.length > 0);
     }, 0);
     // A redrawn log starts empty; the notice belongs to its end until the next try.
-    if (data?.type === 'gameStateUpdate') setTimeout(() => {
+    if (data?.type === 'gameStateUpdate' || data?.type === 'parlorSessionUpdate') setTimeout(() => {
       if (!failure) return;
-      if (failure.kind !== 'saved' && lastReply()?.id !== seen) clearFailure();
+      const whole = data.fullHistory || data.type === 'parlorSessionUpdate';
+      if (whole ? endOfStory() !== storyEnd : failure.kind !== 'saved' && lastReply()?.id !== seen) forget();
       else if (!el('turn-failed')) drawFailure();
     }, 0);
   });
   window.LoreRelayStart = {
-    show, sync, clearFailure,
+    show, sync, clearFailure, forget,
     failed,
     /** Made or loaded while this screen is open: go back to where the adventure can begin. */
     hero(characters, activeId) {
@@ -32277,8 +32289,9 @@ function applyExperienceProfile(profile) {
   const next = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
   if (next !== experienceProfile) {
     startHubLeft = false;
-    // The choices belong to the story that is being left.
+    // The choices and a failed turn belong to the story that is being left.
     renderOptions([]);
+    window.LoreRelayStart?.forget();
   }
   experienceProfile = next;
   document.body.classList.toggle('profile-parlor', experienceProfile === 'parlor');
@@ -32414,22 +32427,13 @@ function initStartHub() {
 
   if (parlorBtn) {
     parlorBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      if (!parlorHasCharacter) {
-        vscode.postMessage({ type: 'importTavernCard' });
-        return;
-      }
+      // Without a card the host asks for one first; this screen stays until the conversation is there.
       vscode.postMessage({ type: 'startParlor' });
     });
   }
 
   if (inWorldBtn) {
     inWorldBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      if (!parlorHasCharacter) {
-        vscode.postMessage({ type: 'importTavernCard' });
-        return;
-      }
       vscode.postMessage({ type: 'startInWorld' });
     });
   }
@@ -32602,7 +32606,8 @@ window.addEventListener('message', (event) => {
     // A duplicate gameplay message must not unlock the accepted request.
     // A competing non-gameplay mutation rejection clears this attempt's row.
     if (msg.owner?.actionKind !== 'gameplay_request') {
-      hideGmLoading(true);
+      hideGmLoading(false, { kind: 'busy' });
+      window.gmPendingInput = undefined;
     }
   } else if (msg.type === 'relayModeStatus') {
     window.antigravityRelayMode = msg.antigravityRelayMode;

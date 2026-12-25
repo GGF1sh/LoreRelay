@@ -28,8 +28,8 @@
 
 ### Fixed
 - **When a reply does not arrive, the story says why and what to do**: send it again, or fix the connection. The words and the choices stay. A reply that was accepted but not fully saved does not offer to send again.
-- The page no longer keeps waiting when a turn is stopped before it is sent (no folder, a mod, a restore under way).
-- "Say it in one line" uses the chosen GM, writes in the language of the screen, and replaces nothing if the GM does not answer. Before, it knew only some connections and otherwise wrote an English placeholder.
+- The page no longer keeps waiting when a turn is stopped before it is sent (no folder, a mod, a restore under way), or when it was copied for a chat elsewhere.
+- "Say it in one line" uses the chosen GM, writes in the language of the screen, and replaces nothing until a whole answer is there: not without a GM, with half an answer, or when the adventure changed meanwhile. It also asks before replacing an adventure that has no world file.
 - Until a language is chosen, the screen follows the language of VS Code.
 - Talking with a character can be chosen without a card; it asks for one first.
 - A sample no longer shows a file error before its first save.

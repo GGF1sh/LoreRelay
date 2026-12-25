@@ -6,7 +6,7 @@ import * as path from 'path';
 import { cancelGmConnection, isGmConnectionBusy, runConnectedGmCandidate } from './gmConnectionHost';
 import { formatGmConnectionError, type ConnectedGmProvider } from './gmConnectionCore';
 import { gmFailureKind, type GmFailureKind } from './gmStatusCore';
-import { clearGmFailure, gmFailureWaiting, noteGmFailure, recordGmTurn, turnEnd } from './gmStatus';
+import { clearGmFailure, gmFailureWaiting, noteGmFailure, recordGmTurn, turnEnd, turnsEnded } from './gmStatus';
 import { spawn, ChildProcess } from 'child_process';
 import { t, getConfiguredLocale } from './i18n';
 import {
@@ -210,7 +210,7 @@ export function cancelGmBridgeRun(requestPending = false): boolean {
     // The webview has already disabled the button and input controls. Always
     // terminate that optimistic state, even if provider dispatch has not yet
     // registered a worker (or there is no worker for clipboard mode).
-    deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', success: false, canceled: true });
+    deps?.getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false), canceled: true });
     return accepted;
 }
 
@@ -762,6 +762,12 @@ async function invokeLocalLlmBridge(
             vscode.window.setStatusBarMessage('');
             notifyRemoteGmBusy(false);
             if (!gmCancellationRequested) {
+                // The reason goes out with the one gmEnd of this turn.
+                if (code !== 0 && !gmFailureWaiting()) {
+                    tellGmFailure('unknown',
+                        t('extension.warning.localExit', { provider, code: String(code ?? 'unknown') })
+                    );
+                }
                 getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(code === 0) });
             }
             channel.appendLine(`\n[${provider} exited with code ${code ?? 'unknown'}]`);
@@ -777,11 +783,6 @@ async function invokeLocalLlmBridge(
             } else {
                 finishGmRun(prevGmState, playerAction, false);
                 handleGmBridgeFailure();
-                if (!gmCancellationRequested) {
-                    tellGmFailure('unknown',
-                        t('extension.warning.localExit', { provider, code: String(code ?? 'unknown') })
-                    );
-                }
                 resolve(false);
             }
         };
@@ -1048,6 +1049,7 @@ export async function invokeParlorVscodeLm(
         return { ok: false, text: '' };
     }
     if (parlorLmBusy) {
+        noteGmFailure('busy');
         endParlorLmSpinner(false);
         return { ok: false, text: '' };
     }
@@ -1270,14 +1272,16 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
 export async function invokeGmBridge(playerAction: string, diceLedger?: DiceLedgerEntry[]): Promise<boolean> {
     if (isGmBridgeBusy()) {
         vscode.window.showWarningMessage(t('extension.error.gmBusy'));
+        noteGmFailure('busy');
         return false;
     }
     const provider = getGmProvider();
     clearGmFailure();
+    const ended = turnsEnded();
     const ok = await runGmBridge(playerAction, diceLedger);
     if (!ok && gmCancellationRequested) { return false; }
     // Stopped before the request went out: the page is still waiting and has to hear why.
-    if (!ok && gmFailureWaiting()) { requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
+    if (!ok && provider !== 'clipboard' && turnsEnded() === ended) { requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) }); }
     recordGmTurn(provider, ok);
     return ok;
 }

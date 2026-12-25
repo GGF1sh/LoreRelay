@@ -100,6 +100,10 @@ export function getHistoryPath(): string | undefined {
 export function getGmProvider(): GmProvider {
     const config = vscode.workspace.getConfiguration('textAdventure');
     const provider = config.get<string>('gmBridge.provider', '').trim();
+    // "grok" is also the default nobody chose; with the bridge off, turns are carried by hand.
+    if ((provider === 'grok' || !provider) && !config.get<boolean>('grokBridge.enabled', true)) {
+        return 'clipboard';
+    }
     if (
         provider === 'grok' ||
         provider === 'clipboard' ||
@@ -110,9 +114,6 @@ export function getGmProvider(): GmProvider {
         provider === 'vscode-lm' || provider === 'codex-app-server' || provider === 'claude-code-subscription' || provider === 'antigravity-cli' || provider === 'grok-acp' || provider === 'deepseek-api'
     ) {
         return provider;
-    }
-    if (!config.get<boolean>('grokBridge.enabled', true)) {
-        return 'clipboard';
     }
     return 'grok';
 }

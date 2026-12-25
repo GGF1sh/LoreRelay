@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { configureAntigravityGm, configureClaudeGm, configureCodexGm, configureDeepSeekGm, configureGrokGm, savedGmModel } from './gmConnectionHost';
+import { configureAntigravityGm, configureClaudeGm, configureCodexGm, configureDeepSeekGm, configureGrokGm, finishGmSetup, gmSettingTarget, gmSetups, savedGmModel } from './gmConnectionHost';
 import { gmStatus, isConnectedGm, type GmStatus } from './gmStatusCore';
 import { lastGmTurn } from './gmStatus';
 import { getGmProvider, getWorkspacePath } from './workspacePaths';
@@ -17,15 +17,16 @@ export function currentGmStatus(): GmStatus {
     const model = isConnectedGm(provider) ? savedGmModel(provider) : undefined;
     return gmStatus({
         provider, model, saved: model !== undefined,
-        chosen: picked('gmBridge.provider') || picked('grokBridge.enabled'),
+        chosen: provider === 'command'
+            ? Boolean(settings().get<string>('gmBridge.command', '').trim())
+            : picked('gmBridge.provider') || picked('grokBridge.enabled'),
         relay: settings().get<boolean>('antigravityRelay.enabled', false),
         folder: Boolean(getWorkspacePath()),
         last: lastGmTurn(),
     });
 }
 
-const target = () => (vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
-const useProvider = (id: string) => async () => { await settings().update('gmBridge.provider', id, target()); };
+const useProvider = (id: string) => () => finishGmSetup(id);
 const SETUP: Record<string, () => Promise<void>> = {
     'grok-acp': configureGrokGm,
     'claude-code-subscription': configureClaudeGm,
@@ -38,6 +39,8 @@ const SETUP: Record<string, () => Promise<void>> = {
 
 /** Only the ways to get a GM. Advisers and spectators stay under "AI connections". */
 export async function chooseGm(): Promise<void> {
+    // A GM is set up for one adventure, so the folder comes first.
+    if (!getWorkspacePath()) { await vscode.commands.executeCommand('vscode.openFolder'); return; }
     const current = currentGmStatus();
     const text = (id: string, part: string) => t(['extension', 'gmChoose', id, part].join('.'));
     const items = Object.keys(SETUP).map(id => ({
@@ -51,11 +54,10 @@ export async function chooseGm(): Promise<void> {
         await vscode.commands.executeCommand('workbench.action.openSettings', 'textAdventure.gmBridge');
         return;
     }
+    const before = gmSetups();
     await SETUP[choice.id]();
     // Whoever chose a GM here wants its replies, not a request to carry to Antigravity by hand.
-    if (current.provider === 'relay' && getGmProvider() === choice.id && currentUsable(choice.id)) {
-        await settings().update('antigravityRelay.enabled', false, target());
+    if (current.provider === 'relay' && gmSetups() > before) {
+        await settings().update('antigravityRelay.enabled', false, gmSettingTarget());
     }
 }
-
-const currentUsable = (id: string) => !isConnectedGm(id) || savedGmModel(id) !== undefined;

@@ -6,6 +6,7 @@ let memento: vscode.Memento | undefined;
 let last: GmLastTurn | undefined;
 let waiting: GmFailure | undefined;
 let recent: GmFailureKind | undefined;
+let ends = 0;
 
 export function initializeGmStatus(store: vscode.Memento): void {
     memento = store;
@@ -25,7 +26,17 @@ export const gmFailureWaiting = (): boolean => waiting !== undefined;
 export function turnEnd(success: boolean): { success: boolean; failure?: GmFailure } {
     const failure = waiting;
     waiting = undefined;
+    ends += 1;
     return { success, ...(!success && failure ? { failure } : {}) };
+}
+
+/** How many gmEnd messages went out. Whoever starts a turn can tell whether the page has heard its end. */
+export const turnsEnded = (): number => ends;
+
+/** A GM that was just set up again starts without a record. */
+export function forgetGmTurn(): void {
+    last = undefined;
+    void memento?.update(LAST_KEY, undefined);
 }
 
 export function recordGmTurn(provider: string, ok: boolean): void {

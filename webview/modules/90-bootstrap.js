@@ -648,8 +648,9 @@ function applyExperienceProfile(profile) {
   const next = profile === 'parlor' || profile === 'inworld' ? profile : 'campaign';
   if (next !== experienceProfile) {
     startHubLeft = false;
-    // The choices belong to the story that is being left.
+    // The choices and a failed turn belong to the story that is being left.
     renderOptions([]);
+    window.LoreRelayStart?.forget();
   }
   experienceProfile = next;
   document.body.classList.toggle('profile-parlor', experienceProfile === 'parlor');
@@ -785,22 +786,13 @@ function initStartHub() {
 
   if (parlorBtn) {
     parlorBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      if (!parlorHasCharacter) {
-        vscode.postMessage({ type: 'importTavernCard' });
-        return;
-      }
+      // Without a card the host asks for one first; this screen stays until the conversation is there.
       vscode.postMessage({ type: 'startParlor' });
     });
   }
 
   if (inWorldBtn) {
     inWorldBtn.addEventListener('click', () => {
-      resumeCurrentSession();
-      if (!parlorHasCharacter) {
-        vscode.postMessage({ type: 'importTavernCard' });
-        return;
-      }
       vscode.postMessage({ type: 'startInWorld' });
     });
   }
@@ -973,7 +965,8 @@ window.addEventListener('message', (event) => {
     // A duplicate gameplay message must not unlock the accepted request.
     // A competing non-gameplay mutation rejection clears this attempt's row.
     if (msg.owner?.actionKind !== 'gameplay_request') {
-      hideGmLoading(true);
+      hideGmLoading(false, { kind: 'busy' });
+      window.gmPendingInput = undefined;
     }
   } else if (msg.type === 'relayModeStatus') {
     window.antigravityRelayMode = msg.antigravityRelayMode;

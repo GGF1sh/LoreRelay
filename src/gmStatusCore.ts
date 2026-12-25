@@ -1,7 +1,7 @@
 import type { ConnectedGmProvider } from './gmConnectionCore';
 
 /** Why a turn did not come back, in terms a player can act on. The page has one sentence for each. */
-export type GmFailureKind = 'unset' | 'login' | 'limit' | 'start' | 'model' | 'timeout' | 'reply' | 'saved' | 'busy' | 'folder' | 'blocked' | 'unknown';
+export type GmFailureKind = 'unset' | 'login' | 'limit' | 'start' | 'model' | 'timeout' | 'reply' | 'saved' | 'busy' | 'folder' | 'blocked' | 'changed' | 'cannot' | 'unknown';
 export interface GmFailure { kind: GmFailureKind; detail?: string }
 
 const CONNECTED: Record<ConnectedGmProvider, true> = {
@@ -26,7 +26,7 @@ export function gmFailureKind(error: unknown): GmFailureKind {
 
 /** These say something about the connection itself; the others are about this one attempt. */
 export function countsAgainstConnection(kind: GmFailureKind | undefined): boolean {
-    return kind !== undefined && !['saved', 'busy', 'folder', 'blocked'].includes(kind);
+    return kind !== undefined && !['saved', 'busy', 'folder', 'blocked', 'changed', 'cannot'].includes(kind);
 }
 
 export interface GmLastTurn { provider: string; ok: boolean }

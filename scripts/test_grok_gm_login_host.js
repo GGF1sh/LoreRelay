@@ -29,7 +29,7 @@ async function run(options = {}) {
     }
     const vscode = {
         ConfigurationTarget: { Workspace: 2 },
-        workspace: { onDidChangeWorkspaceFolders: () => ({}), onDidChangeConfiguration: () => ({}),
+        workspace: { workspaceFolders: [{}], onDidChangeWorkspaceFolders: () => ({}), onDidChangeConfiguration: () => ({}),
             getConfiguration: () => ({ get: (key, fallback) => options.effort ?? fallback, update: async (...args) => updates.push(args) }) },
         window: {
             showWarningMessage: async () => 'GMとして接続',
@@ -61,6 +61,8 @@ async function run(options = {}) {
     await exported.configureGrokGm();
     assert.equal(exported.isGmConnectionBusy(), false);
     assert(clients.every(client => client.disposed));
+    // Whoever opened the dialogs acts on a finished set-up only, never on a closed one.
+    assert.equal(exported.gmSetups(), updates.some(([key]) => key === 'gmBridge.provider') ? 1 : 0);
     return { events, updates, errors };
 }
 (async () => {
@@ -69,6 +71,8 @@ async function run(options = {}) {
     assert.equal(selected.updates[0][1].model, 'grok-4.6');
     assert.equal(selected.updates.length, 3);
     assert.deepEqual(selected.updates[1], ['gmBridge.grokEffort', 'low', 2]);
+    assert.deepEqual(selected.updates[2], ['gmBridge.provider', 'grok-acp', 2]);
+    assert.equal((await run({ cancel: true })).updates.length, 0);
     assert.equal((await run({ effort: 'high' })).events[1], 'effort:high', 'the current choice is listed first');
     for (const options of [{ manual: true }, { catalogFailure: true }]) {
         assert.equal((await run(options)).updates[0][1].model, 'grok-custom');

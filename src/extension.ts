@@ -127,7 +127,7 @@ import {
 } from './gameStateSync';
 import { ensureAcceptedTurnScope, loadExistingAcceptedTurnScope } from './acceptedTurnReplayGuard';
 import { initializeGmConnectionHost } from './gmConnectionHost';
-import { clearGmFailure, initializeGmStatus, noteGmFailure, turnEnd } from './gmStatus';
+import { clearGmFailure, gmFailureWaiting, initializeGmStatus, noteGmFailure, turnEnd, turnsEnded } from './gmStatus';
 import { chooseGm, currentGmStatus } from './gmChooser';
 import { initTurnResultFallback } from './turnResultFallback';
 import { isValidEntryId } from './entryId';
@@ -344,6 +344,7 @@ import { createModManagerHost, type ModManagerHost } from './mods/modManagerHost
 let panel: vscode.WebviewPanel | undefined;
 let worldGenesisPreviewSession: WorldGenesisPreviewSession | undefined;
 let worldGenesisApplyInProgress = false;
+let quickstartRunning = false;
 let activeGameplayRequestCount = 0;
 let activeGameplayMutationLease: DeterministicWorkspaceMutationLease | undefined;
 let combatWorkshopStatuses: StatusDefinition[] = [];
@@ -470,7 +471,7 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     if (message.type === 'openSettingsTarget') {
         // A few fixed destinations; the page never names a command.
         const target = (message as { target?: unknown }).target;
-        if (target === 'aiConnection') { void vscode.commands.executeCommand('textadventure.openAiConnection'); }
+        if (target === 'aiConnection') { void vscode.commands.executeCommand('textadventure.openAiConnection').then(sendGmStatus); }
         else if (target === 'gm') { void chooseGm().then(sendGmStatus); }
         else if (target === 'folder') { void vscode.commands.executeCommand('vscode.openFolder'); }
         else if (target === 'vscode') { void vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionContext?.extension.id}`); }
@@ -1001,6 +1002,7 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
     context.subscriptions.push(
+        vscode.workspace.onDidChangeWorkspaceFolders(sendGmStatus),
         vscode.workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration('textAdventure.locale')) {
                 sendLocaleBundle();
@@ -1012,7 +1014,7 @@ export function activate(context: vscode.ExtensionContext) {
                 }
                 sendRelayModeStatus();
             }
-            if (['gmBridge.provider', 'grokBridge.enabled', 'antigravityRelay.enabled'].some(key => e.affectsConfiguration(`textAdventure.${key}`))) {
+            if (['gmBridge.provider', 'gmBridge.command', 'grokBridge.enabled', 'antigravityRelay.enabled', 'workspaceFolder'].some(key => e.affectsConfiguration(`textAdventure.${key}`))) {
                 sendGmStatus();
             }
             if (e.affectsConfiguration('textAdventure.debug.combatDevTools')) {
@@ -1169,6 +1171,13 @@ async function toggleRemotePlay(start?: boolean): Promise<void> {
         const message = e instanceof Error ? e.message : String(e);
         vscode.window.showErrorMessage(t('extension.error.remotePlayFailed', { message }));
     }
+}
+
+/** Talking needs somebody to talk with: without any card yet, ask for one and go on with it. */
+async function startWithCard(start: (characterId?: string) => Promise<boolean>, characterId?: string): Promise<boolean> {
+    if (characterId || getCharacters().length) { return start(characterId); }
+    const imported = await importTavernCard({ activate: false });
+    return imported ? start(imported) : false;
 }
 
 function sendGmStatus(): void {
@@ -1426,6 +1435,8 @@ async function handlePlayerInput(
     }
 
     let retainedForRelay = false;
+    clearGmFailure();
+    const ended = turnsEnded();
     activeGameplayRequestCount += 1;
     activeGameplayMutationLease = acquired.lease;
     try {
@@ -1433,6 +1444,9 @@ async function handlePlayerInput(
         if (result?.relayRequestId) {
             retainRelayGameplayLease(workspaceKey, result.relayRequestId, acquired.lease);
             retainedForRelay = true;
+        } else if (turnsEnded() === ended) {
+            // Copied for a chat elsewhere, or stopped on the way: the page is still waiting.
+            panel?.webview.postMessage({ type: 'gmEnd', ...turnEnd(!gmFailureWaiting()) });
         }
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -1464,7 +1478,6 @@ async function handleAcceptedPlayerInput(
     // This guard deliberately precedes Parlor/InWorld/provider branches.
     if (!(await requireModCanonicalMutationAllowed())) {
         noteGmFailure('blocked');
-        panel?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
         return;
     }
 
@@ -1481,11 +1494,13 @@ async function handleAcceptedPlayerInput(
     trimmed = diceResult.text;
     if (!trimmed) {
         vscode.window.showErrorMessage(t('extension.error.inputEmpty'));
+        noteGmFailure('blocked');
         return;
     }
 
     if (isGameOverActive()) {
         vscode.window.showWarningMessage(t('extension.warning.gameOverLocked'));
+        noteGmFailure('blocked');
         return;
     }
 
@@ -1650,7 +1665,7 @@ async function handleAcceptedPlayerInput(
         return { relayRequestId: route.value };
     }
     if (route.kind === 'debug_fast_path') {
-        panel?.webview.postMessage({ type: 'gmEnd', success: true });
+        panel?.webview.postMessage({ type: 'gmEnd', ...turnEnd(true) });
     }
 }
 
@@ -2933,6 +2948,11 @@ function openBattleView(context: vscode.ExtensionContext): void {
 function createWebviewHandlerDeps(): WebviewHandlerDeps {
     return {
         authorizeCanonicalMutation: requireModCanonicalMutationAllowed,
+        handleBlockedMessage: (type: string) => {
+            const end = { success: false, failure: { kind: 'blocked' } };
+            if (type === 'freeInput' || type === 'selectOption') { panel?.webview.postMessage({ type: 'gmEnd', ...end }); }
+            if (type === 'runQuickstart') { panel?.webview.postMessage({ type: 'quickstartEnd', ...end }); }
+        },
         handlePlayerInput,
         cancelGmTurn: () => {
             cancelGmBridgeRun(activeGameplayRequestCount > 0);
@@ -2943,14 +2963,14 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         sendCurrentState: sendUiState,
         handleStartParlor: async (characterId?: string) => {
             clearRelayRequestForCurrentWorkspace('session-transition');
-            const ok = await startParlorMode(characterId);
+            const ok = await startWithCard(startParlorMode, characterId);
             if (ok) {
                 await sendUiState(0, true);
             }
         },
         handleStartInWorld: async (characterId?: string) => {
             clearRelayRequestForCurrentWorkspace('session-transition');
-            const ok = await startInWorldMode(characterId);
+            const ok = await startWithCard(startInWorldMode, characterId);
             if (ok) {
                 await sendUiState(0, true);
                 pushWorldViewToWebview(getCurrentLocationIdForWorldView());
@@ -3185,24 +3205,45 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
             }
         },
         handleRunQuickstart: async (prompt: string, overwrite: boolean) => {
-            clearRelayRequestForCurrentWorkspace('scenario-load');
             const { runQuickstart } = await import('./quickstartRunner');
             clearGmFailure();
-            let result = await runQuickstart(prompt, overwrite);
-            if (result.error === 'ALREADY_EXISTS') {
-                const yes = t('extension.quickstart.replace');
-                const answer = await vscode.window.showWarningMessage(t('extension.quickstart.exists'), { modal: true }, yes);
-                result = answer === yes ? await runQuickstart(prompt, true) : { success: false, error: 'CANCELED' };
+            let result: { success: boolean; error?: string } = { success: false };
+            try {
+                // The adventure must not change under a turn that is on its way.
+                if (quickstartRunning || activeGameplayRequestCount > 0) {
+                    noteGmFailure('busy');
+                    return;
+                }
+                quickstartRunning = true;
+                try {
+                    const run = (replace: boolean) => runQuickstart(prompt, replace, {
+                        hold: workspace => {
+                            const held = deterministicWorkspaceMutationGate.acquire(workspace, { actionKind: 'quickstart', requestId: `quickstart-${Date.now()}` });
+                            return held.status === 'acquired' ? () => { held.lease.release(); } : undefined;
+                        },
+                        beforeReplace: () => clearRelayRequestForCurrentWorkspace('scenario-load'),
+                    });
+                    result = await run(overwrite);
+                    if (result.error === 'ALREADY_EXISTS') {
+                        const yes = t('extension.quickstart.replace');
+                        const answer = await vscode.window.showWarningMessage(t('extension.quickstart.exists'), { modal: true }, yes);
+                        result = answer === yes ? await run(true) : { success: false, error: 'CANCELED' };
+                    }
+                } finally { quickstartRunning = false; }
+                if (result.success) {
+                    await sendCurrentState(1, true);
+                    pushScenarioDirectorToWebview();
+                    pushWorldViewToWebview();
+                }
+            } catch (error) {
+                result = { success: false, error: error instanceof Error ? error.message : String(error) };
+            } finally {
+                const failure = turnEnd(result.success).failure;
+                if (!result.success && result.error !== 'CANCELED' && !failure) {
+                    vscode.window.showErrorMessage(t('extension.quickstart.failed', { message: result.error ?? '' }));
+                }
+                panel?.webview.postMessage({ type: 'quickstartEnd', success: result.success, canceled: result.error === 'CANCELED', failure });
             }
-            const failure = turnEnd(result.success).failure;
-            if (result.success) {
-                await sendCurrentState(1, true);
-                pushScenarioDirectorToWebview();
-                pushWorldViewToWebview();
-            } else if (result.error !== 'CANCELED' && !failure) {
-                vscode.window.showErrorMessage(t('extension.quickstart.failed', { message: result.error ?? '' }));
-            }
-            panel?.webview.postMessage({ type: 'quickstartEnd', success: result.success, canceled: result.error === 'CANCELED', failure });
         },
         handleGenesisApplyProfile,
         handleGenesisGenerateImage,

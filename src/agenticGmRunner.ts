@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { turnEnd } from './gmStatus';
 import * as fs from 'fs';
 import * as path from 'path';
 import { t } from './i18n';
@@ -347,7 +348,7 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', success: false });
+            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
             return {
                 handled: true,
                 success: false,
@@ -369,7 +370,7 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', success: false });
+            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
             channel.appendLine('[Agentic GM] Referee stage produced no valid candidate.');
             return {
                 handled: true,
@@ -444,7 +445,7 @@ export async function maybeInvokeAgenticBridge(
             notifyRemoteGmBusy(false);
             setAgenticBridgeBusy(false);
             vscode.window.setStatusBarMessage('');
-            getPanel()?.webview.postMessage({ type: 'gmEnd', success: false });
+            getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
             return {
                 handled: true,
                 success: false,
@@ -466,7 +467,7 @@ export async function maybeInvokeAgenticBridge(
         notifyRemoteGmBusy(false);
         setAgenticBridgeBusy(false);
         vscode.window.setStatusBarMessage('');
-        getPanel()?.webview.postMessage({ type: 'gmEnd', success: true });
+        getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(true) });
         channel.appendLine('[Agentic GM] Final turn_result.json written.');
         vscode.window.showInformationMessage(t('extension.info.grokDone'));
         return { handled: true, success: true, fallbackToSingleStage: agenticCfg.fallbackToSingleStage };

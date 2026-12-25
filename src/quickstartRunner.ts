@@ -6,6 +6,8 @@ import { generateText } from './llmClient';
 import { runConnectedGmChat } from './gmConnectionHost';
 import { isConnectedGm } from './gmStatusCore';
 import { noteGmFailure } from './gmStatus';
+import { currentGmStatus } from './gmChooser';
+import { readQuickstartReply, type QuickstartIdea } from './quickstartCore';
 import { getConfiguredLocale, t } from './i18n';
 import { generateAndSaveWorldForge, getDefaultGeneratorInput } from './worldForgeGenerator';
 import { loadWorldForge } from './worldForge';
@@ -24,24 +26,39 @@ interface QuickstartResult {
     error?: string;
 }
 
-export async function runQuickstart(userPrompt: string, overwrite: boolean): Promise<QuickstartResult> {
+interface QuickstartHooks {
+    /** Keeps other changes to the adventure out while it is replaced; undefined when one is under way. */
+    hold?: (workspace: string) => (() => void) | undefined;
+    beforeReplace?: () => void;
+}
+
+/** What is in the folder now. An unreadable file counts as something that must not be lost. */
+function adventureIn(ws: string): { any: boolean; mark: string } {
+    const read = (name: string) => {
+        try { return fs.readFileSync(path.join(ws, name), 'utf-8'); }
+        catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? '' : 'unreadable'; }
+    };
+    const world = read('world_forge.json');
+    const hero = read('character.json');
+    const saved = read('game_state.json');
+    let entries: unknown[] = saved ? ['unreadable'] : [];
+    try { if (saved) { const list = (JSON.parse(saved) as { entries?: unknown }).entries; entries = Array.isArray(list) ? list : []; } } catch { /* keep it */ }
+    return { any: Boolean(world || hero || entries.length), mark: JSON.stringify([world, hero, entries.length, entries.at(-1)]) };
+}
+
+export async function runQuickstart(userPrompt: string, overwrite: boolean, hooks: QuickstartHooks = {}): Promise<QuickstartResult> {
     const ws = getWorkspacePath();
     if (!ws) {
         noteGmFailure('folder');
         return { success: false, error: t('extension.error.workspaceRequired') };
     }
 
-    const worldForgePath = path.join(ws, 'world_forge.json');
     const characterPath = path.join(ws, 'character.json');
     const scenarioPath = path.join(ws, 'scenario.json');
 
-    if (!overwrite) {
-        if (fs.existsSync(worldForgePath) || fs.existsSync(characterPath)) {
-            return { success: false, error: 'ALREADY_EXISTS' };
-        }
-    }
-    if (overwrite) {
-        resetGmBridgeSessions();
+    const before = adventureIn(ws);
+    if (!overwrite && before.any) {
+        return { success: false, error: 'ALREADY_EXISTS' };
     }
 
     // LLM Call
@@ -59,38 +76,37 @@ Extract and expand this into a structured JSON response with exactly these field
 Write every value in ${LANGUAGE[getConfiguredLocale()]}, except "theme".
 Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
 
-    let parsed: any = null;
+    const provider = getGmProvider();
+    let reply: string | null;
+    if (isConnectedGm(provider)) {
+        const answer = await runConnectedGmChat(`${systemPrompt}\n\n${userPrompt}`, provider);
+        if (!answer.ok) { return { success: false, error: 'GM' }; }
+        reply = answer.text;
+    } else if (provider === 'ollama' || provider === 'koboldcpp' || provider === 'openrouter') {
+        reply = await generateText(systemPrompt, userPrompt, { temperature: 0.7, maxTokens: 800 });
+        if (!reply) { noteGmFailure('unknown'); return { success: false, error: 'GM' }; }
+    } else {
+        noteGmFailure(currentGmStatus().state === 'unset' ? 'unset' : 'cannot');
+        return { success: false, error: 'GM' };
+    }
+    const parsed = readQuickstartReply(reply);
+    if (!parsed) { noteGmFailure('reply'); return { success: false, error: 'GM' }; }
+
+    // Up to here nothing in the folder was touched. The answer took a while: is it still the same adventure?
+    const release = hooks.hold ? hooks.hold(ws) : () => {};
+    if (!release) { noteGmFailure('busy'); return { success: false, error: 'GM' }; }
     try {
-        const provider = getGmProvider();
-        let rawResponse: string | null;
-        if (isConnectedGm(provider)) {
-            const reply = await runConnectedGmChat(`${systemPrompt}\n\n${userPrompt}`, provider);
-            // The chosen GM did not answer: nothing has been replaced yet, so stop here.
-            if (!reply.ok) { return { success: false, error: 'GM' }; }
-            rawResponse = reply.text;
-        } else {
-            rawResponse = await generateText(systemPrompt, userPrompt, { temperature: 0.7, maxTokens: 800 });
+        if (getWorkspacePath() !== ws || adventureIn(ws).mark !== before.mark) {
+            noteGmFailure('changed');
+            return { success: false, error: 'GM' };
         }
-        if (rawResponse) {
-            const cleaned = rawResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-            parsed = JSON.parse(cleaned);
-        }
-    } catch (e) {
-        console.error('Quickstart LLM Parse Error:', e);
-    }
+        hooks.beforeReplace?.();
+        resetGmBridgeSessions();
+        return await buildAdventure(ws, parsed, characterPath, scenarioPath);
+    } finally { release(); }
+}
 
-    if (!parsed) {
-        // Fallback
-        parsed = {
-            theme: "custom",
-            seed: userPrompt,
-            characterName: t('extension.quickstart.hero'),
-            characterDescription: userPrompt,
-            scenarioTitle: t('extension.quickstart.title'),
-            scenarioObjective: userPrompt
-        };
-    }
-
+async function buildAdventure(ws: string, parsed: QuickstartIdea, characterPath: string, scenarioPath: string): Promise<QuickstartResult> {
     // Resolve an interrupted old-world move before replacing any campaign files.
     try { recoverWaterNavigation(ws); }
     catch (error) { return { success: false, error: String(error) }; }

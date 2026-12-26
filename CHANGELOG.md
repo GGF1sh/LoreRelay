@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- The roads of a newly made world no longer form a large ring around an empty middle. The number of roads is the same, and every region can still be reached. Worlds already made are not changed; a world number may give some different roads than in 2.0.0.
+
 ## [2.0.0] - 2026-12-26
 
 The screen is made anew: open it, and the story is there to read. Saves and settings from 1.x are read as they are.

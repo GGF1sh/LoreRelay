@@ -9,10 +9,13 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+The screen is made anew: open it, and the story is there to read. Saves and settings from 1.x are read as they are.
+
 ### Added
 - **Two looks**, Night Harbor (dark) and Book Page (paper and a serif face), switched from the rail or the settings menu and remembered. In high contrast the colours of VS Code are used.
 - The panel left open beside the story is open again next time.
-
 - **A start screen.** An adventure under way is at the top with its last line; the first time, a sample to play at once. Below: a new adventure (say it in one line, answer questions, from a map, from a card), talking with a character, samples. The panels and the input appear when the story does.
 - **Told once:** the first time a story opens, a short note above it says what the buttons beside it hold. It goes away when answered or when one of them is used.
 - **The samples speak your language.** All bundled samples have their words in Japanese, English and both kinds of Chinese.

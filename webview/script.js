@@ -13479,16 +13479,19 @@ function buildWorldGenForm() {
 
     const title = document.createElement('div');
     title.className = 'world-gen-title';
-    title.innerHTML = T('webview.world.forgeTitle');
+    // Built before the locale bundle arrives: data-i18n lets applyI18n() fill the words in later.
+    title.dataset.i18n = 'webview.world.forgeTitle';
+    title.textContent = T('webview.world.forgeTitle');
     card.appendChild(title);
 
     const desc = document.createElement('div');
     desc.className = 'world-gen-desc';
+    desc.dataset.i18n = 'webview.world.forgeDesc';
     desc.textContent = T('webview.world.forgeDesc');
     card.appendChild(desc);
 
     // Rows
-    card.appendChild(makeFormRow(T('webview.world.forgeSeed'), makeTextInput('world-gen-seed', 'e.g. lost-catacombs')));
+    card.appendChild(makeFormRow('webview.world.forgeSeed', makeTextInput('world-gen-seed', 'e.g. lost-catacombs')));
 
     const themeSelect = document.createElement('select');
     themeSelect.id = 'world-gen-theme';
@@ -13499,17 +13502,17 @@ function buildWorldGenForm() {
         opt.textContent = t.charAt(0).toUpperCase() + t.slice(1).replace('-', ' ');
         themeSelect.appendChild(opt);
     }
-    card.appendChild(makeFormRow(T('webview.world.forgeTheme'), themeSelect));
+    card.appendChild(makeFormRow('webview.world.forgeTheme', themeSelect));
 
-    card.appendChild(makeFormRow(T('webview.world.forgeRegions'), makeNumberInput('world-gen-regions', 3, 12, 5)));
-    card.appendChild(makeFormRow(T('webview.world.forgeFactions'), makeNumberInput('world-gen-factions', 2, 6, 3)));
-    card.appendChild(makeFormRow(T('webview.world.forgeNpcs'), makeNumberInput('world-gen-npcs', 2, 20, 6)));
+    card.appendChild(makeFormRow('webview.world.forgeRegions', makeNumberInput('world-gen-regions', 3, 12, 5)));
+    card.appendChild(makeFormRow('webview.world.forgeFactions', makeNumberInput('world-gen-factions', 2, 6, 3)));
+    card.appendChild(makeFormRow('webview.world.forgeNpcs', makeNumberInput('world-gen-npcs', 2, 20, 6)));
 
     // Generate button
     const btn = document.createElement('button');
     btn.id = 'world-gen-btn';
     btn.className = 'world-gen-btn';
-    btn.innerHTML = `<span>${T('webview.world.forgeBtn')}</span>`;
+    btn.innerHTML = `<span data-i18n="webview.world.forgeBtn">${T('webview.world.forgeBtn')}</span>`;
     btn.addEventListener('click', () => {
         const rawSeed = document.getElementById('world-gen-seed')?.value?.trim() || '';
         const seed = rawSeed.slice(0, 64);
@@ -13526,12 +13529,13 @@ function buildWorldGenForm() {
     card.appendChild(btn);
 }
 
-function makeFormRow(label, input) {
+function makeFormRow(labelKey, input) {
     const row = document.createElement('div');
     row.className = 'world-gen-row';
     const lbl = document.createElement('label');
     lbl.className = 'world-gen-label';
-    lbl.textContent = label;
+    lbl.dataset.i18n = labelKey;
+    lbl.textContent = T(labelKey);
     row.appendChild(lbl);
     row.appendChild(input);
     return row;
@@ -13564,10 +13568,10 @@ function setWorldGenBusy(busy) {
     if (busy) {
         btn.classList.add('generating');
         btn.classList.remove('failed');
-        btn.innerHTML = `<span>${T('webview.world.worldGenBusy')}</span>`;
+        btn.innerHTML = `<span data-i18n="webview.world.worldGenBusy">${T('webview.world.worldGenBusy')}</span>`;
     } else {
         btn.classList.remove('generating');
-        btn.innerHTML = `<span>${T('webview.world.forgeBtn')}</span>`;
+        btn.innerHTML = `<span data-i18n="webview.world.forgeBtn">${T('webview.world.forgeBtn')}</span>`;
     }
 }
 
@@ -13607,7 +13611,7 @@ function setWorldSceneImageBusy(busy, failed = false) {
     }
     btn.disabled = busy;
     if (busy) {
-        btn.innerHTML = `<span>${T('webview.world.worldGenBusy')}</span>`;
+        btn.innerHTML = `<span data-i18n="webview.world.worldGenBusy">${T('webview.world.worldGenBusy')}</span>`;
     } else if (failed) {
         btn.innerHTML = `<span>${T('webview.world.sceneImageFailed')}</span>`;
     } else {

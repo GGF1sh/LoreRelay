@@ -6,12 +6,13 @@ Bundled files for trying LoreRelay **World Map** without generating a world from
 |:---|:---|
 | `world_forge.json` | 2 regions with `x` / `y` / `biome` (underground) + locations |
 | `world_state.json` | Sample runtime state (`currentLocationId`, factions) |
+| `game_rules.json` | Turns the world map on when the pack is loaded |
 | `world_map.layout.png` | Pre-rendered ControlNet layout (no ComfyUI required for Parchment preview) |
 
 ## Quick try (no ComfyUI)
 
 1. `LoreRelay: Load Scenario Pack` → this folder
-2. Game Rules → enable **World Forge**
+2. The pack's `game_rules.json` turns **World Forge** on
 3. Open **World** tab → switch **Parchment**
 4. You should see `world_map.layout.png` with location pins (📍). Full parchment art needs step 2 below.
 

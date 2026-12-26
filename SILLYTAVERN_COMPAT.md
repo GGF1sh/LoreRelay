@@ -4,28 +4,38 @@ LoreRelay は SillyTavern（ST）の **キャラクターカード** と **World
 
 ---
 
-## Quick Start for SillyTavern Users
+## 始め方
 
-SillyTavern を導入済みの方なら、以下の 3 ステップで環境を構築できます。
+1. LoreRelay を入れた VS Code で、空のフォルダを開きます。はじめの画面が出ます。
+2. 「GMを選ぶ」で、つなぐ AI を選びます。
+3. カードの使い方を選びます。
+   - **そのキャラと話す:** 「キャラと話す」→「1対1で話す」。カードを選ぶと、最初の台詞から始まります。台詞が何通りかあるカードでは、選ぶ画面が出ます。
+   - **そのキャラになって冒険する:** 「新しい冒険を始める」→「カードから始める」。カードの人物が主人公になります。
 
-1. **拡張機能のインストール**
-   配布パッケージ内の `install_vscode_extension.bat` をダブルクリックして、VSCode に LoreRelay をインストールします。
-2. **キャラカード / ロアブックのインポート**
-   VSCode で空のゲーム用フォルダを開き、`Ctrl+Shift+P` → **`LoreRelay: Import SillyTavern Character`** を実行します。お手持ちの ST 用 `.png` や `.json` を選択するだけで、即座に取り込まれます。
-   （同様に **`Import SillyTavern Lorebook`** で世界観も取り込めます。）
-3. **ゲーム開始**
-   コマンド **`LoreRelay: Open UI`** でゲーム画面を開き、あとは Antigravity 等の GM に指示を渡すだけ。
-   ※ 既存の API キー（OpenRouter 等）を使う場合は、設定画面からキーを入力して手動コピペで遊ぶことも可能です。
+カードの中で自分の名前を呼ぶところ（`{{user}}`）があると、最初に一度だけ呼び名を聞きます。
 
 ---
 
 ## 取り込めるもの
 
-| ST 資産 | 当プロジェクトでの扱い |
+| SillyTavern のもの | LoreRelay での扱い |
 |:---|:---|
-| キャラカード（`.png` / `.json`） | `characters/<id>.json`（Character Profile） |
-| World Info / Lorebook | ワークスペース直下 `lorebook.json` |
-| 立ち絵 PNG | `portrait` フィールド（カード PNG 自体を参照可） |
+| キャラカード（PNG / JSON、V1・V2・V3） | `characters/<id>.json`。カードの項目は全部残します |
+| カードの中の世界設定（`character_book`） | そのキャラと話すとき、またはそのキャラが冒険の仲間・主人公のときに使います |
+| 世界設定（World Info の JSON） | ロアブック（`lorebook.json`）に足します |
+| カードの絵 | 顔の絵として使います |
+
+### カードの項目の使われ方
+
+| 項目 | 一対一で話す | 冒険の仲間 | 冒険の主人公 |
+|:---|:---|:---|:---|
+| 説明・性格・シナリオ・台詞の例 | 使う | 使う | 使う |
+| 最初の台詞 | 会話の始まりに出る | 話し方の参考 | 使わない |
+| `system_prompt` | 演じ方の希望として渡す | 使う | 使わない |
+| `post_history_instructions` | 演じ方の希望として渡す | 使わない | 使わない |
+
+- `{{char}}` `{{user}}` `<BOT>` `<USER>` は名前に置き換えます。`{{random:…}}` `{{pick:…}}` はいつも最初の候補になります。それ以外のマクロは、書かれたまま残ります。
+- 世界設定は、書かれた言葉が最近の会話に出ると使います。「常に使う（constant）」の項目は、言葉を待たずに使います。一度に渡す件数には上限があります。
 
 ## 今後取り込むと強い ST 由来の機能候補
 
@@ -49,34 +59,9 @@ SillyTavern の設定量をそのまま移植するより、LoreRelay では「�
 
 公開リポジトリでは、個人向けデータや個別嗜好の中身は含めず、保存先・インポート形式・ローカル分割の仕組みだけを提供します。
 
-## キャラクターカードのインポート
+## 世界設定（World Info）の取り込み
 
-### VSCode コマンド
-
-`Ctrl+Shift+P` → **LoreRelay: Import SillyTavern Character**
-
-`.json` または `.png`（Embedded `chara`）を選ぶと `characters/` に保存されます。
-
-### CLI
-
-```bash
-python TextAdventureGMSkill/scripts/import_st_card.py "path/to/card.png" \
-  --out-dir ./my-adventure/characters --set-active
-```
-
-`Character Profile` タブで編集・Active 指定できます。GM プロンプトに自動注入されます。
-
-## Lorebook（World Info）のインポート
-
-### VSCode コマンド
-
-**LoreRelay: Import SillyTavern Lorebook** → ST の `world_info.json` 等を選択 → `lorebook.json` をワークスペースに生成。
-
-### CLI
-
-```bash
-python TextAdventureGMSkill/scripts/import_st_lorebook.py world_info.json --out lorebook.json
-```
+設定の「つくる人向け」にある「ロアブック（覚え書き）」を開き、「SillyTavernから足す…」で World Info の JSON を選びます。今あるロアブックの項目は変わりません。同じ項目は二度入りません。`Ctrl+Shift+P` の **LoreRelay: SillyTavern 補足設定(Lorebook)をインポート** でも同じです。
 
 GM ブリッジはプレイヤー行動・直近ナラティブに含まれる **キーワード** でエントリを自動マッチし、プロンプトに `[Lorebook — matched entries]` として付加します。
 
@@ -124,8 +109,11 @@ my-scenario/
 
 ## 対応フォーマット
 
-- ST Character Card v2（`tEXt` / `chara` base64 PNG、JSON `spec: chara_card_v2`）
-- ST World Info（`entries` オブジェクト形式）
+- キャラカード V1 / V2 / V3（PNG の `chara` / `ccv3`、または JSON）。両方あれば V3 を使います
+- Pygmalion などの古い形式の JSON
+- World Info（`entries` がオブジェクトでも配列でも可）
 - 当プロジェクト形式 `text-adventure-lorebook/1.0`
 
-未対応（将来）: V3 専用フィールドの完全互換、ST 拡張機能スクリプトの直接実行、Swipe 分岐。
+書き出し: キャラ作成画面から、V2 または V3 のカード（PNG）として書き出せます。
+
+未対応: `.charx`、WebP のカード、拡張機能のスクリプト、V3 の装飾（`@@` で始まる指定）、世界設定の挿入位置・深さ・確率・再帰、Swipe 分岐。

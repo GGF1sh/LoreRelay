@@ -2,11 +2,14 @@
 
 import type { CharacterProfile } from './types/Character';
 import type { ParlorSession } from './parlorSessionCore';
+import type { CardNames } from './characterCardCore';
 import {
     assembleParlorUserPrompt,
     buildParlorCharacterContext,
     buildParlorLoreContext,
     formatParlorHistory,
+    parlorCardRoom,
+    parlorLoreChars,
     truncateParlorHistoryLines,
 } from './parlorPromptBuilderCore';
 
@@ -18,6 +21,8 @@ export interface InWorldPromptContextInput {
     personaContext?: string;
     loreSnippets?: string[];
     worldContext?: string;
+    names?: CardNames;
+    maxPromptChars?: number;
 }
 
 export interface InWorldContextSource {
@@ -185,16 +190,20 @@ export function buildInWorldContextBlock(source: InWorldContextSource): string {
 
 export function buildInWorldUserPrompt(input: InWorldPromptContextInput): string {
     const history = formatParlorHistory(input.session.messages.slice(-40), input.character.name || 'Character');
+    const systemRules = buildInWorldSystemRules(input.locale);
+    // Lore and world share one block, so the lore must leave room for where they are.
+    const loreChars = Math.floor(parlorLoreChars(input.maxPromptChars) * (input.worldContext ? 0.16 : 1));
     const parts = {
-        systemRules: buildInWorldSystemRules(input.locale),
-        characterContext: buildParlorCharacterContext(input.character),
+        systemRules,
+        characterContext: buildParlorCharacterContext(
+            input.character, input.names, parlorCardRoom(systemRules, input.userMessage, input.locale, input.maxPromptChars)),
         personaContext: input.personaContext || '',
         loreContext: [
+            buildParlorLoreContext(input.loreSnippets, loreChars),
             input.worldContext || '',
-            buildParlorLoreContext(input.loreSnippets),
         ].filter(Boolean).join('\n\n'),
         historyContext: truncateParlorHistoryLines(history, 4_000),
         userMessage: input.userMessage,
     };
-    return assembleParlorUserPrompt(parts, input.locale);
+    return assembleParlorUserPrompt(parts, input.locale, input.maxPromptChars);
 }

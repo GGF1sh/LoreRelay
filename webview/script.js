@@ -874,7 +874,7 @@ function findGalleryIndexByImagePath(imagePath) {
     if (state.answers.protagonistMode === 'manual') {
       window.openCharacterCreator?.(null);
     } else if (state.answers.protagonistMode === 'sillytavern') {
-      vscode.postMessage({ type: 'importTavernCard' });
+      vscode.postMessage({ type: 'importTavernCard', hero: true });
     }
   }
 
@@ -3526,7 +3526,9 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   const $set = (id, val) => { const el = $(`cc-${id}`); if (el) el.value = val ?? ''; };
 
   // ── Open / Close ───────────────────────────────────────────────────────
-  function openCreator(charData) {
+  function openCreator(profile) {
+    // What a card says beside the description is kept under stSource.
+    const charData = profile ? { ...profile.stSource, char_version: profile.stSource?.character_version, ...profile } : profile;
     const modal = $('char-creator-modal');
     const backdrop = $('char-creator-backdrop');
     if (!modal || !backdrop) return;
@@ -6949,11 +6951,20 @@ window.addEventListener('DOMContentLoaded', () => {
     if (saveBtn) {
         saveBtn.addEventListener('click', () => saveLorebook());
     }
+    document.getElementById('lorebook-import-btn')?.addEventListener('click', () => vscode.postMessage({ type: 'importStLorebook' }));
 
     window.addEventListener('message', (event) => {
         const message = event.data;
         if (message.type === 'lorebookList') {
             lorebookWriteFile = message.writeFile || 'lorebook.json';
+            if (lorebookDirty && message.addedIds) {
+                // Added from a file while there are changes here: keep the changes and show the new entries too.
+                if (lorebookEditingId) { readFormIntoEntry(lorebookEditingId); }
+                const here = new Set(lorebookEntries.map((e) => e.id));
+                lorebookEntries.push(...message.entries.filter((e) => message.addedIds.includes(e.id) && !here.has(e.id)).map(cloneEntry));
+                renderLorebookList({ entries: lorebookEntries, writeFile: lorebookWriteFile });
+                return;
+            }
             lorebookEntries = (message.entries || []).map(cloneEntry);
             lorebookDirty = false;
             lorebookEditingId = null;
@@ -6998,6 +7009,8 @@ function updateDirtyBadge() {
         return;
     }
     badge.classList.toggle('hidden', !lorebookDirty);
+    // Entries from a file go into the saved list, so save the changes here first.
+    document.getElementById('lorebook-import-btn')?.toggleAttribute('disabled', lorebookDirty);
 }
 
 function splitKeys(text) {
@@ -32653,7 +32666,7 @@ function initStartHub() {
 
   if (charImportBtn) {
     charImportBtn.addEventListener('click', () => {
-      vscode.postMessage({ type: 'importTavernCard' });
+      vscode.postMessage({ type: 'importTavernCard', hero: true });
     });
   }
 

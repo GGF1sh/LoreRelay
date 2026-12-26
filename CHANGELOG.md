@@ -9,6 +9,20 @@
 
 ## [Unreleased]
 
+### Fixed
+- **SillyTavern cards work as written.** `{{char}}` and `{{user}}` are replaced by the names, in the greeting and in what the AI is told. If a greeting calls the player by name and no name is set, it is asked for once.
+- World Info inside a card is used, in a conversation and in an adventure. Before, it was saved to a file nothing read. Entries marked "constant" are always given.
+- "Start from a card" makes the card the hero the GM knows. Before, the GM was not told about the card at all.
+- Cards kept in `iTXt` or `zTXt` parts of a PNG, JSON with a byte order mark, and cards of older tools can be read. If a PNG has both a V2 and a V3 card, the V3 card is used. A JSON that is not a card is refused.
+- A long card no longer loses its name and description when the prompt is shortened; examples are cut first. Connected GMs get up to 24,000 characters in one-to-one talks (was 12,000).
+- The card's `system_prompt` and `post_history_instructions` are given as acting notes in one-to-one talks.
+- Editing a character keeps the card's World Info, other greetings and portrait, and the full form shows and saves scenario, greeting and examples.
+- Settings › For makers: the lore book, the last reply and the scene plan open from the start screen too. Before, the buttons did nothing there.
+- An exported card has the V2/V3 layout other programs read, with its World Info. Portraits already saved can be used.
+
+### Changed
+- World Info from SillyTavern is added to the lore book (button in the lore book, or the command). Before, it went to a second file that was not read if a lore book existed. Python is no longer needed for this.
+
 ## [2.0.1] - 2026-12-26
 
 Fixes for the world map. Saves and settings are read as they are.

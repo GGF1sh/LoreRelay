@@ -6,6 +6,8 @@ import { getGameStatePath } from './workspacePaths';
 import { loadLorebookForUi } from './lorebookLoader';
 import { loadPlayerPersona } from './persona';
 import { buildParlorPersonaContext } from './personaCore';
+import { cardBookEntries, cardCharName, playerWord, type CardNames } from './characterCardCore';
+import { selectLorebookEntries } from './lorebookMatcher';
 import { loadWorldForgeDocument } from './worldForge';
 import { loadWorldState } from './worldState';
 import type { CharacterProfile } from './types/Character';
@@ -49,17 +51,24 @@ function readGameStateForInWorld(): Record<string, unknown> | undefined {
 export function buildInWorldChatPrompt(
     character: CharacterProfile,
     session: ParlorSession,
-    userMessage: string
+    userMessage: string,
+    maxPromptChars?: number
 ): string {
     const locale = getConfiguredLocale();
     const forge = loadWorldForgeDocument();
     const worldState = loadWorldState() as unknown as Record<string, unknown> | undefined;
     const gameState = readGameStateForInWorld();
     const worldContext = buildInWorldContextBlock({ forge, worldState, gameState });
-    const hint = `${userMessage}\n${character.name}\n${worldContext}`;
-    const loreLabels = getTriggeredLoreLabels(hint, 5);
-    const loreSnippets = loreLabelsToSnippets(loreLabels);
+    const recent = session.messages.slice(-4).map((message) => message.content).join('\n');
+    const hint = `${userMessage}\n${character.name}\n${recent}\n${worldContext}`;
+    const loreLabels = getTriggeredLoreLabels(hint, 5, false);
     const persona = loadPlayerPersona();
+    const names: CardNames = { char: cardCharName(character), user: persona.name || playerWord(locale) };
+    // What the card itself says comes before the general lorebook.
+    const loreSnippets = [
+        ...selectLorebookEntries(cardBookEntries(character, names), hint, 8).map((entry) => entry.content ?? ''),
+        ...loreLabelsToSnippets(loreLabels),
+    ];
     const personaContext = buildParlorPersonaContext(persona, locale);
     return buildInWorldUserPrompt({
         locale,
@@ -69,5 +78,7 @@ export function buildInWorldChatPrompt(
         personaContext,
         loreSnippets,
         worldContext,
+        names,
+        maxPromptChars,
     });
 }

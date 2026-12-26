@@ -25,6 +25,23 @@ function crc32(buffer: Buffer): number {
     return (crc ^ 0xffffffff) >>> 0;
 }
 
+/** The same picture without its text chunks of these names, so that a card written into it is the only one. */
+export function removePngText(pngBuffer: Buffer, keywords: readonly string[]): Buffer {
+    const parts = [pngBuffer.subarray(0, 8)];
+    let offset = 8;
+    while (offset + 12 <= pngBuffer.length) {
+        const end = offset + 12 + pngBuffer.readUInt32BE(offset);
+        if (end > pngBuffer.length) { break; }
+        const type = pngBuffer.toString('latin1', offset + 4, offset + 8);
+        const keyword = pngBuffer.toString('latin1', offset + 8, end - 4).split('\0', 1)[0];
+        if (!['tEXt', 'zTXt', 'iTXt'].includes(type) || !keywords.includes(keyword)) {
+            parts.push(pngBuffer.subarray(offset, end));
+        }
+        offset = end;
+    }
+    return Buffer.concat([...parts, pngBuffer.subarray(offset)]);
+}
+
 /**
  * Injects a tEXt chunk into a PNG buffer.
  * @param pngBuffer Original PNG buffer

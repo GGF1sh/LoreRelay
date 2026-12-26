@@ -9,6 +9,8 @@ import {
 import { loadLorebookForUi } from './lorebookLoader';
 import { loadPlayerPersona } from './persona';
 import { buildParlorPersonaContext } from './personaCore';
+import { cardBookEntries, cardCharName, playerWord, type CardNames } from './characterCardCore';
+import { selectLorebookEntries } from './lorebookMatcher';
 
 function loreLabelsToSnippets(labels: string[]): string[] {
     const book = loadLorebookForUi(true);
@@ -25,13 +27,21 @@ function loreLabelsToSnippets(labels: string[]): string[] {
 export function buildParlorUserPrompt(
     character: CharacterProfile,
     session: ParlorSession,
-    userMessage: string
+    userMessage: string,
+    maxPromptChars?: number
 ): string {
     const locale = getConfiguredLocale();
-    const hint = `${userMessage}\n${character.name}`;
-    const loreLabels = getTriggeredLoreLabels(hint, 5);
-    const loreSnippets = loreLabelsToSnippets(loreLabels);
+    // The last few lines count too: the subject is often named only once.
+    const recent = session.messages.slice(-4).map((message) => message.content).join('\n');
+    const hint = `${userMessage}\n${character.name}\n${recent}`;
+    const loreLabels = getTriggeredLoreLabels(hint, 5, false);
     const persona = loadPlayerPersona();
+    const names: CardNames = { char: cardCharName(character), user: persona.name || playerWord(locale) };
+    // What the card itself says comes before the general lorebook.
+    const loreSnippets = [
+        ...selectLorebookEntries(cardBookEntries(character, names), hint, 8).map((entry) => entry.content ?? ''),
+        ...loreLabelsToSnippets(loreLabels),
+    ];
     const personaContext = buildParlorPersonaContext(persona, locale);
     const parts = buildParlorPromptParts({
         locale,
@@ -40,6 +50,8 @@ export function buildParlorUserPrompt(
         userMessage,
         personaContext,
         loreSnippets,
+        names,
+        maxPromptChars,
     });
-    return assembleParlorUserPrompt(parts, locale);
+    return assembleParlorUserPrompt(parts, locale, maxPromptChars);
 }

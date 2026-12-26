@@ -243,15 +243,35 @@ function persistCharacterImage(charDir: string, id: string, value: unknown, kind
     return dest;
 }
 
+const CARD_FIELDS = [
+    'scenario', 'first_mes', 'mes_example', 'system_prompt', 'post_history_instructions', 'creator', 'creator_notes',
+] as const;
+
+/** Forms send only the fields they show. The rest of the card (World Info, other greetings) stays as it was. */
+function mergeCardSource(saved: CharacterProfile['stSource'], raw: CharacterProfile & Record<string, unknown>): CharacterProfile['stSource'] {
+    const given = raw.stSource && typeof raw.stSource === 'object' && !Array.isArray(raw.stSource) ? raw.stSource : undefined;
+    const merged: Record<string, unknown> = { ...saved, ...given };
+    for (const key of CARD_FIELDS) {
+        const value = raw[key];
+        if (typeof value === 'string' && (value || merged[key] !== undefined)) { merged[key] = value.slice(0, 20_000); }
+    }
+    if (typeof raw.char_version === 'string' && (saved || given)) { merged.character_version = raw.char_version.slice(0, 80); }
+    if (Array.isArray(raw.tags) && (raw.tags.length || merged.tags !== undefined)) {
+        merged.tags = raw.tags.filter((tag): tag is string => typeof tag === 'string').slice(0, 100);
+    }
+    return Object.keys(merged).length ? merged : undefined;
+}
+
 function sanitizeCharacterForSave(character: CharacterProfile): CharacterProfile | undefined {
     const charDir = getCharactersDir();
     if (!charDir || !isValidCharacterId(character.id)) { return undefined; }
     const raw = character as CharacterProfile & Record<string, unknown>;
+    const saved = loadCharacterById(character.id);
     const sanitized: CharacterProfile = {
         id: character.id,
         name: typeof raw.name === 'string' ? raw.name.trim().slice(0, 120) : '',
-        description: typeof raw.description === 'string' ? raw.description.slice(0, 8000) : '',
-        personality: typeof raw.personality === 'string' ? raw.personality.slice(0, 4000) : '',
+        description: typeof raw.description === 'string' ? raw.description.slice(0, 20_000) : '',
+        personality: typeof raw.personality === 'string' ? raw.personality.slice(0, 8000) : '',
         controlledBy: raw.controlledBy === 'player' || raw.controlledBy === 'ai' || raw.controlledBy === 'gm'
             ? raw.controlledBy
             : 'gm'
@@ -266,7 +286,9 @@ function sanitizeCharacterForSave(character: CharacterProfile): CharacterProfile
         if (typeof eq.armor === 'string') { sanitized.equipment.armor = eq.armor.slice(0, 120); }
         if (typeof eq.accessory === 'string') { sanitized.equipment.accessory = eq.accessory.slice(0, 120); }
     }
-    const portrait = persistCharacterImage(charDir, character.id, raw.portrait, 'portrait');
+    // The screen sends back the address it shows the picture under. The file is the one already saved.
+    const shown = (value: unknown): boolean => typeof value === 'string' && /^(?:https?|vscode-[a-z-]+):/i.test(value);
+    const portrait = shown(raw.portrait) ? saved?.portrait : persistCharacterImage(charDir, character.id, raw.portrait, 'portrait');
     if (portrait) { sanitized.portrait = portrait; }
     if (raw.expressions && typeof raw.expressions === 'object' && !Array.isArray(raw.expressions)) {
         const expressions: Record<string, string> = {};
@@ -274,14 +296,15 @@ function sanitizeCharacterForSave(character: CharacterProfile): CharacterProfile
             const uri = typeof value === 'object' && value !== null && 'uri' in value
                 ? (value as Record<string, unknown>).uri
                 : value;
-            const saved = persistCharacterImage(charDir, character.id, uri, 'expression', key);
-            if (saved) { expressions[key.slice(0, 64)] = saved; }
+            const file = shown(uri) ? saved?.expressions?.[key] : persistCharacterImage(charDir, character.id, uri, 'expression', key);
+            if (file) { expressions[key.slice(0, 64)] = file; }
         }
         if (Object.keys(expressions).length > 0) { sanitized.expressions = expressions; }
+    } else if (saved?.expressions) {
+        sanitized.expressions = saved.expressions; // the small form does not send them
     }
-    if (raw.stSource && typeof raw.stSource === 'object' && !Array.isArray(raw.stSource)) {
-        sanitized.stSource = raw.stSource;
-    }
+    const stSource = mergeCardSource(saved?.stSource, raw);
+    if (stSource) { sanitized.stSource = stSource; }
     return sanitized;
 }
 

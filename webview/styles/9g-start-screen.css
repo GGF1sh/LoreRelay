@@ -1,5 +1,5 @@
 /* The start screen and the notice for a turn that did not come back. Colours come from 9e-story-shell.css. */
-body.start-open #chat-area > :not(#start-hub), body.start-open :is(#status-area, #resizer), body.start-open #shell-rail [data-group] { display: none !important; }
+body.start-open #chat-area > :not(#start-hub), html:not([data-side="maker"]) body.start-open :is(#status-area, #resizer), body.start-open #shell-rail [data-group] { display: none !important; }
 body[data-presentation] #start-hub { display: block; flex: 1 1 auto; box-sizing: border-box; width: 100%; max-width: none; min-height: 0; overflow-y: auto; padding: 48px 28px; background: var(--lk-page); color: var(--lk-ink); font: 14px/1.6 var(--lk-ui); }
 body[data-presentation] #start-hub.hidden { display: none; }
 #start-hub > * { max-width: 640px; margin-left: auto; margin-right: auto; }

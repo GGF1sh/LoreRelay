@@ -14,11 +14,20 @@ window.addEventListener('DOMContentLoaded', () => {
     if (saveBtn) {
         saveBtn.addEventListener('click', () => saveLorebook());
     }
+    document.getElementById('lorebook-import-btn')?.addEventListener('click', () => vscode.postMessage({ type: 'importStLorebook' }));
 
     window.addEventListener('message', (event) => {
         const message = event.data;
         if (message.type === 'lorebookList') {
             lorebookWriteFile = message.writeFile || 'lorebook.json';
+            if (lorebookDirty && message.addedIds) {
+                // Added from a file while there are changes here: keep the changes and show the new entries too.
+                if (lorebookEditingId) { readFormIntoEntry(lorebookEditingId); }
+                const here = new Set(lorebookEntries.map((e) => e.id));
+                lorebookEntries.push(...message.entries.filter((e) => message.addedIds.includes(e.id) && !here.has(e.id)).map(cloneEntry));
+                renderLorebookList({ entries: lorebookEntries, writeFile: lorebookWriteFile });
+                return;
+            }
             lorebookEntries = (message.entries || []).map(cloneEntry);
             lorebookDirty = false;
             lorebookEditingId = null;
@@ -63,6 +72,8 @@ function updateDirtyBadge() {
         return;
     }
     badge.classList.toggle('hidden', !lorebookDirty);
+    // Entries from a file go into the saved list, so save the changes here first.
+    document.getElementById('lorebook-import-btn')?.toggleAttribute('disabled', lorebookDirty);
 }
 
 function splitKeys(text) {

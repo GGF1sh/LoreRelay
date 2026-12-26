@@ -61,7 +61,7 @@ export interface WebviewHandlerDeps {
     generatePortrait(id: string): Promise<void>;
     generateExpression(id: string, expression: string): Promise<void>;
     adaptCharacterToWorld(character: Pick<CharacterProfile, 'name' | 'description' | 'personality' | 'equipment'>): Promise<void>;
-    importTavernCard(): Promise<string | undefined>;
+    importTavernCard(options?: { hero?: boolean }): Promise<string | undefined>;
     addToParty(id: string): void;
     removeFromParty(id: string): void;
     summarizeHistory(): Promise<void>;
@@ -335,6 +335,9 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
         case 'loadLorebook':
             deps.sendLorebookList();
             break;
+        case 'importStLorebook':
+            await vscode.commands.executeCommand('textadventure.importStLorebook');
+            break;
         case 'saveLorebook':
             await deps.handleSaveLorebook(message.entries);
             break;
@@ -535,7 +538,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
             break;
         }
         case 'importTavernCard':
-            await deps.importTavernCard();
+            await deps.importTavernCard(message.hero === true ? { hero: true } : undefined);
             break;
         case 'addToParty':
             if (isValidCharacterId(message.id)) {

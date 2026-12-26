@@ -248,6 +248,21 @@ function matchKey(key: string, text: string, textLower: string, useRegex: boolea
 }
 
 /**
+ * Pinned entries first, then those whose words appear. Many pinned entries do not push out the ones
+ * asked about: half as many may come on top of maxEntries.
+ */
+export function selectLorebookEntries(entries: readonly LorebookEntry[], text: string, maxEntries = 5): LorebookEntry[] {
+    const max = Math.max(1, maxEntries);
+    const enabled = entries.filter((e) => e.enabled !== false);
+    const pinned = enabled.filter((e) => e.pinned === true);
+    const pinnedIds = new Set(pinned.map((e) => e.id).filter(Boolean));
+    const matched = matchEntriesAgainstText(enabled.filter((e) => !e.pinned), text, max)
+        .filter((e) => !e.id || !pinnedIds.has(e.id));
+    const always = pinned.slice(0, max);
+    return [...always, ...matched.slice(0, Math.max(max - always.length, Math.floor(max / 2)))];
+}
+
+/**
  * Match lorebook entries against a context string.
  *
  * Matching rules (ST-compatible MVP):

@@ -16,6 +16,7 @@ import {
     shouldInsertParlorFirstGreeting,
 } from './parlorFirstUseCore';
 import { evaluateParlorCharacterSwitch } from './parlorCharacterSwitchCore';
+import type { CharacterProfile } from './types/Character';
 import { getGameEntryHistory } from './gameStateSync';
 import { isValidCharacterId } from './characterId';
 import { loadExperienceConfig, saveExperienceConfig, isParlorMode, isInWorldMode } from './experience';
@@ -31,7 +32,8 @@ import { appendParlorArchiveRecords } from './parlorArchive';
 import { buildParlorArchiveSummaryDelta, mergeParlorSessionSummary } from './parlorArchiveCore';
 import { buildParlorUserPrompt } from './parlorPromptBuilder';
 import { buildInWorldChatPrompt } from './inWorldPromptBuilder';
-import { sanitizeParlorAssistantReply } from './parlorPromptBuilderCore';
+import { parlorPromptLimit, sanitizeParlorAssistantReply } from './parlorPromptBuilderCore';
+import { cardCharName, cardMentionsUser, expandCardText } from './characterCardCore';
 import {
     appendAndSaveInWorldMessage,
     getOrCreateInWorldSession,
@@ -277,15 +279,9 @@ export async function demoteToParlorMode(
     characterId?: string,
     importHistory = false
 ): Promise<boolean> {
-    const experience = loadExperienceConfig();
-    saveExperienceConfig({
-        profile: 'parlor',
-        campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
-    });
-
-    const ok = await startParlorMode(characterId, { skipProfileSave: true });
+    // Nothing is saved until the start goes through, so there is nothing to undo.
+    const ok = await startParlorMode(characterId);
     if (!ok) {
-        saveExperienceConfig({ profile: 'campaign', campaign: experience.campaign });
         return false;
     }
 
@@ -331,10 +327,34 @@ export async function demoteToParlorMode(
     return true;
 }
 
-export async function startParlorMode(
-    characterId?: string,
-    opts?: { skipProfileSave?: boolean }
-): Promise<boolean> {
+/** A card greets the player by name, so ask for one before the first greeting. Leaving it empty is fine. */
+async function askPlayerName(character: CharacterProfile | undefined): Promise<void> {
+    if (!character || !cardMentionsUser(character.stSource?.first_mes) || loadPlayerPersona().name
+        || loadParlorSession(character.id)?.messages.length) {
+        return;
+    }
+    // A persona from a MOD is only referred to, never copied into this folder.
+    if (loadExperienceConfig().parlor?.activePersonaId?.includes(':')) { return; }
+    const name = (await vscode.window.showInputBox({
+        title: t('extension.st.askNameTitle'),
+        prompt: t('extension.st.askName', { name: character.name }),
+        placeHolder: t('extension.st.you'),
+        ignoreFocusOut: true,
+    }))?.trim();
+    const persona = loadPlayerPersona();
+    if (name && !persona.name) {
+        try {
+            applyParlorPersona({ ...persona, name }, loadExperienceConfig().parlor?.activePersonaId ?? null);
+        } catch (error) {
+            showPersonaError(error);
+        }
+    }
+}
+
+/** Counts what the player opens. A start still waiting for a name gives way to a later choice. */
+let modeChoice = 0;
+
+export async function startParlorMode(characterId?: string): Promise<boolean> {
     const chars = getCharacters();
     const preferred = characterId && isValidCharacterId(characterId) ? characterId : undefined;
     const activeId = resolveParlorActiveCharacterId({
@@ -346,24 +366,27 @@ export async function startParlorMode(
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
         return false;
     }
+    const choice = ++modeChoice;
+    const panel = requirePanel();
+    await askPlayerName(chars.find((c) => c.id === activeId));
+    if (choice !== modeChoice || requirePanel() !== panel) { return false; }
     // Persist active character before session create/render so display + input
     // paths that read active_character.txt stay consistent.
     setActiveCharacter(activeId);
     const conn = loadConnectionProfiles();
-    if (!opts?.skipProfileSave) {
-        const experience = loadExperienceConfig();
-        saveExperienceConfig({
-            profile: 'parlor',
-            activeCharacterId: activeId,
-            connectionProfileId: conn.activeId,
-            campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
-        });
-    } else {
-        saveExperienceConfig({ activeCharacterId: activeId, connectionProfileId: conn.activeId });
-    }
+    const experience = loadExperienceConfig();
+    saveExperienceConfig({
+        profile: 'parlor',
+        activeCharacterId: activeId,
+        connectionProfileId: conn.activeId,
+        campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
+    });
     const character = chars.find((c) => c.id === activeId) || getActiveCharacterProfile();
     let session = loadParlorSession(activeId) || getOrCreateParlorSession(activeId);
-    const firstMes = character?.stSource?.first_mes?.trim();
+    const firstMes = character ? expandCardText(character.stSource?.first_mes, {
+        char: cardCharName(character),
+        user: loadPlayerPersona().name || t('extension.st.you'),
+    }).trim() : undefined;
     if (shouldInsertParlorFirstGreeting(session.messages.length, firstMes)) {
         session = appendAndSaveParlorMessage(session, {
             role: 'assistant',
@@ -433,6 +456,7 @@ export async function startInWorldMode(
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
         return false;
     }
+    modeChoice += 1;
     const conn = loadConnectionProfiles();
     const experience = loadExperienceConfig();
     saveExperienceConfig({
@@ -451,6 +475,7 @@ export async function startInWorldMode(
 }
 
 export async function switchToCampaignMode(): Promise<void> {
+    modeChoice += 1;
     saveExperienceConfig({ profile: 'campaign' });
     sendExperienceProfileToWebview();
 }
@@ -672,7 +697,7 @@ export async function handleParlorPlayerInput(text: string): Promise<void> {
         }, character.name, getConfiguredLocale());
         sendParlorSessionToWebview();
 
-        const prompt = buildParlorUserPrompt(character, session, text);
+        const prompt = buildParlorUserPrompt(character, session, text, parlorPromptLimit(connProfile.provider));
         assertChatModAuthorization(workspaceRoot);
         const result = await invokeParlorByProfile(prompt, connProfile);
         assertChatModAuthorization(workspaceRoot);
@@ -722,8 +747,8 @@ export async function handleInWorldPlayerInput(text: string): Promise<void> {
         }, character.name, getConfiguredLocale());
         sendInWorldSessionToWebview();
 
-        const prompt = buildInWorldChatPrompt(character, session, text);
         const connProfile = getActiveParlorConnectionProfile();
+        const prompt = buildInWorldChatPrompt(character, session, text, parlorPromptLimit(connProfile.provider));
         assertChatModAuthorization(workspaceRoot);
         const result = await invokeParlorByProfile(prompt, connProfile);
         assertChatModAuthorization(workspaceRoot);

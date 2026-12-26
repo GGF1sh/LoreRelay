@@ -874,7 +874,7 @@ function initStartHub() {
 
   if (charImportBtn) {
     charImportBtn.addEventListener('click', () => {
-      vscode.postMessage({ type: 'importTavernCard' });
+      vscode.postMessage({ type: 'importTavernCard', hero: true });
     });
   }
 

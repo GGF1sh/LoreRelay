@@ -112,8 +112,9 @@
 
     const rowText = (row) => row.kind === 'meeting' ? L('met', { name: row.people[0] })
         : row.kind === 'promise' ? L('promise.' + (row.status || 'open'), { name: row.people[0], text: row.texts[0] })
+            : row.kind === 'fight' ? T(['webview', 'techniques', 'ends', row.status].join('.'), { foes: row.texts[0] })
             : row.kind === 'keepsake' ? L(row.gone ? 'gotGone' : 'got', { name: row.texts[0] }) : row.texts.join(' / ');
-    const ICON = { meeting: '👋', promise: '🤝', memory: '💭', contact: '✉️', rumor: '🗣️', change: '🏘️', keepsake: '🎁' };
+    const ICON = { meeting: '👋', promise: '🤝', memory: '💭', contact: '✉️', rumor: '🗣️', change: '🏘️', keepsake: '🎁', fight: '⚔️' };
     function drawRecap() {
         const root = document.getElementById('adventure-recap');
         if (!root) return;

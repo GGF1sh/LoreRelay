@@ -5,6 +5,8 @@ import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
 import { reconcileNarrativeTies } from './narrativeTiesCore';
+import { reconcileNarrativeTechniques } from './techniquesCore';
+import { reconcileNarrativeFight } from './talkFightCore';
 import { archivedEntryTest } from './memoryBank';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
@@ -357,6 +359,8 @@ async function writeRestoredGameState(
     if (current.narrativeWorld) newState.narrativeWorld = reconcileNarrativeWorld(current.narrativeWorld, surviving);
     if (current.narrativeKeepsakes) newState.narrativeKeepsakes = reconcileNarrativeKeepsakes(current.narrativeKeepsakes, surviving);
     if (current.narrativeTies) newState.narrativeTies = reconcileNarrativeTies(current.narrativeTies, surviving);
+    if (current.narrativeTechniques) newState.narrativeTechniques = reconcileNarrativeTechniques(current.narrativeTechniques, surviving);
+    if (current.narrativeFight) newState.narrativeFight = reconcileNarrativeFight(current.narrativeFight, surviving);
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -546,7 +550,7 @@ export function isNarrativeOnly(ws: string): boolean {
     const current = statePath ? readGameStateFromDisk(statePath) : null;
     const narrativeKeys = new Set(['entries', 'status', 'options', 'theme', 'bgm', 'mood', 'sfx',
         'latestImage', 'latestImageDescription', 'background', 'sprite', 'summary', 'gameOver',
-        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies']);
+        'schemaVersion', 'stateRevision', 'runtimeAcceptedTurn', 'narrativeMemory', 'narrativeKnowledge', 'narrativeInitiative', 'narrativeWorld', 'narrativeKeepsakes', 'narrativeTies', 'narrativeTechniques', 'narrativeFight']);
     return current !== null && !Object.keys(current).some(key => !narrativeKeys.has(key))
         && !CHECKPOINT_MUTABLE_LEDGER_FILES.some(file => fs.existsSync(path.join(ws, file)))
         && !['characters', 'settlements'].some(dir => holdsFiles(path.join(ws, dir)));

@@ -1,12 +1,9 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getGmProvider, getWorkspacePath } from './workspacePaths';
-import { generateText } from './llmClient';
-import { runConnectedGmChat } from './gmConnectionHost';
-import { isConnectedGm } from './gmStatusCore';
+import { getWorkspacePath } from './workspacePaths';
+import { askGmOnce, LANGUAGE_NAMES } from './gmOneShot';
 import { noteGmFailure } from './gmStatus';
-import { currentGmStatus } from './gmChooser';
 import { readQuickstartReply, type QuickstartIdea } from './quickstartCore';
 import { getConfiguredLocale, t } from './i18n';
 import { generateAndSaveWorldForge, getDefaultGeneratorInput } from './worldForgeGenerator';
@@ -18,8 +15,6 @@ import { setGameEntryHistoryWithSeenIds, saveHistoryToDisk } from './gameStateSy
 import { publishNewCampaignState } from './campaignStatePublication';
 import { recoverWaterNavigation } from './waterNavigationStore';
 import type { GameEntry } from './types/GameState';
-
-const LANGUAGE = { ja: 'Japanese', en: 'English', 'zh-CN': 'Simplified Chinese', 'zh-TW': 'Traditional Chinese' };
 
 interface QuickstartResult {
     success: boolean;
@@ -73,22 +68,11 @@ Extract and expand this into a structured JSON response with exactly these field
   "scenarioTitle": "A catchy title for the adventure",
   "scenarioObjective": "The immediate goal or starting situation for the player"
 }
-Write every value in ${LANGUAGE[getConfiguredLocale()]}, except "theme".
+Write every value in ${LANGUAGE_NAMES[getConfiguredLocale()]}, except "theme".
 Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
 
-    const provider = getGmProvider();
-    let reply: string | null;
-    if (isConnectedGm(provider)) {
-        const answer = await runConnectedGmChat(`${systemPrompt}\n\n${userPrompt}`, provider);
-        if (!answer.ok) { return { success: false, error: 'GM' }; }
-        reply = answer.text;
-    } else if (provider === 'ollama' || provider === 'koboldcpp' || provider === 'openrouter') {
-        reply = await generateText(systemPrompt, userPrompt, { temperature: 0.7, maxTokens: 800 });
-        if (!reply) { noteGmFailure('unknown'); return { success: false, error: 'GM' }; }
-    } else {
-        noteGmFailure(currentGmStatus().state === 'unset' ? 'unset' : 'cannot');
-        return { success: false, error: 'GM' };
-    }
+    const reply = await askGmOnce(systemPrompt, userPrompt);
+    if (reply === undefined) { return { success: false, error: 'GM' }; }
     const parsed = readQuickstartReply(reply);
     if (!parsed) { noteGmFailure('reply'); return { success: false, error: 'GM' }; }
 

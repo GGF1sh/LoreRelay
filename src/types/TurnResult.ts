@@ -107,6 +107,10 @@ export interface TurnResult {
     keepsake?: unknown;
     /** What two people are to each other, as this reply shows it: [{a, b, tie, quote}]. */
     ties?: unknown;
+    /** A fight that begins ({foes, quote}), or what an action without a technique came to ({act}). The program decides the rest. */
+    fight?: unknown;
+    /** A technique someone learned: {name, look, from, who, quote}. The player decides whether it is learned. */
+    technique?: unknown;
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];

@@ -151,7 +151,7 @@ function page({ parlor = false, locale = 'ja' } = {}) {
 // ----- Nothing was lost -----
 const fields = words(`checkpoint mode steps cfg width height samplerName scheduler positivePrefix positiveSuffix negativePrompt protagonistControl
   controlDialogue controlThought controlBody controlDaily controlRomance controlDecision narrativeLength narrativeDialogue narrativeDensity narrativePace
-  narrativeRepetition narrativeChoices narrativeChapterSummary npcInitiative worldMovesOn keepsakeOffers enableTownView tieReports enableRpgMechanics enableStoryCombat
+  narrativeRepetition narrativeChoices narrativeChapterSummary npcInitiative worldMovesOn keepsakeOffers enableTownView tieReports talkFights enableRpgMechanics enableStoryCombat
   defaultMaxHp defaultMaxMp diceDifficulty skillCommentary backgroundSimulation autoLorebookGrowth enableNpcRegistry enableWorldForge
   enableEmergentSimulation enableFactionReputation enableCampaignKit enableWorldObservatory campaignKitId enableCommerce enableCommerceUi economyProfile
   playerRole enableNpcAgency enableDomainMode enableDomainAudience enableDomainRivals enableDomainMissions enableMassBattle enableGuildMode
@@ -216,9 +216,9 @@ for (const id of [...Object.values(homes).flat(), ...traySide, ...elsewhere]) as
   assert.equal(p.saved(), undefined, 'before the saved rules arrive nothing is written over them');
   p.message({ type: 'gameRules', rules: { enableRpgMechanics: false } });
   p.set('gr-enable-rpg', false);
-  const { protagonistControl, npcInitiative, worldMovesOn, keepsakeOffers, tieReports, enableTownView, ...others } = p.saved().rules;
+  const { protagonistControl, npcInitiative, worldMovesOn, keepsakeOffers, tieReports, talkFights, enableTownView, ...others } = p.saved().rules;
   assert.equal(enableTownView, true, 'towns are shown unless switched off');
-  assert(protagonistControl && npcInitiative && [worldMovesOn, keepsakeOffers, tieReports].every(v => v === false));
+  assert(protagonistControl && npcInitiative && [worldMovesOn, keepsakeOffers, tieReports, talkFights].every(v => v === false));
   const inOld = Object.fromEntries(Object.entries(others).filter(([key]) => !/^(control|narrative)[A-Z]/.test(key)));
   assert.deepEqual({ type: p.saved().type, rules: inOld }, {
     type: 'updateGameRules',

@@ -593,6 +593,16 @@
           "type": "boolean",
           "default": false,
           "description": "GMが返事の中で示した人と人の間柄を記録し、人物相関図に出す。新しい冒険ではtrueを推奨"
+        },
+        "talkFights": {
+          "type": "boolean",
+          "default": false,
+          "description": "物語が戦いになったとき、会話の中で1ターンずつ進める。成否と勝敗はプログラムが決め、GMは物語にする。自分で作った技を使える。新しい冒険ではtrueを推奨"
+        },
+        "techniqueLimitsOff": {
+          "type": "boolean",
+          "default": false,
+          "description": "技の制限解除。傷、休み、相手の数、必ず成功を、技ごとに自由に決められる。最初はfalse"
         }
       },
       "required": []

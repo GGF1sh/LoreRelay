@@ -37,6 +37,10 @@ export interface GameRules {
     enableTownView?: boolean;
     /** The GM reports what people are to each other, for the relationship chart. Off when absent. */
     tieReports?: boolean;
+    /** Fights inside the conversation: the program decides each turn, the GM tells it. */
+    talkFights?: boolean;
+    /** Techniques may be made beyond the usual limits. */
+    techniqueLimitsOff?: boolean;
     protagonistControl?: ControlPreset;
     controlDialogue?: ControlChoice;
     controlThought?: ControlChoice;
@@ -135,6 +139,8 @@ export const DEFAULT_GAME_RULES: GameRules = {
     keepsakeOffers: false,
     enableTownView: true,
     tieReports: false,
+    talkFights: false,
+    techniqueLimitsOff: false,
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
     controlThought: 'inherit',
@@ -361,6 +367,8 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
         keepsakeOffers: asBool(src.keepsakeOffers, base.keepsakeOffers ?? false),
         enableTownView: asBool(src.enableTownView, base.enableTownView ?? true),
         tieReports: asBool(src.tieReports, base.tieReports ?? false),
+        talkFights: asBool(src.talkFights, base.talkFights ?? false),
+        techniqueLimitsOff: asBool(src.techniqueLimitsOff, base.techniqueLimitsOff ?? false),
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),
         defaultMaxHp: clampInt(src.defaultMaxHp, 1, 99999, base.defaultMaxHp),

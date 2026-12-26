@@ -55,7 +55,8 @@
         worldMovesOn: document.getElementById('gr-world-moves-on'),
         keepsakeOffers: document.getElementById('gr-keepsake-offers'),
         enableTownView: document.getElementById('gr-town-view'),
-        tieReports: document.getElementById('gr-tie-reports')
+        tieReports: document.getElementById('gr-tie-reports'),
+        talkFights: document.getElementById('gr-talk-fights')
     };
     const controlKeys = ['protagonistControl', 'controlDialogue', 'controlThought', 'controlBody', 'controlDaily', 'controlRomance', 'controlDecision', 'narrativeLength', 'narrativeDialogue', 'narrativeDensity', 'narrativePace', 'narrativeRepetition', 'narrativeChoices', 'narrativeChapterSummary', 'npcInitiative'];
     const controlFallback = { protagonistControl: 'legacy', npcInitiative: 'off' };
@@ -74,6 +75,7 @@
         if (inputs.keepsakeOffers) inputs.keepsakeOffers.checked = rules?.keepsakeOffers === true;
         if (inputs.enableTownView) inputs.enableTownView.checked = rules?.enableTownView !== false;
         if (inputs.tieReports) inputs.tieReports.checked = rules?.tieReports === true;
+        if (inputs.talkFights) inputs.talkFights.checked = rules?.talkFights === true;
         controlReady = true;
     }
 
@@ -160,6 +162,7 @@
             if (inputs.keepsakeOffers) rules.keepsakeOffers = inputs.keepsakeOffers.checked;
             if (inputs.enableTownView) rules.enableTownView = inputs.enableTownView.checked;
             if (inputs.tieReports) rules.tieReports = inputs.tieReports.checked;
+            if (inputs.talkFights) rules.talkFights = inputs.talkFights.checked;
         }
         vscode.postMessage({ type: 'updateGameRules', rules });
         notifySave();

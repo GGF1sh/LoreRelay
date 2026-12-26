@@ -45,6 +45,8 @@ import { narrativeGuidance } from './protagonistControlCore';
 import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { formatKeepsakePrompt } from './narrativeKeepsakesCore';
 import { formatTiePrompt } from './narrativeTiesCore';
+import { formatFightPrompt } from './talkFightCore';
+import { fightContext } from './talkFightHost';
 import { peopleContext } from './narrativePeopleHost';
 import { formatWorldOffer, formatWorldTime, offerWorld, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { privateInputRule } from './utteranceScopeCore';
@@ -1149,10 +1151,15 @@ function buildTiePromptText(playerAction: string): string {
     return formatTiePrompt(readGameStateForPrompt() ?? {}, playerAction, { on: true, history: historyForSecrets() as InitiativeContext['history'], people: peopleContext() });
 }
 
+/** When a fight begins, or how the turn in hand has been decided. */
+function buildFightPromptText(playerAction: string): string {
+    return loadGameRules().talkFights === true ? formatFightPrompt(readGameStateForPrompt() ?? {}, playerAction, fightContext()) : '';
+}
+
 function buildNarrativeTimePromptContext(playerAction: string): string {
     const rules = loadGameRules();
     const block = buildNarrativeTimePromptBlock({ emergentSimulation: rules.enableEmergentSimulation });
-    return [block, buildWorldTimePromptText(), buildKeepsakePromptText(playerAction), buildTiePromptText(playerAction)].filter(Boolean).join('\n\n');
+    return [block, buildWorldTimePromptText(), buildKeepsakePromptText(playerAction), buildTiePromptText(playerAction), buildFightPromptText(playerAction)].filter(Boolean).join('\n\n');
 }
 
 function buildDomainPromptContextForGm(playerAction: string): string {

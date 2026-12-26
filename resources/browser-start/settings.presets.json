@@ -18,7 +18,8 @@
       "npcInitiative": "subtle",
       "worldMovesOn": true,
       "keepsakeOffers": true,
-      "tieReports": true
+      "tieReports": true,
+      "talkFights": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "compact",
@@ -47,7 +48,8 @@
       "npcInitiative": "subtle",
       "worldMovesOn": true,
       "keepsakeOffers": true,
-      "tieReports": true
+      "tieReports": true,
+      "talkFights": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "balanced"
@@ -72,7 +74,8 @@
       "npcInitiative": "subtle",
       "worldMovesOn": true,
       "keepsakeOffers": true,
-      "tieReports": true
+      "tieReports": true,
+      "talkFights": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto",
@@ -98,7 +101,8 @@
       "npcInitiative": "subtle",
       "worldMovesOn": true,
       "keepsakeOffers": true,
-      "tieReports": true
+      "tieReports": true,
+      "talkFights": true
     },
     "settings": {
       "textAdventure.promptBudget.mode": "auto"

@@ -3,7 +3,7 @@
 import { narrativeEntries, type NarrativeRecord } from './narrativeMemoryCore';
 import { evidenceText, reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import type { InitiativeContext } from './narrativeInitiativeCore';
-import { buildRecap, type RecapKind } from './narrativeRecapCore';
+import { buildRecap, type RecapKind, type RecapRow } from './narrativeRecapCore';
 import { knownPeople, personResolver, type KnownPerson, type PeopleContext, type PersonRef } from './narrativePeopleCore';
 import { pairOf, reconcileNarrativeTies, type TieTone } from './narrativeTiesCore';
 
@@ -17,7 +17,7 @@ export interface ChartRow {
     entryId: string;
     text: string;
     day?: number;
-    status?: NarrativeRecord['status'];
+    status?: RecapRow['status'];
     private?: true;
     gone?: true;
 }

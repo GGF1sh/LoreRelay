@@ -31,6 +31,9 @@ import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
 import { recordKeepsakeReport } from './narrativeKeepsakesCore';
 import { recordTieReport, type TieContext } from './narrativeTiesCore';
+import { recordTechniqueReport } from './techniquesCore';
+import { recordFightReport, type FightContext } from './talkFightCore';
+import { fightContext } from './talkFightHost';
 import { peopleContext } from './narrativePeopleHost';
 import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
@@ -139,6 +142,24 @@ function tieContextForTurn(report: unknown): TieContext {
         return report && loadGameRules().tieReports ? { on: true, history: messageLogForTurn(), people: peopleContext() } : { on: false };
     } catch (e) {
         console.error('[statePatch] Ties skipped', e);
+        return { on: false };
+    }
+}
+
+/** Read before the turn changes anything, as the GM was told the outcome under these conditions. */
+function fightContextForTurn(): FightContext {
+    try { return fightContext(); }
+    catch (e) {
+        console.error('[statePatch] Fight skipped', e);
+        return { on: false };
+    }
+}
+
+/** Without the log nobody can tell whether a technique was learned in secret, so none is offered. */
+function techniqueContextForTurn(report: unknown, on: boolean): Parameters<typeof recordTechniqueReport>[4] {
+    try { return report && on ? { on: true, history: messageLogForTurn() } : { on: false }; }
+    catch (e) {
+        console.error('[statePatch] Technique skipped', e);
         return { on: false };
     }
 }
@@ -792,10 +813,10 @@ export function processTurnResult(
             ? state.narrativeKnowledge
             : undefined;
         // The offer was made from these. Later steps replace or extend them.
-        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, narrativeTies: state.narrativeTies, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
+        const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, narrativeTies: state.narrativeTies, narrativeTechniques: state.narrativeTechniques, narrativeFight: state.narrativeFight, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
             narrativeKnowledge: state.narrativeKnowledge, world: state.world,
             entries: Array.isArray(state.entries) ? [...state.entries] : [] };
-        const initiativeContext = initiativeContextForTurn();
+        const initiativeContext = initiativeContextForTurn(), fights = fightContextForTurn();
         const worldTime = worldTimeContextForTurn(initiativeContext);
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
@@ -947,6 +968,12 @@ export function processTurnResult(
         const ties = recordTieReport(beforeInitiative, commitState, turnResult.ties, turnResult.turnId, tieContextForTurn(turnResult.ties));
         if (ties) commitState.narrativeTies = ties;
         else delete commitState.narrativeTies;
+        const techniques = recordTechniqueReport(beforeInitiative, commitState, turnResult.technique, turnResult.turnId, techniqueContextForTurn(turnResult.technique, fights.on));
+        if (techniques) commitState.narrativeTechniques = techniques;
+        else delete commitState.narrativeTechniques;
+        const fight = recordFightReport(beforeInitiative, commitState, turnResult.fight, turnResult.turnId, playerAction, fights);
+        if (fight) commitState.narrativeFight = fight;
+        else delete commitState.narrativeFight;
         const schemaErrors = validateGameState(commitState);
         if (schemaErrors.length > 0) {
             console.error(`[statePatch] Validation failed after turn: ${schemaErrors.join('; ')}`);

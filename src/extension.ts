@@ -2,6 +2,7 @@ import { handleWaterNavigation } from './waterNavigationHost';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
 import { handleKeepsakes } from './narrativeKeepsakesHost';
+import { handleTechniques } from './techniquesHost';
 import { handleChart } from './narrativeChartHost';
 import { handleNarrativeMemory } from './narrativeMemoryHost';
 import { handleWorldMapAsset } from './cartographyAssetHost';
@@ -415,6 +416,11 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     }
     if (message.type === 'keepsakes') {
         await handleKeepsakes(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed);
+        return;
+    }
+    if (message.type === 'techniques') {
+        await handleTechniques(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed,
+            () => quickstartRunning || activeGameplayRequestCount > 0);
         return;
     }
     if (message.type === 'relationChart') {

@@ -5,9 +5,10 @@ import { evidenceText } from './narrativeKnowledgeCore';
 import { looseText, reconcileNarrativeInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { openExchanges, reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
+import { fightEnd, reconcileNarrativeFight, type FightEnd } from './talkFightCore';
 import { isMeeting } from './narrativePeopleCore';
 
-export type RecapKind = 'meeting' | 'promise' | 'memory' | 'contact' | 'rumor' | 'change' | 'keepsake';
+export type RecapKind = 'meeting' | 'promise' | 'memory' | 'contact' | 'rumor' | 'change' | 'keepsake' | 'fight';
 export interface RecapRow {
     kind: RecapKind;
     /** The message to open. */
@@ -16,7 +17,7 @@ export interface RecapRow {
     people: string[];
     /** Who they are, in the same order. Absent when only the name is known. */
     ids?: string[];
-    status?: NarrativeRecord['status'];
+    status?: NarrativeRecord['status'] | FightEnd;
     private?: true;
     gone?: true;
 }
@@ -35,7 +36,7 @@ export interface RecapOptions {
     locationOf?: ReadonlyMap<string, string>;
 }
 
-const ORDER: RecapKind[] = ['meeting', 'contact', 'rumor', 'change', 'memory', 'promise', 'keepsake'];
+const ORDER: RecapKind[] = ['meeting', 'contact', 'rumor', 'change', 'memory', 'promise', 'keepsake', 'fight'];
 
 export function buildRecap(state: Record<string, any>, options: RecapOptions = {}): RecapSection[] {
     const entries = narrativeEntries(state), at = new Map(entries.map((e, i) => [e.id, i]));
@@ -79,6 +80,10 @@ export function buildRecap(state: Record<string, any>, options: RecapOptions = {
     }
     for (const k of reconcileNarrativeKeepsakes(state.narrativeKeepsakes, entries).items) {
         if (k.state === 'kept') rows.push({ kind: 'keepsake', entryId: k.turnId, texts: [k.name], people: k.from ? [k.from] : [], ...(k.gone ? { gone: true as const } : {}) });
+    }
+    for (const f of reconcileNarrativeFight(state.narrativeFight, entries).fights) {
+        const end = fightEnd(f), last = f.turns[f.turns.length - 1];
+        if (end) rows.push({ kind: 'fight', entryId: last?.turnId ?? f.leftAt ?? f.turnId, texts: [f.foes.map(x => x.name).join('・')], people: [], status: end });
     }
 
     const isOpen = openExchanges(state, options.history);

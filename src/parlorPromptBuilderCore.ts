@@ -77,7 +77,7 @@ function shareRoom(texts: string[], room: number): string[] {
     let left = room;
     [...texts.keys()].sort((a, b) => texts[a].length - texts[b].length).forEach((index, n) => {
         const share = Math.max(0, Math.floor(left / (texts.length - n)));
-        if (cut[index].length > share) { cut[index] = `${cut[index].slice(0, Math.max(0, share - 1))}…`; }
+        if (cut[index].length > share) { cut[index] = `${cut[index].slice(0, Math.max(0, share - 1)).replace(/[\uD800-\uDBFF]$/, '')}…`; }
         left -= cut[index].length;
     });
     return cut;

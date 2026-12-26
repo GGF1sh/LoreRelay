@@ -1774,13 +1774,13 @@ async function importStLorebook() {
         return;
     }
     try {
-        const { found, addedIds } = addWorldInfoFile(picked[0].fsPath);
+        const { found, added, newIds } = addWorldInfoFile(picked[0].fsPath);
         if (found === 0) {
             vscode.window.showWarningMessage(t('extension.st.importLorebookEmpty'));
             return;
         }
-        sendLorebookList(addedIds);
-        vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { count: String(addedIds.length) }));
+        sendLorebookList(newIds);
+        vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { count: String(added) }));
     } catch (error) {
         console.error('[LoreRelay] World Info import failed:', error);
         vscode.window.showErrorMessage(t('extension.st.importLorebookFailed'));

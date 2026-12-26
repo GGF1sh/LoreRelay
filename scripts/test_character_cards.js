@@ -228,9 +228,11 @@ const shiori = {
     const book = path.join(ws, 'lorebook.json');
     fs.writeFileSync(path.join(ws, 'world_info.json'), JSON.stringify({ entries: [{ id: 'port', keys: ['港'], content: '港は閉鎖' }] }));
     fs.writeFileSync(book, JSON.stringify({ entries: { 0: { key: ['山'], content: '山の話' } } }));
-    assert.deepStrictEqual(lore.addWorldInfoFile(world).addedIds.length, 1);
+    const first = lore.addWorldInfoFile(world);
+    assert.strictEqual(first.added, 1);
+    assert.strictEqual(first.newIds.length, 2, 'the panel learns of the one it could not list, too');
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(book, 'utf8')).entries.map((e) => e.content), ['港は閉鎖', '山の話', '船の話']);
-    assert.deepStrictEqual(lore.addWorldInfoFile(world), { found: 1, addedIds: [] });
+    assert.deepStrictEqual(lore.addWorldInfoFile(world), { found: 1, added: 0, newIds: [] });
     fs.writeFileSync(book, '{ broken');
     assert.throws(() => lore.addWorldInfoFile(world));
     assert.strictEqual(fs.readFileSync(book, 'utf8'), '{ broken', 'a book that cannot be read is left alone');

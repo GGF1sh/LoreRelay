@@ -42,24 +42,25 @@ function readLorebookFile(filePath: string): LorebookEntry[] {
 }
 
 /** Add World Info to the book in use. Throws, and writes nothing, if a present lorebook.json cannot be read. */
-export function addWorldInfoFile(filePath: string): { found: number; addedIds: string[] } {
+export function addWorldInfoFile(filePath: string): { found: number; added: number; newIds: string[] } {
     const read = (file: string): Record<string, unknown> => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
     const incoming = convertWorldInfo(read(filePath));
     const target = getLorebookWritePath();
     if (!target) { throw new Error('Workspace not found'); }
-    if (incoming.length === 0) { return { found: 0, addedIds: [] }; }
+    if (incoming.length === 0) { return { found: 0, added: 0, newIds: [] }; }
     const own = fs.existsSync(target) ? read(target) : undefined;
     const source = getLorebookSourcePath();
     const present = source && source !== target ? read(source) : own ?? {};
-    let entries = Array.isArray(present.entries) ? present.entries as LorebookEntry[] : convertWorldInfo(present);
+    const listed = Array.isArray(present.entries) ? present.entries.length : 0;
+    let entries = listed ? present.entries as LorebookEntry[] : convertWorldInfo(present);
     // A lorebook.json without a list is not used, but what it holds must survive the writing.
     if (own && own !== present) { entries = addWorldInfo(entries, convertWorldInfo(own)).entries; }
-    const before = entries.length;
     const result = addWorldInfo(entries, incoming);
-    if (result.added > 0) {
+    if (result.entries.length > listed) {
         writeJsonAtomic(target, { format: 'text-adventure-lorebook/1.0', source: 'sillytavern', ...present, entries: result.entries });
     }
-    return { found: incoming.length, addedIds: result.entries.slice(before).map((entry) => String(entry.id)) };
+    // The panel listed only the first ones; it must learn of all the others, or saving it would drop them.
+    return { found: incoming.length, added: result.added, newIds: result.entries.slice(listed).map((entry) => String(entry.id)) };
 }
 
 function mapEntryToUi(e: LorebookEntry, idx: number): LorebookUiEntry {

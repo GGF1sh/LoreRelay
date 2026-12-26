@@ -232,6 +232,37 @@ function radiusStdDev(regions) {
     });
 }
 
+/** Regions in the largest loop of roads that no road crosses and no region lies in. */
+function largestHollowLoop(regions) {
+    const index = new Map(regions.map((region, i) => [region.id, i]));
+    const roads = regions.map((region) => new Set(region.connectedTo.map((id) => index.get(id))));
+    const holds = (loop, at) => loop.reduce((inside, i, k) => {
+        const [a, b] = [regions[i], regions[loop[(k + loop.length - 1) % loop.length]]];
+        return (a.y > at.y) !== (b.y > at.y) && at.x < (b.x - a.x) * (at.y - a.y) / (b.y - a.y) + a.x ? !inside : inside;
+    }, false);
+    let largest = 0;
+    const walk = (path) => {
+        for (const next of roads[path[path.length - 1]]) {
+            if (next < path[0] || path.includes(next) || path.slice(1, -1).some((i) => roads[i].has(next))) continue;
+            const loop = [...path, next];
+            if (path.length === 1 || !roads[next].has(path[0])) { walk(loop); continue; }
+            if (!regions.some((region, i) => !loop.includes(i) && holds(loop, region))) largest = Math.max(largest, loop.length);
+        }
+    };
+    regions.forEach((_region, i) => walk([i]));
+    return largest;
+}
+
+check('extra roads are shortcuts and never make a large hollow ring', () => {
+    const preset = { presetId: 'fantasy-temperate', presetVersion: 1, regionCount: 12, factionCount: 3, npcCount: 6 };
+    for (let seed = 0; seed < 60; seed++) {
+        const { regions } = generateWorldForge({ ...preset, worldSeed: `s${seed}`, connectionDensity: 1 }).forge.geography;
+        assert.ok(regionGraphConnected(regions), `s${seed}: every region can be reached`);
+        assert.ok(regions.reduce((n, region) => n + region.connectedTo.length, 0) / 2 > 11, `s${seed}: there are extra roads`);
+        assert.ok(largestHollowLoop(regions) <= 5, `s${seed}: hollow loop of ${largestHollowLoop(regions)} regions`);
+    }
+});
+
 // ---------------------------------------------------------------------------
 // Different seeds → different output
 // ---------------------------------------------------------------------------

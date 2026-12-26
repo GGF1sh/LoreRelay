@@ -377,6 +377,19 @@ function laneCost(left: Region, right: Region): number {
     return distance / (0.7 + biomeAffinity(left.biome, right.biome) * 0.15);
 }
 
+/** How many roads apart two regions are, or Infinity when no road leads there. */
+function roadSteps(regions: Region[], from: number, to: number): number {
+    const steps = new Map<string, number>([[regions[from].id, 0]]);
+    const byId = new Map(regions.map((region) => [region.id, region]));
+    for (const [id, step] of steps) {
+        if (id === regions[to].id) { return step; }
+        for (const next of byId.get(id)?.connectedTo ?? []) {
+            if (!steps.has(next)) { steps.set(next, step + 1); }
+        }
+    }
+    return Infinity;
+}
+
 function connectHyperlanes(regions: Region[], density: WorldConnectionDensity): void {
     const count = regions.length;
     if (count <= 1) {
@@ -426,18 +439,19 @@ function connectHyperlanes(regions: Region[], density: WorldConnectionDensity): 
     }
     candidates.sort((a, b) => a.cost - b.cost || a.i - b.i || a.j - b.j);
 
-    let added = 0;
-    for (const candidate of candidates) {
-        if (added >= extraTarget) {
+    // An extra road closes a loop. Only a small one is a shortcut; a large one
+    // leaves a hollow in the middle and the whole map reads as a ring.
+    const maxLoop = Math.min(4, count - 1);
+    for (let added = 0; added < extraTarget; added++) {
+        const at = candidates.findIndex(({ i, j }) =>
+            regions[i].connectedTo!.length < maxDegree
+            && regions[j].connectedTo!.length < maxDegree
+            && roadSteps(regions, i, j) < maxLoop);
+        if (at < 0) {
             break;
         }
-        const leftDegree = regions[candidate.i].connectedTo!.length;
-        const rightDegree = regions[candidate.j].connectedTo!.length;
-        if (leftDegree >= maxDegree || rightDegree >= maxDegree) {
-            continue;
-        }
-        addUndirectedEdge(regions, candidate.i, candidate.j);
-        added += 1;
+        const [road] = candidates.splice(at, 1);
+        addUndirectedEdge(regions, road.i, road.j);
     }
 }
 

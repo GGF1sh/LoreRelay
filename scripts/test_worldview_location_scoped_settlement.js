@@ -41,6 +41,7 @@ function baseRules(over = {}) {
         enableWorldForge: true,
         enableSettlementMode: true,
         enableSettlementDiorama: true,
+        enableTownView: false, // towns worked out from the map: test_derived_town_host.js
         enableVehicleSystem: true,
         enableMobileBaseSystem: true,
         enableEmergentSimulation: false,

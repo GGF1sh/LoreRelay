@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+### Added
+- **Every town on the world map can be seen in 3D.** Arrive in a town and press "See the town" (Now panel) or open Map › Town. The town is worked out from the map: the size, the place's services, the water and land around it. The same town looks the same every time, nothing is saved, and no AI is used. A place with settlement files of its own is shown from those files as before.
+- The GM is told in one line which places the drawn town has, so the story and the picture agree. Settings › World › "Town view" turns the picture and this line off.
+- The sample "Neon Rain" has a world map, with names in four languages.
+
+### Fixed
+- A newly made world always has at least one town. Before, about one world in six had none. Worlds that had a town are made exactly as before.
+- A place written as `village`, `town`, `city` or `port` in a world file counts as a town.
+- The 3D view opens in the town look. Before, it opened as plain boxes. If there is nothing to draw, it says why.
+
 ### Changed
 - The VSIX holds only what the extension runs: 25 MB instead of 63 MB. Notes and tests for developers are left out, and the release workflow checks the list of files.
 - The README says how to install the published file, in all four languages.

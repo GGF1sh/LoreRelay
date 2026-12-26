@@ -33,6 +33,8 @@ export interface GameRules {
     worldMovesOn?: boolean;
     /** The GM points out objects worth keeping. The player can always keep one by hand. Off when absent. */
     keepsakeOffers?: boolean;
+    /** Draw the town the player is in (and discovered ones) from the world map. Display, plus one line for the GM. */
+    enableTownView?: boolean;
     /** The GM reports what people are to each other, for the relationship chart. Off when absent. */
     tieReports?: boolean;
     protagonistControl?: ControlPreset;
@@ -131,6 +133,7 @@ export const DEFAULT_GAME_RULES: GameRules = {
     npcInitiative: 'off',
     worldMovesOn: false,
     keepsakeOffers: false,
+    enableTownView: true,
     tieReports: false,
     protagonistControl: 'legacy',
     controlDialogue: 'inherit',
@@ -356,6 +359,7 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
         npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
         worldMovesOn: asBool(src.worldMovesOn, base.worldMovesOn ?? false),
         keepsakeOffers: asBool(src.keepsakeOffers, base.keepsakeOffers ?? false),
+        enableTownView: asBool(src.enableTownView, base.enableTownView ?? true),
         tieReports: asBool(src.tieReports, base.tieReports ?? false),
         ...normalizeControlFields(src, base),
         enableRpgMechanics: asBool(src.enableRpgMechanics, base.enableRpgMechanics),

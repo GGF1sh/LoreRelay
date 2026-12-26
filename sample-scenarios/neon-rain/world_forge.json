@@ -1,0 +1,114 @@
+{
+  "format": "lorerelay-world-forge/1.0",
+  "meta": {
+    "worldName": "ネオン・ベイ 2087",
+    "theme": "cyberpunk",
+    "worldSeed": "neon-rain-demo",
+    "generatedAt": "2026-12-26T00:00:00Z",
+    "generationMethod": "bundled-sample"
+  },
+  "geography": {
+    "regions": [
+      {
+        "id": "r_lower",
+        "name": "ネオン・ベイ下層",
+        "description": "ネオンと酸性雨の低層街。店と安宿がひしめく。",
+        "type": "urban",
+        "dangerLevel": 4,
+        "x": 470,
+        "y": 560,
+        "biome": "city",
+        "connectedTo": [
+          "r_waterfront",
+          "r_spires"
+        ]
+      },
+      {
+        "id": "r_waterfront",
+        "name": "湾岸倉庫区",
+        "description": "無人クレーンが動き続ける、夜の埠頭。",
+        "type": "ocean",
+        "dangerLevel": 6,
+        "x": 700,
+        "y": 680,
+        "biome": "coast",
+        "connectedTo": [
+          "r_lower"
+        ]
+      },
+      {
+        "id": "r_spires",
+        "name": "高層企業区",
+        "description": "企業の警備が法の代わりをする高層街。",
+        "type": "urban",
+        "dangerLevel": 7,
+        "x": 330,
+        "y": 320,
+        "biome": "city",
+        "connectedTo": [
+          "r_lower"
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "id": "neon_bay_lower",
+        "name": "ネオン・ベイ",
+        "regionId": "r_lower",
+        "description": "ロータスクラブとその裏路地がある、眠らない下層街。",
+        "type": "settlement",
+        "population": 4800,
+        "services": [
+          "inn",
+          "market",
+          "clinic",
+          "repair shop",
+          "ferry"
+        ]
+      },
+      {
+        "id": "pier_seven",
+        "name": "第七埠頭",
+        "regionId": "r_waterfront",
+        "description": "廃船と違法な荷が集まる古い埠頭。",
+        "type": "landmark"
+      },
+      {
+        "id": "spire_plaza",
+        "name": "スパイア広場",
+        "regionId": "r_spires",
+        "description": "企業の本社が囲む、監視の行き届いた街。",
+        "type": "settlement",
+        "population": 3600,
+        "services": [
+          "shop",
+          "clinic",
+          "guard post"
+        ]
+      },
+      {
+        "id": "old_service_tunnel",
+        "name": "旧整備トンネル",
+        "regionId": "r_lower",
+        "description": "使われなくなった地下鉄の整備路。",
+        "type": "ruins"
+      }
+    ]
+  },
+  "factions": [
+    {
+      "id": "faction_corporate",
+      "name": "企業清掃部隊",
+      "type": "hostile",
+      "power": 75,
+      "description": "都合の悪い記録と人を消す、企業の実働部隊。"
+    },
+    {
+      "id": "faction_brokers",
+      "name": "記憶ブローカー",
+      "type": "neutral",
+      "power": 40,
+      "description": "盗んだ記憶を売り買いする、下層街の仲買人たち。"
+    }
+  ]
+}

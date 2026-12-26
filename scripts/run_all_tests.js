@@ -185,6 +185,8 @@ const MANIFEST = [
     { category: 'unit', file: 'test_settlement_diorama_bridge.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_settlement_diorama_revision_z.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_settlement_town_core.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_derived_town.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_derived_town_host.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_settlement_land_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_webview_town_view.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_world_terrain_view.js', consumesCompiledOutput: true },

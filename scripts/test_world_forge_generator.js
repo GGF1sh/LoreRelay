@@ -569,7 +569,16 @@ const EXPECTED_PRESET_BY_THEME = {
 };
 
 check('all existing theme keys retain exact-base canonical parsed content', () => {
-    for (const [theme, expected] of Object.entries(baselineSnapshots)) {
+    for (const [theme, snapshot] of Object.entries(baselineSnapshots)) {
+        const expected = JSON.parse(JSON.stringify(snapshot));
+        if (theme === 'dungeon-crawler') {
+            // The one snapshot without a town: since 2.1 one place becomes a town, and nothing else changes.
+            assert(!expected.geography.locations.some(item => item.type === 'settlement'));
+            Object.assign(expected.geography.locations[0], {
+                name: 'Deep Outpost', type: 'settlement', population: 381,
+                imagePromptHint: 'A view of Deep Outpost, settlement structure, in Deep Halls, dungeon environment',
+            });
+        }
         const { forge } = generateWorldForge({
             worldSeed: 'genre-preset-slice1-parity',
             theme,

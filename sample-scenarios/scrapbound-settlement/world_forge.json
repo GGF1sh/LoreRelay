@@ -52,6 +52,8 @@
         "regionId": "r_settlement",
         "description": "The settlement hub: notice board, fixers, food stalls, and Mira's appraisal counter.",
         "type": "settlement",
+        "population": 260,
+        "services": ["market", "repair shop", "inn"],
         "factionControl": "faction_traders"
       },
       {

@@ -226,6 +226,8 @@ const VALID_REGION_BIOMES = new Set<RegionBiome>([
     'wasteland', 'ruins', 'dungeon', 'underground', 'snow', 'volcanic', 'other',
 ]);
 const VALID_LOCATION_TYPES = new Set<LocationType>(['settlement', 'dungeon', 'landmark', 'ruins', 'wilderness', 'other']);
+/** What hand-written worlds call a place people live in. */
+const TOWN_WORDS = new Set(['town', 'village', 'city', 'port']);
 export const VALID_REGION_HAZARDS = new Set<RegionHazard>([
     'radiation', 'toxic', 'infested', 'quarantine', 'anomaly', 'haunted', 'storm', 'corrupted',
 ]);
@@ -288,7 +290,8 @@ function parseWorldLocation(raw: unknown): WorldLocation | undefined {
     const loc: WorldLocation = {
         id,
         name,
-        type: VALID_LOCATION_TYPES.has(r.type as LocationType) ? (r.type as LocationType) : 'other'
+        type: VALID_LOCATION_TYPES.has(r.type as LocationType) ? (r.type as LocationType)
+            : TOWN_WORDS.has(asString(r.type).toLowerCase()) ? 'settlement' : 'other'
     };
     if (r.regionId) {
         const regionId = asId(r.regionId);

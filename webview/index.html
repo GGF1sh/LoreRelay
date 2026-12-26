@@ -299,6 +299,7 @@
         <div class="status-row" id="status-row-location" style="display:none">
           <span class="status-label" data-i18n="webview.status.location">📍 Location</span>
           <span id="status-location" class="status-value"></span>
+          <button type="button" id="status-see-town" class="small-btn hidden" data-i18n="webview.status.seeTown">See the town</button>
         </div>
         <div class="status-row" id="status-row-time" style="display:none">
           <span class="status-label" data-i18n="webview.status.time">🕐 Time</span>
@@ -481,7 +482,7 @@
               <button type="button" id="world-map-mode-parchment" class="world-map-mode-btn" data-mode="parchment" data-i18n="webview.world.mapModeParchment">Parchment</button>
               <button type="button" id="world-map-mode-tile" class="world-map-mode-btn" data-mode="tile" data-i18n="webview.world.mapModeTile">Tile</button>
               <button type="button" id="world-map-mode-settlement" class="world-map-mode-btn hidden" data-mode="settlement" data-i18n="webview.world.mapModeSettlement">Settlement</button>
-              <button type="button" id="world-map-mode-diorama" class="world-map-mode-btn hidden" data-mode="diorama" data-i18n="webview.world.mapModeDiorama">Diorama</button>
+              <button type="button" id="world-map-mode-diorama" class="world-map-mode-btn hidden" data-mode="diorama" data-i18n="webview.world.mapModeDiorama">Town</button>
               <button type="button" id="world-effects-tier-btn" class="small-btn world-effects-tier-btn" data-i18n-title="webview.world.effectsTierTitle" title="Motion effects">✨ Light</button>
             </div>
             <p id="world-vehicle-tile-hint" class="world-vehicle-tile-hint hidden" data-i18n="webview.world.vehicleTileHint">Vehicles and parking markers appear on the Tile map mode.</p>
@@ -611,8 +612,8 @@
                   </span>
                 </div>
                 <div class="world-diorama-toolbar">
-                  <button type="button" id="world-diorama-view-box" class="world-diorama-zoom-btn is-active" aria-pressed="true" data-i18n="webview.world.dioramaViewBox">Boxes</button>
-                  <button type="button" id="world-diorama-view-town" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaViewTown">Town (prototype)</button>
+                  <button type="button" id="world-diorama-view-box" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaViewBox">Boxes</button>
+                  <button type="button" id="world-diorama-view-town" class="world-diorama-zoom-btn is-active" aria-pressed="true" data-i18n="webview.world.dioramaViewTown">Town</button>
                   <button type="button" id="world-diorama-expand" class="world-diorama-zoom-btn" aria-pressed="false" data-i18n="webview.world.dioramaExpand">Enlarge</button>
                   <span id="world-diorama-town-controls" class="world-diorama-town-controls hidden">
                     <select id="world-diorama-kit" class="world-diorama-zoom-btn" data-i18n-aria-label="webview.world.dioramaKitLabel" aria-label="Town style"></select>
@@ -1167,6 +1168,10 @@
           <div class="set-row" data-parlor="hide">
             <div class="set-text"><label class="set-name" for="gr-keepsake-offers" data-i18n="webview.settings.keepsakes">Ask about keepsakes</label><small id="gr-keepsake-offers-help" data-i18n="webview.settings.keepsakesDesc">When you get something meaningful, you are asked whether to keep it.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-keepsake-offers" aria-describedby="gr-keepsake-offers-help" data-field="keepsakeOffers" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-town-view" data-i18n="webview.settings.townView">Town view</label><small id="gr-town-view-help" data-i18n="webview.settings.townViewDesc">See the town you are in as a model, under “Town” on the map. The GM is briefly told which places it has.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-town-view" aria-describedby="gr-town-view-help" data-field="enableTownView" checked /></div>
           </div>
           <div class="set-row" data-parlor="hide">
             <div class="set-text"><label class="set-name" for="gr-tie-reports" data-i18n="webview.settings.ties">Add ties to the chart</label><small id="gr-tie-reports-help" data-i18n="webview.settings.tiesDesc">Ties the story shows are added to the relationship chart. Each message to the GM grows by about 700 characters.</small></div>

@@ -22,8 +22,8 @@ let _lastDioramaRevision = null;
 let _dioramaSelected = null;
 let _dioramaResizeQueued = false;
 
-// Town view (prototype, opt-in): kit-drawn town from snapshot.town, see 86f-town-engine.js.
-// A viewer preference in this Webview only; the box view stays the default and the fallback.
+// Town view: kit-drawn town from snapshot.town, see 86f-town-engine.js. The box view is the fallback, and
+// a choice (kept in this Webview only) for places that have their own settlement files.
 const TOWN_VIEW_PREFS_KEY = 'lorerelay.townView';
 const TOWN_VIEW_FOV = 30;
 const TOWN_FRAME_MS = 33;
@@ -37,7 +37,7 @@ function loadTownViewPrefs() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(TOWN_VIEW_PREFS_KEY) || 'null'); } catch { /* private mode or bad value */ }
     return {
-        view: saved?.view === 'town' ? 'town' : 'box',
+        view: saved?.view === 'box' ? 'box' : 'town',
         kit: typeof saved?.kit === 'string' ? saved.kit : 'auto',
         time: saved?.time === 'night' ? 'night' : 'day',
     };
@@ -48,9 +48,18 @@ function saveTownViewPrefs(change) {
     try { localStorage.setItem(TOWN_VIEW_PREFS_KEY, JSON.stringify(_townPrefs)); } catch { /* ignore */ }
 }
 
+/** A town worked out from the world map has nothing the boxes would show better. */
+function isMapTown() {
+    return _dioramaWorldMsg?.townView?.source === 'map' && getDioramaSnapshot() === _dioramaWorldMsg.settlementDiorama;
+}
+
+function wantsTownView() {
+    return _townPrefs.view === 'town' || isMapTown();
+}
+
 /** Identity of what should be on screen: 'box', or the town plan plus its kit. */
 function resolveDioramaViewKey(snapshot) {
-    if (_townPrefs.view !== 'town' || !snapshot?.town || typeof buildTownScene !== 'function') { return 'box'; }
+    if (!wantsTownView() || !snapshot?.town || typeof buildTownScene !== 'function') { return 'box'; }
     const kit = resolveTownKit(_townPrefs.kit, snapshot.palette?.theme);
     if (!kit) { return 'box'; }
     const key = `town:${kit.id}:${snapshot.settlementId}:${snapshot.town.revision}`;
@@ -118,11 +127,12 @@ function showTownScene(snapshot) {
 }
 
 function syncTownViewControls(snapshot) {
-    const wanted = _townPrefs.view === 'town';
+    const wanted = wantsTownView();
+    const choice = !isMapTown();
     const failed = Boolean(wanted && snapshot?.town && _townFailedKey);
     for (const [id, on] of [['world-diorama-view-box', !wanted], ['world-diorama-view-town', wanted]]) {
         const btn = document.getElementById(id);
-        if (btn) { btn.classList.toggle('is-active', on); btn.setAttribute('aria-pressed', String(on)); }
+        if (btn) { btn.classList.toggle('hidden', !choice); btn.classList.toggle('is-active', on); btn.setAttribute('aria-pressed', String(on)); }
     }
     document.getElementById('world-diorama-town-controls')?.classList.toggle('hidden', !wanted);
     const select = document.getElementById('world-diorama-kit');
@@ -1011,6 +1021,8 @@ function renderSettlementDiorama() {
         renderSettlementFocusBanner(msg, { prefix: 'diorama' });
     }
 
+    // Nothing to turn or zoom when there is no picture.
+    document.getElementById('world-diorama')?.classList.toggle('is-empty', !flagOn || !snapshot);
     if (!flagOn || !snapshot) {
         setDioramaExpanded(false);
         stage.classList.add('hidden');
@@ -1019,9 +1031,11 @@ function renderSettlementDiorama() {
             empty.classList.remove('hidden');
             const ctx = msg && msg.settlementDisplayContext;
             const location = (ctx && (ctx.displayLocationName || ctx.displayLocationId)) || '';
-            empty.textContent = typeof T === 'function'
-                ? T('webview.world.dioramaNoDataLocation', { location })
-                : (location ? `${location} has no Diorama data.` : 'This location has no Diorama data.');
+            const reason = msg?.townView && !location ? 'no_place' : msg?.townView?.reason;
+            empty.textContent = T({
+                no_place: 'webview.world.townNoPlace', not_town: 'webview.world.townNotTown',
+                undiscovered: 'webview.world.townUndiscovered', broken: 'webview.world.townBroken',
+            }[reason] || 'webview.world.dioramaNoDataLocation', { location });
         }
         clearSettlementDioramaScene();
         renderSettlementDioramaMarkerFallback(null);

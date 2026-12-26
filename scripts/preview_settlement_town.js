@@ -243,7 +243,7 @@ async function main() {
     const run = (expression) => ui.cdp.eval(expression, ui.contextId);
 
     const show = async (view) => {
-        await run("document.getElementById('start-hub')?.classList.add('hidden'); document.querySelector('.tab-btn[data-target=\"pane-world\"]')?.click();");
+        await run("if (document.body.classList.contains('start-open')) { resumeCurrentSession(); } activateStatusPane('pane-world', true); document.getElementById('world-map-details').open = true;");
         if (view) {
             const { buildSettlementDioramaSnapshot } = require(path.join(ROOT, 'out', 'settlementDioramaCore.js'));
             const diorama = buildSettlementDioramaSnapshot({ view, options: { theme: 'fantasy', includeLabels: true, includeTown: true } });
@@ -260,7 +260,7 @@ async function main() {
         return three;
     };
     if (args.includes('--map')) {
-        await run("document.getElementById('start-hub')?.classList.add('hidden'); document.querySelector('.tab-btn[data-target=\"pane-world\"]')?.click(); setWorldMapMode('tile', { persist: false });");
+        await run("if (document.body.classList.contains('start-open')) { resumeCurrentSession(); } activateStatusPane('pane-world', true); document.getElementById('world-map-details').open = true; setWorldMapMode('tile', { persist: false });");
         await sleep(800);
         await run("setWorldMapStyle('relief'); document.getElementById('world-overmap').scrollIntoView({ block: 'start' })");
         if (!measure) {

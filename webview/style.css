@@ -7818,6 +7818,8 @@ body[data-ui-theme="steampunk"] {
     display: none !important;
 }
 
+#world-diorama.is-empty :is(#world-diorama-toolbar, .world-diorama-controls-hint) { display: none; }
+
 /* --- 99a-world-terrain.css --- */
 /* Painted 2D and 3D world map (86h-world-terrain.js, 86i-world-relief.js) */
 #world-overmap-kit.hidden,

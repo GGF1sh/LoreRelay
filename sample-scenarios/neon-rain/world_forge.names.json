@@ -1,0 +1,119 @@
+{
+  "en": {
+    "worldName": "Neon Bay 2087",
+    "r_lower": {
+      "name": "Lower Neon Bay",
+      "description": "Low blocks of neon and acid rain, packed with shops and cheap rooms."
+    },
+    "r_waterfront": {
+      "name": "Waterfront Depots",
+      "description": "A night waterfront where unmanned cranes never stop."
+    },
+    "r_spires": {
+      "name": "Corporate Spires",
+      "description": "High blocks where corporate security stands in for the law."
+    },
+    "neon_bay_lower": {
+      "name": "Neon Bay",
+      "description": "The sleepless lower district, home of the Lotus Club and the alley behind it."
+    },
+    "pier_seven": {
+      "name": "Pier Seven",
+      "description": "An old pier of dead ships and illegal cargo."
+    },
+    "spire_plaza": {
+      "name": "Spire Plaza",
+      "description": "A closely watched district ringed by company headquarters."
+    },
+    "old_service_tunnel": {
+      "name": "Old Service Tunnel",
+      "description": "A disused maintenance line of the metro."
+    },
+    "faction_corporate": {
+      "name": "Corporate Cleaners",
+      "description": "The unit that removes inconvenient records and people."
+    },
+    "faction_brokers": {
+      "name": "Memory Brokers",
+      "description": "Lower-district dealers in stolen memories."
+    }
+  },
+  "zh-CN": {
+    "worldName": "霓虹湾 2087",
+    "r_lower": {
+      "name": "霓虹湾下层",
+      "description": "霓虹与酸雨笼罩的低层街区，商店与廉价旅店林立。"
+    },
+    "r_waterfront": {
+      "name": "湾岸仓库区",
+      "description": "无人吊车彻夜不停的码头地带。"
+    },
+    "r_spires": {
+      "name": "高层企业区",
+      "description": "企业警卫取代法律的高楼街区。"
+    },
+    "neon_bay_lower": {
+      "name": "霓虹湾",
+      "description": "不眠的下层街区，莲花俱乐部与它的后巷就在这里。"
+    },
+    "pier_seven": {
+      "name": "第七码头",
+      "description": "废船与违禁货物聚集的旧码头。"
+    },
+    "spire_plaza": {
+      "name": "尖塔广场",
+      "description": "被企业总部环绕、监控严密的街区。"
+    },
+    "old_service_tunnel": {
+      "name": "旧检修隧道",
+      "description": "已停用的地铁检修通道。"
+    },
+    "faction_corporate": {
+      "name": "企业清洁队",
+      "description": "负责抹除不利记录与人物的企业行动队。"
+    },
+    "faction_brokers": {
+      "name": "记忆掮客",
+      "description": "在下层街区买卖被盗记忆的中间人。"
+    }
+  },
+  "zh-TW": {
+    "worldName": "霓虹灣 2087",
+    "r_lower": {
+      "name": "霓虹灣下層",
+      "description": "霓虹與酸雨籠罩的低層街區，商店與廉價旅店林立。"
+    },
+    "r_waterfront": {
+      "name": "灣岸倉庫區",
+      "description": "無人吊車徹夜不停的碼頭地帶。"
+    },
+    "r_spires": {
+      "name": "高層企業區",
+      "description": "企業警衛取代法律的高樓街區。"
+    },
+    "neon_bay_lower": {
+      "name": "霓虹灣",
+      "description": "不眠的下層街區，蓮花俱樂部與它的後巷就在這裡。"
+    },
+    "pier_seven": {
+      "name": "第七碼頭",
+      "description": "廢船與違禁貨物聚集的舊碼頭。"
+    },
+    "spire_plaza": {
+      "name": "尖塔廣場",
+      "description": "被企業總部環繞、監控嚴密的街區。"
+    },
+    "old_service_tunnel": {
+      "name": "舊檢修隧道",
+      "description": "已停用的地鐵檢修通道。"
+    },
+    "faction_corporate": {
+      "name": "企業清潔隊",
+      "description": "負責抹除不利紀錄與人物的企業行動隊。"
+    },
+    "faction_brokers": {
+      "name": "記憶掮客",
+      "description": "在下層街區買賣被盜記憶的中間人。"
+    }
+  }
+}

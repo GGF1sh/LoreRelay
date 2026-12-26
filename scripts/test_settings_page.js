@@ -151,7 +151,7 @@ function page({ parlor = false, locale = 'ja' } = {}) {
 // ----- Nothing was lost -----
 const fields = words(`checkpoint mode steps cfg width height samplerName scheduler positivePrefix positiveSuffix negativePrompt protagonistControl
   controlDialogue controlThought controlBody controlDaily controlRomance controlDecision narrativeLength narrativeDialogue narrativeDensity narrativePace
-  narrativeRepetition narrativeChoices narrativeChapterSummary npcInitiative worldMovesOn keepsakeOffers tieReports enableRpgMechanics enableStoryCombat
+  narrativeRepetition narrativeChoices narrativeChapterSummary npcInitiative worldMovesOn keepsakeOffers enableTownView tieReports enableRpgMechanics enableStoryCombat
   defaultMaxHp defaultMaxMp diceDifficulty skillCommentary backgroundSimulation autoLorebookGrowth enableNpcRegistry enableWorldForge
   enableEmergentSimulation enableFactionReputation enableCampaignKit enableWorldObservatory campaignKitId enableCommerce enableCommerceUi economyProfile
   playerRole enableNpcAgency enableDomainMode enableDomainAudience enableDomainRivals enableDomainMissions enableMassBattle enableGuildMode
@@ -163,7 +163,7 @@ const homes = {
   story: words(`gr-protagonist-control gr-narrative-length gr-narrative-dialogue gr-narrative-density gr-narrative-pace gr-narrative-repetition
     gr-narrative-choices gr-narrative-chapter gr-control-dialogue gr-control-thought gr-control-body gr-control-daily gr-control-romance
     gr-control-decision parlor-settings-btn`),
-  world: words(`gr-npc-initiative gr-world-moves-on gr-keepsake-offers gr-tie-reports gr-npc-registry gr-npc-relationships gr-npc-agency
+  world: words(`gr-npc-initiative gr-world-moves-on gr-keepsake-offers gr-town-view gr-tie-reports gr-npc-registry gr-npc-relationships gr-npc-agency
     gr-faction-reputation gr-relationship-pace gr-pacing-preset gr-economy-profile gr-food-demand gr-conflict-enabled gr-conflict-active
     gr-conflict-rest gr-emergent-sim gr-bg-sim gr-sim-interval gr-world-observatory`),
   play: words(`gr-enable-rpg gr-default-hp gr-default-mp gr-dice-diff gr-skill-commentary gr-story-combat gr-commerce gr-commerce-ui gr-player-role
@@ -216,7 +216,8 @@ for (const id of [...Object.values(homes).flat(), ...traySide, ...elsewhere]) as
   assert.equal(p.saved(), undefined, 'before the saved rules arrive nothing is written over them');
   p.message({ type: 'gameRules', rules: { enableRpgMechanics: false } });
   p.set('gr-enable-rpg', false);
-  const { protagonistControl, npcInitiative, worldMovesOn, keepsakeOffers, tieReports, ...others } = p.saved().rules;
+  const { protagonistControl, npcInitiative, worldMovesOn, keepsakeOffers, tieReports, enableTownView, ...others } = p.saved().rules;
+  assert.equal(enableTownView, true, 'towns are shown unless switched off');
   assert(protagonistControl && npcInitiative && [worldMovesOn, keepsakeOffers, tieReports].every(v => v === false));
   const inOld = Object.fromEntries(Object.entries(others).filter(([key]) => !/^(control|narrative)[A-Z]/.test(key)));
   assert.deepEqual({ type: p.saved().type, rules: inOld }, {

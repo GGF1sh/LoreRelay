@@ -194,3 +194,5 @@
 .world-diorama-unavailable.hidden {
     display: none !important;
 }
+
+#world-diorama.is-empty :is(#world-diorama-toolbar, .world-diorama-controls-hint) { display: none; }

@@ -10,6 +10,7 @@ import { loadNpcRegistry } from './npcRegistry';
 import { loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
 import { buildChronicleForWorkspace } from './chronicleLoader';
 import { readWorldStateSnapshotReadOnly } from './worldState';
+import { loadWorldForge } from './worldForge';
 import { t } from './i18n';
 import {
     narrativeDigest,
@@ -27,6 +28,11 @@ import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspac
 import { loadExistingAcceptedTurnScope, getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 
 const label = (key: string) => t(['webview', 'narrative', key].join('.'));
+/** The place as the player knows it; its id only when the map has no such place. */
+function placeName(id: unknown): string | undefined {
+    if (typeof id !== 'string' || !id) { return undefined; }
+    return loadWorldForge()?.geography.locations.find(place => place.id === id)?.name ?? id;
+}
 function read(workspace: string): Record<string, any> {
     return JSON.parse(fs.readFileSync(path.join(workspace, 'game_state.json'), 'utf8'));
 }
@@ -72,7 +78,7 @@ export function narrativeMemoryView(
                 .map(m => m.content),
         })),
         resume: {
-            location: state.world?.currentLocationId ?? state.status?.location ?? '',
+            location: placeName(state.world?.currentLocationId) ?? state.status?.location ?? '',
             recent,
             promises: activeNarrativeRecords({ format: 1, records: projected.records })
                 .filter(r => r.kind === 'promise' && r.status === 'open')

@@ -8,7 +8,7 @@ const state = read('10-game-state.js'), world = read('85-world.js');
 const elements = new Map();
 const element = id => {
   if (id === 'dynamic-resources-container' || id === 'world-commerce-details') return null;
-  if (!elements.has(id)) elements.set(id, {style:{}, textContent:'', innerHTML:'', classList:{add(){},remove(){}}});
+  if (!elements.has(id)) elements.set(id, {style:{}, textContent:'', innerHTML:'', classList:{add(){},remove(){},toggle(){}}});
   return elements.get(id);
 };
 const context = vm.createContext({document:{getElementById:element}, _worldViewMsg:null});

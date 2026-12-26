@@ -108,10 +108,10 @@ PR本文と最終報告に、短く **Version decision: none / patch / minor / m
 
 | 項目 | 値 |
 |------|-----|
-| `package.json` | **2.0.2** |
-| CHANGELOG 先頭の版番号付きセクション | **[2.0.2]** |
+| `package.json` | **2.1.0** |
+| CHANGELOG 先頭の版番号付きセクション | **[2.1.0]** |
 
-Version decision: patch; 2.0.1 → 2.0.2。SillyTavernのキャラカードと世界設定（World Info）の修正をまとめて採番します。新しい保存形式はありません。タグ、GitHub Release、VSIXは作りません。
+Version decision: minor; 2.0.2 → 2.1.0。世界地図の町を3Dで見る機能の追加と、配布ファイルの整理をまとめて採番します。新しい保存形式はありません。タグ、GitHub Release、VSIXは作りません。
 
 ## 検証・配布スナップショット（2026-09-08, AI Connection V2）
 

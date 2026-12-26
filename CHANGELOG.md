@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-26
+
+Towns on the world map can be seen in 3D. Saves and settings are read as they are.
+
 ### Added
 - **Every town on the world map can be seen in 3D.** Arrive in a town and press "See the town" (Now panel) or open Map › Town. The town is worked out from the map: the size, the place's services, the water and land around it. The same town looks the same every time, nothing is saved, and no AI is used. A place with settlement files of its own is shown from those files as before.
 - The GM is told in one line which places the drawn town has, so the story and the picture agree. Settings › World › "Town view" turns the picture and this line off.

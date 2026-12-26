@@ -535,7 +535,7 @@ export function scenePrompt(state: State, fight: TalkFight, from: number, to: nu
     return [`You are the narrator of an ongoing story. Tell one scene of a fight in it, in ${language}, in the voice and person of the story so far.`,
         'The program has decided what happens. Tell exactly these moves: add no other wound, blow, fall, escape or result, change none, and do not go on past the last one. Use no numbers and none of the terms below. Reply with the prose of the scene alone: no title, no JSON, no choices, no question to the player.',
         ['[The story so far]', ...story].join('\n'), formatTechniques({ ...doc, items: doc.items.filter(t => used.has(t.name)) }),
-        ['[Before]', describe(fight, stateBefore(fight, from)!) + '.', '[The moves to tell]', ...turns.map(t => moveLine(moveFacts(fight, t)!)), '[After]', describe(fight, last.after) + '.', last.end ? END_WORDS[last.end] : 'The fight is not over: end the scene in the middle of it.'].join('\n'),
+        ['[Before]', describe(fight, stateBefore(fight, from)!) + '.', '[The moves to tell]', ...turns.map(t => moveLine(moveFacts(fight, t)!)), '[After]', describe(fight, last.after) + '.', last.end === 'lost' ? 'The protagonist can no longer stand, but lives. End the scene at that moment: what the foes or anyone else do next is not decided yet.' : last.end ? END_WORDS[last.end] + ' End the scene there.' : 'The fight is not over: end the scene in the middle of it.'].join('\n'),
         wish ? `[How the player wants it told; it cannot change what happens]\n${wish}` : ''].filter(Boolean).join('\n\n');
 }
 /** The prose of a scene. Anything else that came with it is left out. */

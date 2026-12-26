@@ -8230,6 +8230,8 @@ function escapeHtml(str) {
         const root = document.getElementById('fight-bar'), f = view.fight;
         if (!root) return;
         root.hidden = !f;
+        // What the GM offered before these moves no longer fits.
+        document.body.classList.toggle('fight-moved', Boolean(f?.back));
         if (!f) { root.replaceChildren(); return; }
         const chip = (name, look, more, e = node('span')) => { e.className = 'fight-chip'; e.dataset.look = look; e.append(node('b', name), ' ' + [L('looks.' + look), more].filter(Boolean).join(' · ')); return e; };
         const sides = node('div', undefined, 'fight-sides'), up = f.foes.flatMap((x, i) => x.look === 'down' ? [] : [i]);

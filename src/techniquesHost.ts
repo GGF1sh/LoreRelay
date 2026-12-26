@@ -6,7 +6,7 @@ import { getGmProvider, getWorkspacePath } from './workspacePaths';
 import { commitGameState } from './stateManager';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { saveGameRules } from './gameRules';
-import { getGameEntryHistory } from './gameStateSync';
+import { getGameEntryHistory, sendCurrentState } from './gameStateSync';
 import { getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 import { isFightScene, narrativeEntries } from './narrativeMemoryCore';
 import { knownPeople, type PersonRef } from './narrativePeopleCore';
@@ -145,6 +145,8 @@ async function describeMoves(workspace: string, ask: SceneAsk, gate: Determinist
     if (!canAskGmOnce()) throw new Error(label('sceneNoGm'));
     const story = readStory(workspace), moves = sceneMoves(story, ask.fight, ask.from, ask.to), wish = typeof ask.wish === 'string' ? ask.wish.trim().slice(0, 300) : '';
     if ('error' in moves) throw new Error(label(moves.error));
+    // Put after words that got no answer, a scene would pass for the answer, and the words would be there twice when sent again.
+    if (narrativeEntries(story).filter(e => e.role === 'gm' || e.role === 'user').pop()?.role === 'user') throw new Error(label('sceneUnanswered'));
     const own: RunningScene = { workspace, fight: moves.fight.id, from: moves.from, to: moves.to };
     scene = own;
     try {
@@ -191,6 +193,8 @@ export async function rewriteLastScene(gate: DeterministicWorkspaceMutationGate,
         const fight = reconcileNarrativeFight(story.narrativeFight, entries).fights.find(f => f.scenes?.some(s => s.turnId === last.id)), old = fight?.scenes?.find(s => s.turnId === last.id);
         if (!fight || !old) throw new Error(label('sceneGone'));
         await describeMoves(workspace, { fight: fight.id, from: old.from, to: old.to, wish: old.wish, turnId: last.id }, gate, post, authorize, turnRunning);
+        // The page redraws a message it knows only with the whole conversation.
+        await sendCurrentState(0, true);
     } catch (error) {
         post({ type: 'techniquesError', action: 'rewrite', error: error instanceof Error ? error.message : String(error) });
         try { post(techniquesView(workspace)); } catch { /* The reason is told already. */ }

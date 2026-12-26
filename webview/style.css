@@ -3311,6 +3311,8 @@ body.vscode-high-contrast #status-drawer-scrim {
 button.fight-chip { color: inherit; background: none; font: inherit; font-size: 0.9em; cursor: pointer; }
 .fight-technique { border-color: #d9a441; }
 .fight-chip[aria-pressed="true"], .fight-move[aria-pressed="true"] { outline: 2px solid var(--vscode-focusBorder, #4a9eff); outline-offset: -1px; }
+body.fight-moved #options-bar { display: none; }
+.fight-more .small-btn:disabled { opacity: 0.5; cursor: default; }
 .fight-log { display: grid; gap: 2px; max-height: 18vh; overflow-y: auto; }
 .fight-log:empty, .fight-more:empty { display: none; }
 .fight-move { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px; background: #8881; color: inherit; font: inherit; font-size: 0.9em; text-align: start; cursor: pointer; overflow-wrap: anywhere; }

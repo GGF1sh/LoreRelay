@@ -2365,6 +2365,7 @@
   "webview.techniques.sceneStop": "Stop writing",
   "webview.techniques.sceneBusy": "A scene is being written. You can send once it is done, or after pressing Stop writing.",
   "webview.techniques.sceneNoGm": "The current GM cannot write a single scene. Going on and sending messages still work.",
+  "webview.techniques.sceneUnanswered": "Your last message has no reply yet. Send it again or undo it, then ask for the scene.",
   "webview.techniques.sceneFailed": "The scene could not be written. Please try again. The fight is unchanged.",
   "webview.techniques.sceneGone": "The story was taken back meanwhile, so the scene was left out.",
   "webview.techniques.sceneOf": "A scene of the fight ({moves})",

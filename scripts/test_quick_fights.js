@@ -88,6 +88,7 @@ const now = s => F.reconcileNarrativeFight(s.narrativeFight, s.entries).fights.a
     // Losing is an end like any other: the hero cannot act on, and the GM is told that nobody dies of it.
     let lost; for (let i = 0; !lost; i++) { const x = begin(BOSS); x.narrativeFight.fights[0].id = `l${i}`; const y = { ...x, narrativeFight: F.playOut(x, on).doc }; if (F.fightEnd(last(y)) === 'lost') lost = y; }
     assert.equal(F.quickMove(lost, { act: 'harm' }, on).error, 'noFight');
+    { const n = last(lost).turns.length; assert.doesNotMatch(F.scenePrompt(lost, last(lost), n, n, '', 'Japanese'), /tell what follows/, 'a scene of the defeat does not decide what comes of it'); }
     assert.match(F.formatFightPrompt({ ...lost, entries: [...lost.entries, user(2, '（続きへ）')] }, '（続きへ）', on), /\[Fight just ended\][\s\S]*does not die/);
 }
 
@@ -227,6 +228,11 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     write('game_state.json', saved);
     assert.equal((await send({ action: 'describe', fight: 'f', from: 3, to: 3 }, true))[0].type, 'techniquesError', 'not while a turn runs');
 
+    write('game_state.json', { ...saved, entries: [...saved.entries, user(7, '返事のない言葉')] });
+    const before = asks.length;
+    assert.equal((await send({ action: 'describe', fight: 'f', from: 3, to: 3 }))[0].type, 'techniquesError'); assert.equal(asks.length, before);
+    write('game_state.json', saved);
+
     // Rewriting the reply under the moves would lose them.
     write('game_state.json', { ...saved, entries: saved.entries.slice(0, 2) }); posts.length = 0;
     assert.equal(await host.rewriteLastScene(gate, post, async () => true, () => false), true);
@@ -254,7 +260,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     let locked = false, went = 0;
     const page = {
         T: key => key.replace('webview.techniques.', ''), vscode: { postMessage: m => sent.push(m) }, freeInput: input, sendFreeInput() { went++; }, isInputLocked: () => locked, resetUtteranceForm() {}, autoGrowFreeInput() {}, setTimeout, clearTimeout, console, showNarrativeStatus: t => notes.push(t),
-        document: { getElementById: id => ids[id], querySelectorAll: () => [] },
+        document: { body: { classList: { toggle: (k, v) => { page[k] = v; } } }, getElementById: id => ids[id], querySelectorAll: () => [] },
         adventureUi: { node: el, button: (text, click, cls) => Object.assign(el('button', text, cls), { click }), openDialog: () => el() },
         addEventListener: (type, f) => { if (type === 'message') heard.push(f); },
     };
@@ -281,6 +287,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     show(base(4, {}, { scene: { fight: 'f', from: 1, to: 3 } }));
     show({ type: 'techniquesError', action: 'describe', error: 'x' }); show(base(4)); assert.equal(input.value, '短く', 'a wish that came to nothing comes back');
     show(base(5, { over: 'won', buttons: [] }));
+    assert.equal(page['fight-moved'], true, 'choices from before the moves are put away');
     find('goOn').click(); assert.deepEqual([went, input.value], [1, '短く']);
     input.value = ''; find('goOn').click(); assert.deepEqual([went, input.value], [2, 'goOnWords']);
     locked = true; show({ type: 'gmStart' }); await settle(); assert.equal(find('goOn').disabled, true); locked = false;

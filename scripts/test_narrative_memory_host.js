@@ -25,6 +25,7 @@ Module._load = function(name, parent, isMain) {
                 { gmTurn: 1, kind: 'travel', text: 'arrived' }, { gmTurn: 2, kind: 'milestone', text: 'SECRET scene' },
                 { gmTurn: 999, kind: 'travel', text: 'undone' }] }] },
             './narrativePeopleHost': { peopleContext: () => ({}) },
+            './worldForge': { loadWorldForge: () => ({ geography: { locations: [{ id: 'port', name: 'Oak Port' }] } }) },
             './i18n': { t: key => key },
         };
         if (Object.hasOwn(mocks, name)) return mocks[name];
@@ -36,6 +37,12 @@ Module._load = realLoad;
 const messages = [], post = m => messages.push(m), gate = { run: async (_, __, fn) => { try { await fn(); return { status: 'completed' }; } catch (error) { return { status: 'failed', error }; } } };
 const send = (action, extra = {}, token = view(root).token) => handle({ action, token, ...extra }, gate, post, async () => true);
 (async () => {
+    const kept = JSON.parse(fs.readFileSync(path.join(root, 'game_state.json'), 'utf8'));
+    for (const [id, shown] of [['port', 'Oak Port'], ['gone', 'gone']]) {
+        fs.writeFileSync(path.join(root, 'game_state.json'), JSON.stringify({ ...kept, world: { ...kept.world, currentLocationId: id } }));
+        assert.equal(view(root).resume.location, shown, 'the place is shown by its name');
+    }
+    fs.writeFileSync(path.join(root, 'game_state.json'), JSON.stringify(kept));
     assert.deepEqual(view(root).resume.recent, ['arrived'], 'resume excludes hidden scenes and undone events');
     inputs.push('納屋には青い風鈴。');
     await send('edit', { id: 'nm1' });

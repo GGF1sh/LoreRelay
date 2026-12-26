@@ -49,7 +49,9 @@
         "name": "North Farm",
         "regionId": "r_north",
         "description": "A safe farmstead with full wheat barns.",
-        "type": "village",
+        "type": "settlement",
+        "population": 90,
+        "services": ["granary"],
         "connectedTo": ["elda_shop"]
       },
       {
@@ -57,7 +59,9 @@
         "name": "Elda's Shop",
         "regionId": "r_central",
         "description": "A small shop at the crossroads and the demo starting point.",
-        "type": "market",
+        "type": "settlement",
+        "population": 180,
+        "services": ["shop", "smithy", "market", "inn"],
         "factionControl": "faction_merchants",
         "connectedTo": ["north_farm", "south_port"]
       },
@@ -66,7 +70,9 @@
         "name": "South Port",
         "regionId": "r_south",
         "description": "A hungry river port with better prices and mild road risk.",
-        "type": "port",
+        "type": "settlement",
+        "population": 1400,
+        "services": ["market", "inn", "warehouse", "river_landing"],
         "factionControl": "faction_port",
         "connectedTo": ["elda_shop"]
       }

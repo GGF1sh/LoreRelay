@@ -192,6 +192,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (modeDiorama) {
         modeDiorama.addEventListener('click', () => setWorldMapMode('diorama'));
     }
+    document.getElementById('status-see-town')?.addEventListener('click', showCurrentTown);
 
     try {
         const saved = localStorage.getItem(WORLD_MAP_MODE_KEY);
@@ -1577,6 +1578,21 @@ function syncDioramaMapModeUi(msg) {
         if (typeof setDioramaExpanded === 'function') { setDioramaExpanded(false); }
         setWorldMapMode(WORLD_MAP_MODE_SAFE_FALLBACK, { persist: true });
     }
+}
+
+/** Opens the map at the town the player is in. */
+function showCurrentTown() {
+    if (_worldViewMsg?.settlementDisplayContext?.mode === 'preview') { postClearWorldSettlementFocus(); }
+    activateStatusPane('pane-world', true);
+    const map = document.getElementById('world-map-details');
+    if (map) { map.open = true; }
+    setWorldMapMode('diorama');
+    // Only the map's own pane scrolls; the town's buttons come to its top so the picture below is in sight.
+    loadThreeJsLazy().then(() => requestAnimationFrame(() => {
+        const pane = document.getElementById('pane-world');
+        const bar = document.getElementById('world-diorama-toolbar');
+        if (pane && bar) { pane.scrollTop += bar.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8; }
+    }));
 }
 
 function setWorldMapMode(mode, options = {}) {

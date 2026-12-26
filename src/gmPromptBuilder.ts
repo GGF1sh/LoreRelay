@@ -71,6 +71,9 @@ import {
 } from './partyDirectorCore';
 import { loadNpcRegistry } from './npcRegistry';
 import { loadWorldForge, loadWorldForgeDocument, resolveCurrentLocation, isWorldForgeEnabled } from './worldForge';
+import { currentTownPromptLine } from './derivedTownHost';
+import { extractActiveMobileBaseSettlementId } from './worldViewFixedSettlement';
+import { loadVehicleState } from './vehicleState';
 import {
     buildLivingWorldBondPromptBlocks,
     buildLivingWorldGmLines,
@@ -1245,6 +1248,13 @@ function buildWorldForgePromptContext(policy: PromptBudgetPolicy): string {
             locParts.push(`services: ${resolvedLoc.services.join(', ')}`);
         }
         lines.push(`  → ${locParts.join(', ')}`);
+        const townRules = loadGameRules();
+        const town = townRules.enableTownView !== true ? '' : currentTownPromptLine({
+            forge, place: resolvedLoc, workspaceRoot: getWorkspacePath(),
+            activeMobileBaseSettlementId: townRules.enableVehicleSystem === true
+                ? extractActiveMobileBaseSettlementId(loadVehicleState()) : undefined,
+        });
+        if (town) { lines.push(`  ${town}`); }
         if (region?.dangerLevel !== undefined) {
             lines.push(`  Danger: ${region.dangerLevel}/10${region.description ? ` — ${region.description}` : ''}`);
         }

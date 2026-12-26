@@ -311,6 +311,7 @@ function makeRecord(overrides) {
                 './worldState': { readWorldStateSnapshotReadOnly: () => ({ state: { worldTurn: 1 } }) },
                 './chronicleLoader': { buildChronicleForWorkspace: () => [] },
                 './narrativePeopleHost': { peopleContext: () => ({ npcNames }) },
+                './worldForge': { loadWorldForge: () => undefined },
                 './i18n': { t: key => key },
             };
             if (Object.hasOwn(mocks, name)) return mocks[name];

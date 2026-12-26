@@ -197,12 +197,31 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
     assert.strictEqual(partial.warnings.length, 1, 'the broken shape is reported once');
     assert(/half\.inn: broken inn/.test(partial.warnings[0]));
 
-    // --- box view is the default; the town is opt-in and remembered ----------------
+    // --- the town is the default; boxes are a choice for places with their own files ----
+    const townOnly = { town: true, box: false, drawnIsTown: true, warnings: [] };
     await show(page, snapshot());
-    assert.deepStrictEqual(state(page), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'boxes unless the player chooses the town');
+    assert.deepStrictEqual(state(page), townOnly, 'the town unless the player chooses boxes');
+    page.el('world-diorama-view-box').fire('click');
+    await flush();
+    assert.deepStrictEqual(state(page), { town: false, box: true, drawnIsTown: false, warnings: [] }, 'one click shows the boxes');
+    const boxButtonHidden = () => page.el('world-diorama-view-box').classList.contains('hidden');
+    assert.strictEqual(boxButtonHidden(), false);
+    // A town from the world map ignores that choice and does not offer it.
+    page.sandbox.__snap = snapshot();
+    page.run('_dioramaWorldMsg = { enableSettlementDiorama: true, townView: { source: "map" }, settlementDisplayContext: { mode: "current", availability: "missing", displayLocationName: "Oak" }, settlementDiorama: __snap }; renderSettlementDiorama();');
+    await flush();
+    assert.deepStrictEqual(state(page), townOnly, 'a map town is never shown as boxes');
+    assert.strictEqual(boxButtonHidden(), true);
+    // No town: a sentence that says why.
+    for (const [reason, key] of [['not_town', 'townNotTown'], ['undiscovered', 'townUndiscovered'], ['broken', 'townBroken']]) {
+        page.run(`_dioramaWorldMsg = { enableSettlementDiorama: true, townView: { source: null, reason: "${reason}" }, settlementDisplayContext: { mode: "current", availability: "missing", displayLocationName: "Oak" }, settlementDiorama: null }; renderSettlementDiorama();`);
+        await flush();
+        assert(page.el('world-diorama-empty').textContent.includes(key), reason);
+    }
+    await show(page, snapshot());
     page.el('world-diorama-view-town').fire('click');
     await flush();
-    assert.deepStrictEqual(state(page), { town: true, box: false, drawnIsTown: true, warnings: [] }, 'one click shows the town');
+    assert.deepStrictEqual(state(page), townOnly, 'and back');
     assert.strictEqual(noteHidden(page), true);
     page.el('world-diorama-time').fire('click');
     assert.strictEqual(page.run('_townPrefs.time'), 'night');
@@ -273,7 +292,7 @@ const noteHidden = (page) => page.el('world-diorama-town-note').classList.contai
 
     // --- a damaged preference is ignored ---------------------------------------------
     const odd = createPage({ saved: { view: 'castle', kit: 7, time: 'noon' } });
-    assert.deepStrictEqual(JSON.parse(odd.run('JSON.stringify(_townPrefs)')), { view: 'box', kit: 'auto', time: 'day' });
+    assert.deepStrictEqual(JSON.parse(odd.run('JSON.stringify(_townPrefs)')), { view: 'town', kit: 'auto', time: 'day' });
 
     // --- markets: one to three stalls, each kit draws exactly what fits its lot ----
     for (const kit of kits) {

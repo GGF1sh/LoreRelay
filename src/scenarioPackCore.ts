@@ -24,6 +24,32 @@ export const OPTIONAL_PACK_FILES = [
     'discoveries.json',
 ] as const;
 
+/** Place names for a sample map in other languages: { "en": { "worldName": "…", "<id>": { "name": "…", "description": "…" } } }. */
+export const FORGE_NAMES_FILE = 'world_forge.names.json';
+
+/** The sample's map with its names in one language. Unknown ids and languages leave it as written. */
+export function localizeSampleForge(forge: unknown, names: unknown, locale: string): unknown {
+    const words = isPlainObject(names) ? names[locale] : undefined;
+    if (!isPlainObject(forge) || !isPlainObject(words)) { return forge; }
+    const rename = (row: unknown): unknown => {
+        const word = isPlainObject(row) && typeof row.id === 'string' ? words[row.id] : undefined;
+        if (!isPlainObject(row) || !isPlainObject(word)) { return row; }
+        return {
+            ...row,
+            ...(typeof word.name === 'string' ? { name: word.name } : {}),
+            ...(typeof word.description === 'string' ? { description: word.description } : {}),
+        };
+    };
+    const list = (rows: unknown): unknown => (Array.isArray(rows) ? rows.map(rename) : rows);
+    const geography = isPlainObject(forge.geography) ? forge.geography : {};
+    return {
+        ...forge,
+        meta: { ...(isPlainObject(forge.meta) ? forge.meta : {}), ...(typeof words.worldName === 'string' ? { worldName: words.worldName } : {}) },
+        geography: { ...geography, regions: list(geography.regions), locations: list(geography.locations) },
+        factions: list(forge.factions),
+    };
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     return !!value && typeof value === 'object' && !Array.isArray(value);
 }

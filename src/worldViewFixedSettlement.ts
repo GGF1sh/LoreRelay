@@ -59,6 +59,11 @@ export type FixedSettlementWorldViewLoad = {
     code?: SettlementDocumentResolveErrorCode | 'settlement_mode_off' | 'missing_location' | 'missing_workspace';
 };
 
+/** True only when the place simply has no settlement files; broken or unreadable ones are not an absence. */
+export function isSettlementHonestlyAbsent(load: FixedSettlementWorldViewLoad): boolean {
+    return !load.state && (HONEST_ABSENCE_CODES as ReadonlySet<string>).has(load.code ?? '');
+}
+
 /**
  * Active Mobile Base settlement identity from the vehicle mobileBase link only.
  * Does not infer from location, display name, or root file presence.

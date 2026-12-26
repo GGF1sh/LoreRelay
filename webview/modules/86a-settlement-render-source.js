@@ -24,7 +24,9 @@ function isLegacySettlementPayload(msg) {
     return !msg || !msg.settlementDisplayContext;
 }
 
-function isFixedSettlementAvailable(msg) {
+/** The town picture has a source of its own: the place's files or the world map (see src/derivedTownHost.ts). */
+function isFixedSettlementAvailable(msg, forDiorama) {
+    if (forDiorama && msg?.townView) { return Boolean(msg.townView.source && msg.settlementDiorama); }
     if (!msg || !msg.settlementView) { return false; }
     const ctx = msg.settlementDisplayContext;
     if (ctx) {
@@ -58,7 +60,7 @@ function resolveSettlementRenderSource(msg, options) {
         return { source: null, reason: 'no_msg' };
     }
 
-    const fixedOk = isFixedSettlementAvailable(msg);
+    const fixedOk = isFixedSettlementAvailable(msg, forDiorama);
     const mbOk = isMobileBaseInteriorAvailable(msg, forDiorama);
 
     // 1) Remote preview: always fixed; never MB fallback.
@@ -188,11 +190,11 @@ function getSelectedSettlementExpansionPreviews(msg) {
     return [];
 }
 
-function shouldShowSettlementSourceSelector(msg) {
+function shouldShowSettlementSourceSelector(msg, forDiorama = false) {
     if (!msg || isSettlementPreviewMode(msg) || isLegacySettlementPayload(msg)) {
         return false;
     }
-    return isFixedSettlementAvailable(msg) && isMobileBaseInteriorAvailable(msg, false);
+    return isFixedSettlementAvailable(msg, forDiorama) && isMobileBaseInteriorAvailable(msg, forDiorama);
 }
 
 function tSettlementSource(key) {
@@ -237,11 +239,12 @@ function wireSettlementSourceControlsOnce() {
 function syncSourceBar(prefix, msg) {
     const bar = document.getElementById(`world-${prefix}-source-bar`);
     if (!bar) { return; }
-    const show = shouldShowSettlementSourceSelector(msg);
+    const forDiorama = prefix === 'diorama';
+    const show = shouldShowSettlementSourceSelector(msg, forDiorama);
     bar.classList.toggle('hidden', !show);
     if (!show) { return; }
 
-    const resolved = resolveSettlementRenderSource(msg, { forDiorama: false });
+    const resolved = resolveSettlementRenderSource(msg, { forDiorama });
     const active = resolved.source || SETTLEMENT_RENDER_SOURCE_FIXED;
     const fixedBtn = document.getElementById(`world-${prefix}-source-fixed`);
     const mbBtn = document.getElementById(`world-${prefix}-source-mb`);

@@ -584,7 +584,14 @@ function renderStatusLocation(worldView) {
   const row = document.getElementById('status-row-location');
   if (value) value.textContent = location;
   if (row) row.style.display = location ? '' : 'none';
+  const seeTown = document.getElementById('status-see-town');
+  if (seeTown) {
+    // While another town is being looked at, the button still leads back to this one.
+    const looking = worldView?.settlementDisplayContext?.mode === 'preview';
+    seeTown.classList.toggle('hidden', !(location && id && worldView.townView && (looking ? pin?.locationType === 'settlement' : worldView.townView.source)));
+  }
 }
+
 
 
 function renderStatusFunds(commerce, commerceEnabled) {

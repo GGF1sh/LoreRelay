@@ -19,6 +19,8 @@ import {
 import {
     applyScenarioLocaleOverlay,
     BUNDLED_SAMPLE_IDS,
+    FORGE_NAMES_FILE,
+    localizeSampleForge,
     OPTIONAL_PACK_FILES,
     resolveBundledSampleDir,
 } from './scenarioPackCore';
@@ -336,6 +338,12 @@ export async function loadScenarioPackFromDir(dir: string, opts?: { firstSession
             if (fs.existsSync(src)) {
                 fs.copyFileSync(src, path.join(wsPath, fileName));
             }
+        }
+        const forgeNames = path.join(dir, FORGE_NAMES_FILE);
+        if (fs.existsSync(forgeNames) && fs.existsSync(path.join(dir, 'world_forge.json'))) {
+            const forgeCopy = path.join(wsPath, 'world_forge.json');
+            writeJsonAtomic(forgeCopy, localizeSampleForge(
+                JSON.parse(fs.readFileSync(forgeCopy, 'utf-8')), JSON.parse(fs.readFileSync(forgeNames, 'utf-8')), getConfiguredLocale()));
         }
         clearCampaignKitCache();
         clearDiscoveryLedgerCache();

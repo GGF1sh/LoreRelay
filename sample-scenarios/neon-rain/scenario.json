@@ -41,6 +41,7 @@
     ]
   },
   "opening": {
+    "world": { "currentLocationId": "neon_bay_lower" },
     "bgm": "tension",
     "sfx": "click",
     "status": {

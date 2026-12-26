@@ -29,6 +29,7 @@ import { knownNpcs, withKnownNames, type KnownPerson } from './narrativePeopleCo
 import { peopleContext, registryAsRead } from './narrativePeopleHost';
 import { loadDiscoveryLedger } from './discoveryLedger';
 import { buildWorkspaceSettlementDiorama, resolveDioramaThemeFromOvermap, settlementDioramaEnabled } from './settlementDioramaBridge';
+import { deriveTownForView } from './derivedTownHost';
 import {
     buildSettlementExpansionPreviews,
     buildSettlementViewSnapshot,
@@ -763,7 +764,9 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         focusWorkspaceRoot: settlementFocusWorkspaceRoot,
         focusLocationId: settlementFocusLocationId,
         activeWorkspaceRoot: wsPath,
-        forgeLocationIds,
+        // A place that is no longer discovered (undo, another world line) is let go of, name and all.
+        forgeLocationIds: gameRules.enableSettlementMode === true ? forgeLocationIds : new Set(forge.geography.locations
+            .filter((loc) => loc.regionId && fog.discoveredRegionIds.includes(loc.regionId)).map((loc) => loc.id)),
         currentLocationId: actualCurrentLocationId,
     });
     if (retainedFocus !== settlementFocusLocationId) {
@@ -786,13 +789,17 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
 
     // SLICE1+2: resolve fixed settlement for display location only (current or remote preview).
     // Does not call loadSettlementState/Layout. All fixed-derived fields share this source.
-    const fixedLoad = loadFixedSettlementForWorldView({
-        enableSettlementMode: gameRules.enableSettlementMode === true,
+    // The town picture reads the files too, so that a place that has its own is never drawn differently.
+    const settlementMode = gameRules.enableSettlementMode === true;
+    const townView = gameRules.enableTownView === true;
+    const loadedSettlement = loadFixedSettlementForWorldView({
+        enableSettlementMode: settlementMode || townView,
         workspaceRoot: wsPath,
         currentLocationId: displaySettlementLocationId,
         forgeLocationIds,
         activeMobileBaseSettlementId,
     });
+    const fixedLoad = settlementMode ? loadedSettlement : { code: 'settlement_mode_off' as const };
     const settlementState: SettlementStateV1 | undefined = fixedLoad.state;
     const settlementLayout: SettlementLayoutV1 | undefined = fixedLoad.layout;
     const settlementView = settlementState
@@ -807,15 +814,22 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         ? buildSettlementExpansionPreviews(settlementState, settlementLayout)
         : [];
     const dioramaTheme = resolveDioramaThemeFromOvermap(overmapThemeKey, forge.meta.theme);
+    const surroundings = buildSettlementSurroundings({ forge, overmap: tileOvermap, fog, locationId: displaySettlementLocationId });
+    const town = townView
+        ? deriveTownForView({
+            forge, locationId: displaySettlementLocationId, currentLocationId: actualCurrentLocationId,
+            discoveredRegionIds: fog.discoveredRegionIds, surroundings, fixed: loadedSettlement, filesAreShown: settlementMode,
+        })
+        : undefined;
+    const ownTownView = settlementView ?? (town?.status.source === 'files' && loadedSettlement.state
+        ? buildSettlementViewSnapshot({ state: loadedSettlement.state, layout: loadedSettlement.layout, selectedLayerId: 'z0' })
+        : undefined);
     const settlementDiorama = buildWorkspaceSettlementDiorama(
-        settlementView,
-        gameRules,
-        {
-            theme: dioramaTheme, includeLabels: true, includeTown: true,
-            surroundings: buildSettlementSurroundings({ forge, overmap: tileOvermap, fog, locationId: displaySettlementLocationId }),
-        }
+        ownTownView ?? town?.view,
+        townView ? { enableSettlementMode: true, enableSettlementDiorama: true } : gameRules,
+        { theme: dioramaTheme, includeLabels: true, includeTown: true, surroundings }
     );
-    const settlementDisplayContext: SettlementDisplayContext | null = gameRules.enableSettlementMode === true
+    const settlementDisplayContext: SettlementDisplayContext | null = settlementMode || townView
         ? buildSettlementDisplayContext({
             mode: settlementDisplayMode,
             currentLocationId: actualCurrentLocationId,
@@ -1004,7 +1018,8 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         mapOverlay,
         enableSettlementMode: gameRules.enableSettlementMode === true,
         settlementView: sanitizeSettlementViewForWebview(settlementView),
-        enableSettlementDiorama: settlementDioramaEnabled(gameRules),
+        enableSettlementDiorama: townView || settlementDioramaEnabled(gameRules),
+        townView: town?.status ?? null,
         settlementDiorama: settlementDiorama ?? null,
         settlementExpansionPreviews: sanitizeSettlementExpansionPreviewsForWebview(settlementExpansionPreviews),
         settlementDisplayContext,

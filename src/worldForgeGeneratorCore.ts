@@ -24,6 +24,7 @@ import type {
     WorldConnectionDensity,
 } from './worldForgeCore';
 import { normalizeWorldConnectionDensity } from './worldForgeCore';
+import { hashStringToSeed } from './tileOvermapCore';
 
 // ---------------------------------------------------------------------------
 // Public interface
@@ -575,7 +576,22 @@ function generateLocations(
         }
     }
 
+    if (!locations.some((loc) => loc.type === 'settlement')) { settleOnePlace(locations, regions); }
     return locations;
+}
+
+/** Every world has a town to start from. Draws no random numbers, so worlds that have one stay as they were. */
+function settleOnePlace(locations: WorldLocation[], regions: Region[]): void {
+    const order: LocationType[] = ['other', 'landmark', 'wilderness', 'ruins', 'dungeon'];
+    const place = order.map((type) => locations.find((loc) => loc.type === type)).find(Boolean);
+    if (!place) { return; }
+    const region = regions.find((r) => r.id === place.regionId);
+    const names = LOCATION_NAME_SUFFIXES.settlement;
+    const pickFrom = hashStringToSeed(place.id);
+    place.name = `${place.name.split(' ')[0]} ${names[pickFrom % names.length]}`;
+    place.type = 'settlement';
+    place.population = 50 + (pickFrom % 751);
+    place.imagePromptHint = `A view of ${place.name}, settlement structure, in ${region?.name}, ${region?.type} environment`;
 }
 
 // ---------------------------------------------------------------------------

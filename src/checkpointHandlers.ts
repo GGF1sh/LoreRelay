@@ -1,12 +1,12 @@
 import * as vscode from 'vscode';
-import { isFightScene, reconcileNarrativeMemory } from './narrativeMemoryCore';
+import { isFightScene, narrativeEntries, reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
 import { reconcileNarrativeKeepsakes } from './narrativeKeepsakesCore';
 import { reconcileNarrativeTies } from './narrativeTiesCore';
 import { reconcileNarrativeTechniques } from './techniquesCore';
-import { reconcileNarrativeFight } from './talkFightCore';
+import { reconcileNarrativeFight, rewindFight } from './talkFightCore';
 import { archivedEntryTest } from './memoryBank';
 import { forgetArchivedProfileMemos, rollbackProfileMemos } from './profileMemoJournal';
 import { gmActionFromUtterance, resendUtterance, type UtteranceEnvelope } from './utteranceScopeCore';
@@ -320,6 +320,8 @@ async function writeRestoredGameState(
     successMessage: string,
     options?: {
         combatBattleHistory?: CombatBattleHistoryEntry[];
+        /** Back to a message, not only one message back. */
+        rewind?: boolean;
     },
 ): Promise<boolean> {
     const statePath = getGameStatePath();
@@ -360,7 +362,7 @@ async function writeRestoredGameState(
     if (current.narrativeKeepsakes) newState.narrativeKeepsakes = reconcileNarrativeKeepsakes(current.narrativeKeepsakes, surviving);
     if (current.narrativeTies) newState.narrativeTies = reconcileNarrativeTies(current.narrativeTies, surviving);
     if (current.narrativeTechniques) newState.narrativeTechniques = reconcileNarrativeTechniques(current.narrativeTechniques, surviving);
-    if (current.narrativeFight) newState.narrativeFight = reconcileNarrativeFight(current.narrativeFight, surviving);
+    if (current.narrativeFight) newState.narrativeFight = options?.rewind ? rewindFight(current.narrativeFight, narrativeEntries({ entries: surviving })) : reconcileNarrativeFight(current.narrativeFight, surviving);
     if (Array.isArray(options?.combatBattleHistory) && options.combatBattleHistory.length === 0) {
         delete newState.combatBattleHistory;
     }
@@ -436,7 +438,7 @@ export async function handleRestoreToTurn(entryId: string): Promise<boolean> {
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();
         const gm = findLastGmEntry(getGameEntryHistory());
-        return writeRestoredGameState(gm, t('extension.info.rewindSuccess'));
+        return writeRestoredGameState(gm, t('extension.info.rewindSuccess'), { rewind: true });
     });
 }
 

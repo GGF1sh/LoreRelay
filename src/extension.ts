@@ -587,7 +587,7 @@ export function activate(context: vscode.ExtensionContext) {
         getPanel,
         onPlayerInput: handlePlayerInput,
         isGameOverActive,
-        isGmBusy: isGmBridgeBusy,
+        isGmBusy: () => isGmBridgeBusy() || sceneRunning(),
         subscriptions: context.subscriptions
     });
 

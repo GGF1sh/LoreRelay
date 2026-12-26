@@ -20,6 +20,7 @@ const out = path.join(__dirname, '..', 'out');
 const T = require(path.join(out, 'techniquesCore.js'));
 const F = require(path.join(out, 'talkFightCore.js'));
 const I = require(path.join(out, 'narrativeInitiativeCore.js'));
+const { buildRecentTalk } = require(path.join(out, 'recentTalkCore.js'));
 const { countGmTurns } = require(path.join(out, 'autoLocationImageCore.js'));
 const oneShot = require(path.join(out, 'gmOneShot.js'));
 const host = require(path.join(out, 'techniquesHost.js'));
@@ -124,9 +125,18 @@ const now = s => F.reconcileNarrativeFight(s.narrativeFight, s.entries).fights.a
     assert.equal(last(left).leftAt, 't-1');
     assert.equal(F.openFight({ version: 1, fights: [now({ ...left, narrativeFight: F.takeBackMove(left).doc })] })?.id, 'f', 'leaving can be taken back');
 
+    // Back to a message: the moves made after it go, those a scene there tells stay.
+    const to = (x, id) => { const entries = x.entries.slice(0, x.entries.findIndex(e => e.id === id) + 1); return F.rewindFight(x.narrativeFight, entries).fights.at(-1); };
+    assert.deepEqual([to(more, 't-1').turns.length, to(more, 't-1').scenes, to(left, 't-1').leftAt], [0, undefined, undefined]);
+    assert.deepEqual([to(more, 'scene-1').turns.length, to(more, 'scene-1').scenes.length, to(left, 'scene-1').leftAt], [3, 1, 't-1']);
+    // A turn a reply told is that reply's, whatever came by button after it.
+    { const x = go(reply(s, 't-2', '斬る', { act: 'harm' }), { act: 'harm' }); assert.equal(to(x, 't-2').turns.length, 4); }
+
     // A scene is no turn of the story.
     assert.equal(countGmTurns(told.entries), countGmTurns(later.entries));
     assert.equal(I.repliesSinceEvent(told), I.repliesSinceEvent(later));
+    const talk = [user(1, '合言葉は風'), gm('t-1', '頷いた。'), gm('scene-1', 'a'), gm('scene-2', 'b'), gm('scene-3', 'c')];
+    assert.match(buildRecentTalk(talk, { maxChars: 4000, maxTurns: 3, utterances: [], currentIds: new Set(), correctedIds: new Set(), withheldIds: new Set(), nameOf: x => x }).text, /合言葉は風/);
 
     // What is asked for a scene: the moves picked, what they led to, and no secret.
     const whisper = { ...user(9, '（耳打ち）'), utterance: { text: '鍵は井戸の中', scope: 'whisper' } };
@@ -137,6 +147,22 @@ const now = s => F.reconcileNarrativeFight(s.narrativeFight, s.entries).fights.a
     assert.equal(F.readScene('```json\n{"turn_result":{"fight":{}}}\n```\n剣が鳴った。'), '剣が鳴った。');
     assert.equal(F.readScene('{"narration":"剣が鳴った。","statePatch":[]}'), '剣が鳴った。');
     assert.equal(F.readScene('{"statePatch":[]}'), undefined);
+}
+{
+    // Both would go down in one exchange: the prompt and the save agree that the attack came first.
+    let seen = 0;
+    for (let i = 0; i < 400 && seen < 3; i++) {
+        const s = begin([{ name: '兵', size: 'weak' }]); s.narrativeFight.fights[0].id = `both${i}`;
+        last(s).turns.push({ turnId: 't-1', after: { ...F.startOf({ foes: last(s).foes }), round: 1, foes: [1], hero: 1 } });
+        const out = F.resolveFightTurn(last(s), { words: '斬る' }, on);
+        if (out.end !== 'lost' || out.ifHarm.foes[0] > 0) continue;
+        seen++;
+        const x = { ...s, entries: [...s.entries, user(2, '斬る')] };
+        assert.match(F.formatFightPrompt(x, '斬る', on), /If the action is an attack, then: [^\n]*side has won\. If it is not: [^\n]*can no longer stand/);
+        assert.equal(last(reply(s, 't-2', '斬る', { act: 'harm' })).turns.at(-1).end, 'won');
+        assert.equal(last(reply(s, 't-2', '斬る', { act: 'none' })).turns.at(-1).end, 'lost');
+    }
+    assert.equal(seen, 3);
 }
 {
     // The story hears of every move once: with the next message, whatever it is, and again if that reply is taken back.
@@ -238,7 +264,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     assert.equal((await send({ action: 'describe', fight: 'f', from: 3, to: 3 }))[0].type, 'techniquesError'); assert.equal(asks.length, before);
     // Nor may the fight move on: a reply asked for elsewhere may still come, and it tells the turn as things stood.
     const waiting = read();
-    for (const m of [{ action: 'move', move: { act: 'harm' } }, { action: 'playOut' }, { action: 'back' }]) assert.equal((await send({ fight: 'f', round: view().fight.round, ...m }))[0].type, 'techniquesError', m.action);
+    for (const m of [{ action: 'move', move: { act: 'harm' } }, { action: 'playOut' }, { action: 'back' }, { action: 'leave' }]) assert.equal((await send({ fight: 'f', round: view().fight.round, ...m }))[0].type, 'techniquesError', m.action);
     // Writing the reply anew would drop the scene and answer an older line again.
     posts.length = 0; assert.equal(await host.rewriteLastScene(gate, post, async () => true, () => false), true);
     assert.equal(posts[0].type, 'techniquesError'); assert.deepEqual(read(), waiting);
@@ -261,6 +287,8 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     assert.equal(view().records[0].moves.length, ended.narrativeFight.fights[0].turns.length, 'its moves can still be picked');
     assert.doesNotMatch(prompt.buildGmPromptContext('歩く'), /Fight just ended/);
 
+    // A guest hears at once that a scene is being written, instead of losing a line.
+    assert.match(fs.readFileSync(path.join(__dirname, '../src/extension.ts'), 'utf8'), /isGmBusy: \(\) => isGmBridgeBusy\(\) \|\| sceneRunning\(\)/);
     settings['gmBridge.provider'] = 'grok';
     assert.equal(view().noScenes, true);
 
@@ -299,6 +327,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     assert.equal(input.value, ''); assert.equal(page.sceneWaits(), true); assert.deepEqual(notes, ['sceneBusy']);
     find('quick.harm').click(); assert.equal(sent.at(-1).action, 'move', 'the fight goes on meanwhile');
     find('3').click(); show(base(4, {}, { done: true, scene: { fight: 'f', from: 1, to: 3 } })); assert.equal(find('3').attrs['aria-pressed'], 'true', 'moves picked for the next scene stay picked');
+    find('back').click(); show(base(3, {}, { done: true, scene: { fight: 'f', from: 1, to: 3 } })); assert.equal(page.live.textContent, 'back', 'a move taken back is not told as a new one');
     show({ type: 'techniquesError', action: 'describe', error: 'x' }); show(base(4)); assert.equal(input.value, '短く', 'a wish that came to nothing comes back');
     show(base(5, { over: 'won', buttons: [] }));
     assert.equal(page['fight-moved'], true, 'choices from before the moves are put away');

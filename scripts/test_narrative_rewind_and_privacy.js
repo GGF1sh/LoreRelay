@@ -116,6 +116,17 @@ async function main() {
             h.done();
         }
     }
+    // Back to the reply that began a fight, its moves by button go. One message back, they stay.
+    {
+        const state = threeTurns(), foes = [{ name: '獣', size: 'strong' }], quick = n => ({ turnId: 'turn-2', quick: true, act: 'harm', grade: 'good', after: { round: n, foes: [7 - n], hero: 6, allies: {}, held: [], slowed: [], rest: {} } });
+        state.narrativeFight = { version: 1, fights: [{ id: 'f', turnId: 'turn-2', foes, turns: [quick(1), quick(2)] }] };
+        for (const [run, left] of [[h => h.handlers.handleUndoLastTurn(), 2], [h => h.handlers.handleRestoreToTurn('turn-2'), 0]]) {
+            const h = harness(state); await run(h);
+            assert.equal(h.read().entries.at(-1).id, 'turn-2');
+            assert.equal(h.read().narrativeFight.fights[0].turns.length, left);
+            h.done();
+        }
+    }
     // 1-. Undo after old messages became a chapter keeps what they hold, down to an empty log.
     {
         const h = harness(threeTurns(), 4);

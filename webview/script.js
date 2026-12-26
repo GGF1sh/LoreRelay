@@ -8170,7 +8170,7 @@ function escapeHtml(str) {
     const SCENE_MOVES = 6, SHORT = 80;
     let picked, aim, took, wish;
     const closed = () => isInputLocked() || sending !== '';
-    let sending = '', focus, live;
+    let sending = '', focus, live, undoing = false;
     /** Draws anew without moving the log or the keyboard from where they are. */
     function hold(draw) {
         const a = document.activeElement, logs = () => [...document.querySelectorAll('.fight-log')], was = new Map(logs().map(e => [e.dataset.fight, [e.children.length, e.scrollTop]]));
@@ -8183,9 +8183,9 @@ function escapeHtml(str) {
     }
     /** Tells a screen reader of the last move; the log is drawn anew and would stay silent. */
     function announce(m) {
-        if (!m) return;
+        if (!m && !undoing) return;
         if (!live) { live = node('div', undefined, 'fight-live'); live.setAttribute('role', 'status'); document.body.append(live); }
-        live.textContent = moveText(m);
+        live.textContent = undoing ? L('back') : moveText(m);
     }
     const say = (text) => window.showNarrativeStatus?.(text);
     /** Only one GM call runs at a time. The words stay in the field. */
@@ -8238,7 +8238,7 @@ function escapeHtml(str) {
         if (closed()) return;
         const f = view.fight, text = freeInput.value.trim();
         took = extra && text.length <= SHORT ? text : '';
-        sending = 'move';
+        sending = 'move'; undoing = action === 'back';
         send(action, { fight: f.id, round: f.round, ...(extra ? { move: { ...extra, ...(aim === undefined ? {} : { aim }), words: took } } : {}) });
         drawFight();
     }

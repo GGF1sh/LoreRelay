@@ -116,6 +116,7 @@ export async function handleTechniques(message: Record<string, any>, gate: Deter
                 return;
             }
             if (message.action === 'leave') {
+                if (unanswered(readStory(workspace))) throw new Error(label('unanswered'));
                 const fight = leaveFight(readStory(workspace));
                 if (fight && !commitGameState({ ...state, narrativeFight: fight }, { baseRevision: readStateRevision(state), mode: 'strict' }).ok) throw new Error(label('failed'));
                 return;

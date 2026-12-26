@@ -1,7 +1,7 @@
 // The last few exchanges for the GM prompt, oldest first. Pure: no I/O, no vscode.
 
 import { evidenceText, exchangeUtterance, type KnowledgeUtterance } from './narrativeKnowledgeCore';
-import { privacyNote } from './narrativeMemoryCore';
+import { isFightScene, privacyNote } from './narrativeMemoryCore';
 
 type TalkEntry = Parameters<typeof evidenceText>[0] & { editedAt?: string };
 
@@ -56,7 +56,8 @@ export function buildRecentTalk(source: readonly TalkEntry[], options: RecentTal
         const private_ = exchangeUtterance(entries, byEntryId, entry.id);
         if (options.currentIds.has(entry.id) || entry.excludedFromPrompt || options.correctedIds.has(entry.id)
             || options.withheldIds.has(entry.id) || private_?.scope === 'direction') continue;
-        if (entry.role === 'gm' && (turns += 1) > options.maxTurns) break;
+        // A scene of a fight is no turn: the talk before it still counts.
+        if (entry.role === 'gm' && !isFightScene(entry.id) && (turns += 1) > options.maxTurns) break;
         // An edit made after the session read the message is news to it.
         if (options.seenIds?.has(entry.id) && !entry.editedAt) continue;
         const said = String(evidenceText(entry) ?? '').trim();

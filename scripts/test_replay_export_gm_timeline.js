@@ -46,6 +46,17 @@ const baseOptions = {
     includeDice: true,
 };
 
+// A scene of a fight is shown, but takes no chapter and no dice from the replies after it.
+{
+    const told = [entries[0], { id: 'scene-1', role: 'gm', sender: 'GM', content: 'A told scene.' }, ...entries.slice(1)];
+    for (const build of [buildReplayMarkdown, buildReplayHtml]) {
+        const text = build({ entries: told, chapters, journalTurns, options: baseOptions });
+        const [scene, third, last] = ['A told scene.', 'Chapter Three', 'Visible chapter three.'].map(x => text.indexOf(x));
+        if (scene > 0 && third > scene && last > third && !text.includes('1d6 → 2')) ok(`${build.name}: a scene shifts nothing`);
+        else fail(`${build.name}: a scene shifted the replies after it`);
+    }
+}
+
 function assertTimelineAlignment(md, label) {
     const gm1Idx = md.indexOf('Visible chapter one.');
     const gm3Idx = md.indexOf('Visible chapter three.');

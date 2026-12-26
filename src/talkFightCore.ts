@@ -316,7 +316,7 @@ function closeTurn(out: FightOutcome, act: FightAct, quick: boolean): { after: F
         if (quick && well) after.edge = true;
     }
     const away = out.ifHarm && after.hero > 0 ? act === 'talk' && well ? 'settled' as const : act === 'flee' && out.grade !== 'miss' ? 'fled' as const : undefined : undefined;
-    const end = away ?? out.end ?? endOf(after);
+    const end = away ?? endOf(after);
     return { after, ...(end ? { end } : {}) };
 }
 function turnOf(turnId: string, order: FightOrder, out: FightOutcome, act: FightAct, quick: boolean): FightTurn {
@@ -377,6 +377,16 @@ export function takeBackMove(state: State): Changed {
     if (fight.scenes?.some(x => x.to >= roundOf(last))) return { error: 'moveInScene' };
     fight.turns.pop();
     return { doc };
+}
+/** The story goes back to this message: what followed it by button goes too. At a scene, the moves up to the last one told stay. */
+export function rewindFight(raw: unknown, entries: ReturnType<typeof narrativeEntries>): NarrativeFight {
+    const doc = reconcileNarrativeFight(raw, entries), at = anchor(entries), scene = isFightScene(entries[entries.length - 1]?.id ?? '');
+    for (const f of doc.fights) {
+        const told = Math.max(0, ...(f.scenes ?? []).map(x => x.to));
+        f.turns = f.turns.filter(t => !t.quick || t.turnId !== at || roundOf(t) <= told);
+        if (!scene && f.leftAt === at) delete f.leftAt;
+    }
+    return doc;
 }
 /** Quick moves that would go if this reply were written anew. */
 export const movesAfter = (state: State, replyId: string): boolean => openWith(state).doc.fights.some(f => f.turns.some(t => t.quick && t.turnId === replyId));
@@ -514,9 +524,8 @@ export function formatFightPrompt(state: State, playerAction: string, ctx: Fight
     const help = out.help ? `${out.help.names.join(', ')} ${out.help.names.length > 1 ? 'help' : 'helps'}, and the help ${out.help.landed ? 'lands a small blow' : 'does not land'}.` : '';
     const told = t ? [`${who} uses ${JSON.stringify(t.name)}: it ${GRADE_WORDS[out.grade]}. ${help ? help + ' ' : ''}${hurt(out.after)} Now: ${describe(fight, out.after, out)}.`, out.end ? END_WORDS[out.end] : '']
             : [`${order.unusable ? `${JSON.stringify(order.unusable)} cannot be used now, so the technique does not happen. ` : ''}The protagonist acts without a technique, and it ${GRADE_WORDS[out.grade]}. ${hurt(out.after)}`,
-                `If the action is an attack, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.${out.grade === 'miss' ? '' : ` If it is "hinder", ${fight.foes[out.aim].name} is slowed too.`}`,
-                `Add turn_result.fight {"act": "harm" (an attack), "hinder" (gets in a foe's way), "talk" (ends the fight by words), "flee" (gets away) or "none"}: what the action came to.${out.grade === 'miss' ? ' It failed, so nobody flees or settles this turn.' : out.grade === 'partly' ? ' It worked only in part, so words do not settle the fight this turn.' : ''}`,
-                out.end === 'lost' ? END_WORDS.lost : ''];
+                `If the action is an attack, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.${out.end ? ' ' + END_WORDS[out.end] : ''}${out.grade === 'miss' ? '' : ` If it is "hinder", ${fight.foes[out.aim].name} is slowed too.`}`,
+                `Add turn_result.fight {"act": "harm" (an attack), "hinder" (gets in a foe's way), "talk" (ends the fight by words), "flee" (gets away) or "none"}: what the action came to.${out.grade === 'miss' ? ' It failed, so nobody flees or settles this turn.' : out.grade === 'partly' ? ' It worked only in part, so words do not settle the fight this turn.' : ''}`];
     return [past && past + '\n', `[Fight, turn ${now.round + 1}]`, 'The program has decided this turn. Tell it as a scene in your own words, without numbers or these terms. Do not change who is hurt, who is beaten or who won, and do not start the next turn.',
         ...told, known ? '\n' + known : ''].filter(Boolean).join('\n');
 }

@@ -4,6 +4,7 @@ import type { ChronicleChapter } from './chronicleCore';
 import type { MapOverlaySnapshot } from './mapOverlayCore';
 import { pickOverlayMarkerKeys } from './mapOverlayCore';
 import { pickReplayExportEntries } from './replayExportSanitizeCore';
+import { isFightScene } from './narrativeMemoryCore';
 import type { DiceLedgerEntry } from './types/TurnResult';
 
 export interface GameEntryLike {
@@ -213,7 +214,8 @@ function advanceReplayGmSourceTimeline(
     gmTurn: number,
     journalIndex: number
 ): { gmTurn: number; journalIndex: number; slice?: ReplayGmSourceSlice } {
-    if (entry.role !== 'gm') {
+    // A scene of a fight has no turn in the journal.
+    if (entry.role !== 'gm' || isFightScene(entry.id ?? '')) {
         return { gmTurn, journalIndex };
     }
     const nextGmTurn = gmTurn + 1;

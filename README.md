@@ -170,6 +170,14 @@ NOAIでは、対応する世界処理や取引・市場移動・日送りをAI�
 
 **このREADMEはmainの機能を説明しています。配布VSIXに同じ機能が含まれるとは限りません。** 新しい接続や場面画像機能を試す場合は、現行ソースから起動してください。[配布ファイル](https://github.com/GGF1sh/LoreRelay/releases) · [バージョンの正本](docs/VERSION_TRUTH.md)
 
+### 配布ファイルから入れる
+
+VS Code **1.93以上**だけで入れられます。Node.jsやGitは要りません。
+
+1. [配布ページ](https://github.com/GGF1sh/LoreRelay/releases)から `lorerelay-（版の番号）.vsix` をダウンロードします。
+2. VS Codeの拡張機能の欄を開き、右上の **…** から「VSIXからのインストール」を選んで、そのファイルを指定します。
+3. [最初の冒険を始める](#how-to-play)の手順へ進みます。
+
 ### 現行ソースから起動
 
 VS Code **1.93以上**、Node.js／npm、Gitを用意します。

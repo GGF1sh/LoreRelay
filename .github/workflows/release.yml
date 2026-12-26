@@ -40,6 +40,9 @@ jobs:
       - name: Package VSIX
         run: npx @vscode/vsce package --out "lorerelay-${VERSION}.vsix"
 
+      - name: Check what is in the VSIX
+        run: unzip -Z1 "lorerelay-${VERSION}.vsix" | node scripts/check_vsix_files.js
+
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:

@@ -168,6 +168,14 @@ Separate from the human-facing GM connection, LoreRelay also has delegated AI Pl
 
 **This README describes the features on `main`. A published VSIX may not contain the same feature set.** To try newer AI connections or the scene-illustration workflow, run the current source tree. [Releases](https://github.com/GGF1sh/LoreRelay/releases) · [Version source of truth](docs/VERSION_TRUTH.md)
 
+### Install the published file
+
+VS Code **1.93 or later** is all you need; Node.js and Git are not required.
+
+1. Download `lorerelay-(version).vsix` from [Releases](https://github.com/GGF1sh/LoreRelay/releases).
+2. In VS Code, open the Extensions view, choose “Install from VSIX...” from the **…** menu at its top right, and pick the file.
+3. Go on with [your first adventure](#how-to-play).
+
 ### Run from current source
 
 Prepare VS Code **1.93 or later**, Node.js / npm, and Git.

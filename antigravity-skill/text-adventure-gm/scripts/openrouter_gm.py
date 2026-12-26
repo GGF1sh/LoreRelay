@@ -67,7 +67,7 @@ def call_openrouter(api_key: str, model: str, system_prompt: str, user_prompt: s
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://github.com/keisuke/text-adventure-vsce", # Required by OpenRouter
+        "HTTP-Referer": "https://github.com/GGF1sh/LoreRelay", # Required by OpenRouter
         "X-Title": "VSCode Text Adventure", # Required by OpenRouter
     }
     

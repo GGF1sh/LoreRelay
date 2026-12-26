@@ -222,7 +222,7 @@ python -c "print(150 - 37 + 10)"
 1. 現在の情景を英語のプロンプト（カンマ区切り、例: "1boy, warrior, walking in futuristic city, cyberpunk"）として作成します。画風や品質タグ（masterpiece, highly detailed 等）はシステム側で自動付与されるため、GMは**「画面に映る具体的な被写体、動作、情景」のみを記述すること**に集中してください。
 2. `run_command` ツールを使用して、以下のコマンドを実行します。第3引数にはユーザーが指定した**画像生成モード**を指定してください。
    `python .agents\skills\text-adventure-gm\scripts\comfyui_generate.py "あなたの考えた英語プロンプト" "出力先ディレクトリのパス（省略時は自動）" "指定されたモード"`
-   ※ スキルが `~/.gemini/config/skills/` にインストールされている場合は、適宜その絶対パス（例：`C:\Users\Keisuke\.gemini\config\skills\text-adventure-gm\scripts\comfyui_generate.py`）に読み替えて実行してください。出力先を省略する場合は `""` と入力してください。
+   ※ スキルが `~/.gemini/config/skills/` にインストールされている場合は、適宜その絶対パス（例：`C:\Users\<ユーザー名>\.gemini\config\skills\text-adventure-gm\scripts\comfyui_generate.py`）に読み替えて実行してください。出力先を省略する場合は `""` と入力してください。
 3. コマンドの標準出力（Output）に、生成された画像の絶対パスが出力されます。（例： `...\output\scene_xxxx.png`）
 4. その絶対パスを使用して、チャットの最後にMarkdown形式で画像を埋め込んでください。
    例: `![現在の情景](出力された絶対パス)`

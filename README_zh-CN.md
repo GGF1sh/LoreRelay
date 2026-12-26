@@ -168,6 +168,14 @@ NOAI 可以在不调用 AI 的情况下推进支持的世界处理，以及交�
 
 **本 README 描述的是 `main` 上的功能，已发布的 VSIX 不一定包含完全相同的功能。** 要尝试较新的 AI 连接或场景插图流程，请从当前源码启动。[发布文件](https://github.com/GGF1sh/LoreRelay/releases) · [版本事实来源](docs/VERSION_TRUTH.md)
 
+### 安装发布文件
+
+只需要 VS Code **1.93 或更高版本**，不需要 Node.js 或 Git。
+
+1. 从[发布页面](https://github.com/GGF1sh/LoreRelay/releases)下载 `lorerelay-（版本号）.vsix`。
+2. 打开 VS Code 的扩展视图，在右上角的 **…** 菜单中选择“从 VSIX 安装...”，然后选择该文件。
+3. 按照[开始第一次冒险](#how-to-play)的步骤继续。
+
 ### 从当前源码启动
 
 请准备 VS Code **1.93 或更高版本**、Node.js／npm 和 Git。

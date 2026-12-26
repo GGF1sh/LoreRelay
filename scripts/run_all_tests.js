@@ -122,6 +122,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_party_director.js', consumesCompiledOutput: true },
     { category: 'smoke', file: 'test_sample_scenarios.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_sample_world_map.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_world_map_home_view.js' },
     { category: 'smoke', file: 'test_ui_showcase_scenarios.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_scenario_pack_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_memory_bank.js', consumesCompiledOutput: true },

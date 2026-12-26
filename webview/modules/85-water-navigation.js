@@ -75,12 +75,14 @@ function renderWaterDiagram(container, msg) {
     (msg.fogRegionLayout || []).filter(r => known.has(r.regionId)).forEach(r => svg.appendChild(waterSvg('circle', { cx: r.leftPct * 10, cy: r.topPct * 10, r: r.radiusPct * 10, fill: '#344939', opacity: .5 })));
     paintWaterSvg(svg, msg, true);
     (msg.cartographyRegionLabels || []).forEach(r => {
+        if (getRegionFogVisibility(r.regionId, msg.fog) === 'unknown') return;
         if (msg.navigation.pins.some(p => p.regionId === r.regionId && p.locationName === r.regionName)) return;
         const text = waterSvg('text', { x: r.leftPct * 10, y: r.topPct * 10 - 18, fill: '#ddd', 'font-size': 16, 'text-anchor': 'middle' }); text.textContent = r.regionName || ''; svg.appendChild(text);
     });
     msg.navigation.pins.forEach(p => {
         const group = waterSvg('g', { role: 'button', tabindex: 0, 'aria-label': p.locationName });
         group.style.cursor = 'pointer';
+        if (p.locationId === msg.currentLocationId) group.dataset.mapHere = '';
         group.appendChild(waterSvg('circle', { cx: p.leftPct * 10, cy: p.topPct * 10, r: 6, fill: p.locationId === msg.currentLocationId ? '#ffe67a' : '#ddd' }));
         const label = waterSvg('text', { x: p.leftPct * 10, y: p.topPct * 10 + 23, fill: '#fff', stroke: '#142018', 'stroke-width': 4, 'paint-order': 'stroke', 'font-size': 15, 'text-anchor': 'middle' });
         label.textContent = (p.locationId === msg.currentLocationId ? '現在地 ' : '') + p.locationName; group.appendChild(label);
@@ -89,7 +91,7 @@ function renderWaterDiagram(container, msg) {
         svg.appendChild(group);
     });
     container.appendChild(svg);
-    initMapPanZoomOnce(container); applyMapTransform(container); addMapPanZoomHint(container);
+    initMapPanZoomOnce(container); if (_mapPanMoved) applyMapTransform(container); else homeMapView(container, 15); addMapPanZoomHint(container);
 }
 function renderWaterCartography() {
     const stage = document.getElementById('world-cartography-stage'); if (!stage) return;

@@ -42,6 +42,7 @@
     ]
   },
   "opening": {
+    "world": { "currentLocationId": "entrance_hall" },
     "bgm": "dungeon",
     "sfx": "click",
     "status": {

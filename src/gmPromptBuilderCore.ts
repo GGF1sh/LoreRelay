@@ -30,6 +30,30 @@ export function buildWorldGroundingContext(
     return lines.join('\n');
 }
 
+/** Connected GMs answer in the reply JSON, where a statePatch is not read; a GM that writes turn_result.json needs one. */
+export function recordPlaceInstruction(locationId: string): string {
+    return `in the reply JSON put "world": {"currentLocationId": "${locationId}"} beside "status" (only if you write turn_result.json yourself: a statePatch on /world/currentLocationId instead)`;
+}
+
+/** Until the story stands on a mapped place, the map has nothing to show. Offers the GM places to begin at. */
+export function buildStartPlaceContext(forge: WorldForge, started: boolean): string {
+    const towns = forge.geography.locations.filter(l => l.type === 'settlement');
+    const places = [...towns, ...forge.geography.locations.filter(l => l.type !== 'settlement')].slice(0, 8);
+    if (!places.length) { return ''; }
+    const list = places.map(l => {
+        const region = forge.geography.regions.find(r => r.id === l.regionId)?.name;
+        return `${l.id.slice(0, 64)}=${JSON.stringify(l.name.slice(0, 80))}${region ? ` in ${region.slice(0, 80)}` : ''}`;
+    }).join('; ');
+    return [
+        '[The player is not on the map yet]',
+        started
+            ? 'If the present scene is at one of these mapped places, or the story arrives at one, record it as below. Do not move the player only for this.'
+            : 'Open the story at one of these mapped places, using its name. Do not invent another town or region for the opening.',
+        `Places: ${list}.`,
+        `To record it, ${recordPlaceInstruction('<id of that place>')}, and use its name in status.location. The other places are for you to know, not for the player.`,
+    ].join('\n');
+}
+
 /** Existing persisted UI-trade events are facts; missing events are not proof of no trade. */
 export function buildPersistedTradeContext(events: WorldChangeEvent[], currentWorldTurn: number): string {
     const seen = new Set<string>();

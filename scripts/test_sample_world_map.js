@@ -21,6 +21,10 @@ for (const id of BUNDLED_SAMPLE_IDS) {
     assert(fs.existsSync(rulesPath), `${id}: has a world but no game_rules.json`);
     const rules = normalizeGameRules(JSON.parse(fs.readFileSync(rulesPath, 'utf-8')));
     assert.strictEqual(rules.enableWorldForge, true, `${id}: world map is off`);
+    // Without a starting place every region is unknown land and the whole map is black.
+    const forge = JSON.parse(fs.readFileSync(path.join(dir, 'world_forge.json'), 'utf-8'));
+    const start = JSON.parse(fs.readFileSync(path.join(dir, 'scenario.json'), 'utf-8')).opening.world?.currentLocationId;
+    assert(id === 'debug-sandbox' || forge.geography.locations.some((place) => place.id === start), `${id}: no starting place on its map`);
 }
 assert(fs.existsSync(path.join(resolveBundledSampleDir('lost-catacombs'), 'world_map.layout.png')));
 

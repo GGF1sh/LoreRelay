@@ -382,6 +382,23 @@ const FORGE = {
 }
 
 {
+    // Land the player has not heard of is one box, and a masked place keeps its faction and size to itself.
+    const place = (id, regionId) => ({ id, name: `Place ${id}`, regionId, type: 'settlement', factionControl: 'f', population: 777 });
+    const forge = { ...FORGE,
+        geography: { regions: ['a', 'b', 'c', 'd'].map((id) => ({ id, name: `Region ${id}`, type: 'plains' })),
+            locations: ['a', 'b', 'c', 'd'].map((id) => place(`${id}1`, id)) },
+        factions: [{ id: 'f', name: 'Hidden Hand', type: 'hostile' }] };
+    const mmd = generateWorldMap(forge, 'a1', undefined, undefined, undefined, { discovered: new Set(['a']), rumored: new Set(['b']) });
+    const count = (text) => mmd.split(text).length - 1;
+    if (count('subgraph ') !== 2 || !mmd.includes('??? ×2') || /Region [cd]/.test(mmd)) {
+        fail('unknown regions should share one box');
+    } else { ok('unknown regions share one box'); }
+    if (count('Hidden Hand') !== 2 || count('pop.777') !== 1) { // its own circle, and the place the player knows
+        fail('a masked place should not show its faction or population');
+    } else { ok('a masked place does not show its faction or population'); }
+}
+
+{
     const mmdNoFog = generateWorldMap(FORGE);
     if (!mmdNoFog.includes('Entrance Hall') || mmdNoFog.includes('???')) {
         fail('generateWorldMap without fog should show real location names');

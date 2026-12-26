@@ -1968,6 +1968,7 @@
   "webview.world.terrain.v": "火山地帶",
   "webview.world.terrain.o": "開闊地",
   "webview.world.overmapEmpty": "尚無區域。生成世界後即可查看圖塊地圖。",
+  "webview.world.unexplored": "你還沒有去過任何地方。去過的地方會在地圖上顯現。",
   "webview.world.locationNavigator": "地點",
   "webview.world.pinAction.examine": "詳細調查{name}周邊。",
   "webview.world.pinAction.move": "前往{name}。",

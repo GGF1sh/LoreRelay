@@ -28,6 +28,7 @@ const {
     buildNarrativeTimePromptBlock,
     buildActiveQuestObjective,
     buildCompletedQuestContext,
+    buildStartPlaceContext,
     buildWorldGroundingContext,
     buildPersistedTradeContext,
     ELAPSED_WORLD_TURNS_PROMPT_LINE,
@@ -243,6 +244,13 @@ const {
         assert(!grounded.includes('SECRET_LOCATION') && !grounded.includes('imaginary training ground'));
         assert(grounded.includes('not a verified physical route') && grounded.includes('Absence is not proof'));
         assert(grounded.includes('elapsedWorldTurns=0, fixedCosts=[]') && grounded.includes('even after execution'));
+        const places = { geography: { regions: [{ id: 'r', name: 'Coast' }], locations: [
+            { id: 'ruin', name: 'Old Ruin', regionId: 'r', type: 'ruins' }, { id: 'town', name: 'Bell Town', regionId: 'r', type: 'settlement' }] } };
+        const opening = buildStartPlaceContext(places, false);
+        assert(opening.indexOf('town="Bell Town" in Coast') < opening.indexOf('ruin="Old Ruin"'), 'towns are offered first');
+        assert(opening.includes('Open the story at one of these') && opening.includes('"world": {"currentLocationId": "<id of that place>"}'));
+        assert(!buildStartPlaceContext(places, true).includes('Open the story at'), 'a story under way is not moved');
+        assert.strictEqual(buildStartPlaceContext({ geography: { regions: [], locations: [] } }, false), '');
         const unavailable = buildWorldGroundingContext(forge, world, {ok:false,code:'NAVIGATION_REQUIRED'});
         assert(unavailable.includes('unavailable: NAVIGATION_REQUIRED') && !unavailable.includes('UI offers'));
         assert.strictEqual(JSON.stringify({forge,world}),before);

@@ -45,11 +45,39 @@ Adventures/**
 # TypeScript sources (compiled output lives in out/)
 src/**
 test/**
+out/**/*.test.js
+node_modules/**/*.ts
+node_modules/**/*.cts
+node_modules/**/*.mts
+tsconfig.json
 
-# Internal AI collaboration docs (not for end users)
-AI_*.md
-CLAUDE_REVIEW_PROMPT.md
-DEVELOPMENT_TIMELINE.md
+# Read on GitHub: the links in the packaged README point there
+docs/**
+*.md
+!README*.md
+!CHANGELOG.md
+
+# Development only
+scripts/**
+!scripts/comfyui_generate_cartography.py
+!scripts/render_cartography_layout.py
+!scripts/cartography_path_utils.py
+!scripts/cartography_theme_styles.py
+!scripts/cartographyThemeStyles.json
+!scripts/package_scenario.py
+fixtures/**
+integrations/**
+presets/**
+tools/**
+TextAdventureGMSkill/**
+*.bat
+generate_claude_prompt.py
+game_state_schema.json
+.c8rc.json
+.gitignore
+.gitattributes
+.gitmodules
+.editorconfig
 
 # Source maps
 **/*.map

@@ -441,6 +441,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_vlm_queue_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_tavern_card_importer.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_character_cards.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_vsix_files.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_protagonist_bootstrap_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_vscode_lm_turn_result_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_world_observatory_core.js', consumesCompiledOutput: true },

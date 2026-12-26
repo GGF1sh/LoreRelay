@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Changed
+- The VSIX holds only what the extension runs: 25 MB instead of 63 MB. Notes and tests for developers are left out, and the release workflow checks the list of files.
+- The README says how to install the published file, in all four languages.
+
 ## [2.0.2] - 2026-12-26
 
 SillyTavern character cards and World Info. Saves and settings are read as they are.

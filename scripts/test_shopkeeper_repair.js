@@ -74,6 +74,7 @@ async function main() {
         const review = { state, textContent: text, getAttribute() { return this.state; }, setAttribute(_name, value) { this.state = value; } };
         const run = new Function('_playerActionHub', 'T', `let _shopkeeperPreviewReady, _shopkeeperPreviewId, _shopkeeperConfirmationToken, _shopkeeperInFlight = false, _hubMutationInFlight = null;
             const hubRecomputeMarket = () => {}, renderHubHeader = () => {}, hubRefreshTradeOptions = () => {}, hubRenderTradeProjection = () => {};
+            const hubInvalidateOtherPreviews = () => {};
             ${fn('hubInvalidateTradePreview')} ${fn('refreshPlayerActionHub')} refreshPlayerActionHub();`);
         run({ querySelector: (sel) => (sel === '#shopkeeper-review' ? review : null) }, () => 'hint');
         return [review.state, review.textContent];
@@ -81,6 +82,25 @@ async function main() {
     assert.deepStrictEqual(refresh('success', 'bought'), ['success', 'bought']);
     assert.deepStrictEqual(refresh('success-stale', 'bought'), ['success-stale', 'bought']);
     assert.deepStrictEqual(refresh('ready', 'review'), ['idle', 'hint']);
+    // A travel or end-of-day review made before the world changed can no longer be confirmed.
+    const stale = (section, inFlight) => {
+        const parts = {}; const calls = [];
+        const part = (sel) => (parts[sel] ??= { disabled: false, setAttribute(_name, value) { this.state = value; } });
+        const left = new Function('_playerActionHub', 'T', 'hubLoadEndDay', `let _marketTravelPreviewReady = true, _marketTravelConfirmationToken = 'a', _endDayPreviewReady = true, _endDayConfirmationToken = 'b', _endDayLoaded = true;
+            const _playerActionHubSection = ${JSON.stringify(section)}, _hubMutationInFlight = ${JSON.stringify(inFlight)};
+            ${fn('hubInvalidateOtherPreviews')} hubInvalidateOtherPreviews();
+            return [_marketTravelPreviewReady, _marketTravelConfirmationToken, _endDayPreviewReady, _endDayConfirmationToken, _endDayLoaded];`)({ querySelector: part }, (key) => key, () => calls.push('endDay'));
+        return { left, calls, travel: part('#market-travel-confirm').disabled, day: part('#end-day-confirm').disabled };
+    };
+    assert.deepStrictEqual(stale('trade', null), { left: [false, null, false, null, false], calls: [], travel: true, day: true });
+    assert.deepStrictEqual(stale('endday', null).calls, ['endDay'], 'the open end-of-day review is made again');
+    assert.deepStrictEqual(stale('endday', 'endday').left.slice(2), [true, 'b', true], 'a submitted day is left alone');
+    assert.deepStrictEqual(stale('travel', 'travel').left.slice(0, 2), [true, 'a'], 'a submitted trip is left alone');
+    // After a trip the destinations are listed again, so the way back is offered.
+    const lists = new Function(`let _worldViewMsg = { currentLocationId: 'a' }, _marketTravelLoaded = false, _marketTravelPreviewReady, _marketTravelPreviewDestinationId, asked = 0;
+        const vscode = { postMessage() { asked++; } }; ${fn('hubLoadTravel')}
+        hubLoadTravel(); hubLoadTravel(); const first = asked; _worldViewMsg = { currentLocationId: 'b' }; hubLoadTravel(); return [first, asked];`)();
+    assert.deepStrictEqual(lists, [1, 2]);
     // The extracted service's real persistence failures are covered by
     // test_game_action_commerce.js, rather than extension.ts source ordering.
     console.log('shopkeeper repair tests passed.');

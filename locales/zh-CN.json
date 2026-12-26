@@ -2867,7 +2867,7 @@
   "webview.failure.ACTION_NOT_CONFIRMED": "无法确认操作结果。",
   "webview.failure.ACTION_NOT_CONFIRMED.next": "请确认当前状态，然后重新打开确认画面。",
   "webview.failure.UNAVAILABLE": "目前无法执行此操作。",
-  "webview.failure.UNAVAILABLE.next": "请确认当前市场和携带的物品。",
+  "webview.failure.UNAVAILABLE.next": "请确认画面上的内容，然后再试一次。",
   "webview.failure.trade.INSUFFICIENT_CREDITS": "钱不够。",
   "webview.failure.trade.INSUFFICIENT_CREDITS.next": "请减少数量。",
   "webview.failure.trade.INSUFFICIENT_CARGO": "没有可出售的货物。",

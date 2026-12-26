@@ -487,7 +487,7 @@ function applyWorldGenesisInput(input) {
 
 function applyWorldGenesisSetupMessage(msg) {
   window.worldGenesisExperience.init(invalidateWorldGenesisPreview, collectWorldGenesisDraft);
-  window.worldGenesisExperience.updatePresets(msg.userPresets);
+  window.worldGenesisExperience.updatePresets(msg.userPresets, true);
   worldGenesisSetupData = {
     presets: Array.isArray(msg.presets) ? msg.presets : [],
     prefill: msg.prefill || {},
@@ -502,7 +502,6 @@ function applyWorldGenesisSetupMessage(msg) {
 
 function addWorldGenesisFact(container, value, labelKey) {
   const fact = document.createElement('div');
-  fact.className = 'world-genesis-preview-fact';
   const strong = document.createElement('strong');
   strong.textContent = String(value);
   const label = document.createElement('span');

@@ -2867,7 +2867,7 @@
   "webview.failure.ACTION_NOT_CONFIRMED": "無法確認操作結果。",
   "webview.failure.ACTION_NOT_CONFIRMED.next": "請確認目前狀態，然後重新開啟確認畫面。",
   "webview.failure.UNAVAILABLE": "目前無法執行此操作。",
-  "webview.failure.UNAVAILABLE.next": "請確認目前的市場和攜帶的物品。",
+  "webview.failure.UNAVAILABLE.next": "請確認畫面上的內容，然後再試一次。",
   "webview.failure.trade.INSUFFICIENT_CREDITS": "錢不夠。",
   "webview.failure.trade.INSUFFICIENT_CREDITS.next": "請減少數量。",
   "webview.failure.trade.INSUFFICIENT_CARGO": "沒有可出售的貨物。",

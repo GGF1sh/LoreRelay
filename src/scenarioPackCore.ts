@@ -35,31 +35,54 @@ function cloneJsonValue<T>(value: T): T {
     if (isPlainObject(value)) {
         const out: Record<string, unknown> = {};
         for (const [key, entry] of Object.entries(value)) {
-            out[key] = cloneJsonValue(entry);
+            if (key !== '__proto__') { out[key] = cloneJsonValue(entry); }
         }
         return out as T;
     }
     return value;
 }
 
-const isTextList = (value: unknown): value is string[] =>
-    Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry.trim() !== '');
+type WordFields = { readonly [field: string]: true | 'texts' | WordFields };
 
-/** An overlay words things; it never changes ids, numbers, flags or the shape of the base. */
-function mergeScenarioRecords(
+/** Everything a language overlay may word. Ids, numbers, flags, tags and rules stay as the base has them. */
+const SCENARIO_WORDS: WordFields = {
+    meta: { title: true, description: true },
+    setup: {
+        world: true, protagonist: true, tone: true, theme: true, rules: true,
+        playerCharacter: {
+            name: true, description: true, personality: true, scenario: true, arrivalReason: true,
+            equipment: 'texts',
+        },
+    },
+    director: {
+        act: true, chapter: true, scene: true, objective: true,
+        successConditions: true, failConditions: true, optionalEncounters: true,
+    },
+    opening: { narrative: true, summary: true, options: true, status: 'texts' },
+};
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+/** Words may replace words of the same shape, or fill in a field the base leaves out. */
+function wordScenarioRecord(
     base: Record<string, unknown>,
-    overlay: Record<string, unknown>
+    overlay: Record<string, unknown>,
+    fields: WordFields | 'texts'
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { ...base };
     for (const [key, value] of Object.entries(overlay)) {
-        const prev = out[key];
-        if (prev === undefined) {
-            out[key] = cloneJsonValue(value);
-        } else if (isPlainObject(prev) && isPlainObject(value)) {
-            out[key] = mergeScenarioRecords(prev, value);
-        } else if (key !== 'id' && typeof prev === 'string' && typeof value === 'string' && value.trim()) {
+        if (key === '__proto__') { continue; }
+        const field = fields === 'texts' ? true : Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : undefined;
+        const prev = Object.prototype.hasOwnProperty.call(out, key) ? out[key] : undefined;
+        if (!field) { continue; }
+        if (field !== true) {
+            if (isPlainObject(value) && (prev === undefined || isPlainObject(prev))) {
+                out[key] = wordScenarioRecord(prev ?? {}, value, field);
+            }
+        } else if (isText(value) && (prev === undefined || typeof prev === 'string')) {
             out[key] = value;
-        } else if (isTextList(prev) && isTextList(value) && prev.length === value.length) {
+        } else if (isTextList(value) && (prev === undefined || (isTextList(prev) && prev.length === value.length))) {
             out[key] = [...value];
         }
     }
@@ -88,7 +111,7 @@ export function applyScenarioLocaleOverlay(
     if (!overlay) {
         return localized;
     }
-    return mergeScenarioRecords(localized, overlay);
+    return wordScenarioRecord(localized, overlay, SCENARIO_WORDS);
 }
 
 /** Resolve a bundled sample directory (dev checkout or packaged extension root). */

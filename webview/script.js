@@ -11923,7 +11923,7 @@ let _marketTravelPendingRequestId = null;
 let _marketTravelPreviewDestinationId = null;
 let _marketTravelPreviewReady = false;
 let _marketTravelConfirmationToken = null;
-let _marketTravelLoaded = false;
+let _marketTravelLoaded = false; // false | the place the destinations were listed for
 
 /* 一日を終える — end-day world progression (P3) */
 let _endDayPendingRequestId = null;
@@ -12444,8 +12444,12 @@ function renderHubTravelSection() {
 }
 
 function hubLoadTravel() {
-    if (_marketTravelLoaded) { return; }
-    _marketTravelLoaded = true;
+    // The list of destinations belongs to the place it was made for.
+    const here = _worldViewMsg?.currentLocationId || true;
+    if (_marketTravelLoaded === here) { return; }
+    _marketTravelLoaded = here;
+    _marketTravelPreviewReady = false;
+    _marketTravelPreviewDestinationId = null;
     vscode.postMessage({ type: 'marketTravelPreview' });
 }
 
@@ -12835,12 +12839,32 @@ function closePlayerActionHub() {
     }
 }
 
+/* A travel or end-of-day review belongs to the state it was made from. */
+function hubInvalidateOtherPreviews() {
+    if (_marketTravelPreviewReady && _hubMutationInFlight !== 'travel') {
+        _marketTravelPreviewReady = false;
+        _marketTravelConfirmationToken = null;
+        _playerActionHub.querySelector('#market-travel-confirm').disabled = true;
+        const review = _playerActionHub.querySelector('#market-travel-review');
+        review.setAttribute('data-state', 'idle');
+        review.textContent = T('webview.hub.pressReview');
+    }
+    if (_endDayPreviewReady && _hubMutationInFlight !== 'endday') {
+        _endDayPreviewReady = false;
+        _endDayConfirmationToken = null;
+        _endDayLoaded = false;
+        _playerActionHub.querySelector('#end-day-confirm').disabled = true;
+        if (_playerActionHubSection === 'endday') { hubLoadEndDay(); }
+    }
+}
+
 /* Called on every worldView refresh so an open hub shows canonical resources
  * and market values. Never clobbers an in-flight trade submit. */
 function refreshPlayerActionHub() {
     if (!_playerActionHub) { return; }
     hubRecomputeMarket();
     renderHubHeader();
+    hubInvalidateOtherPreviews();
     if (!_shopkeeperInFlight && _hubMutationInFlight !== 'trade') {
         hubRefreshTradeOptions();
         // The refresh after a trade must not wipe the line that says what was bought or sold.
@@ -31655,7 +31679,16 @@ window.worldGenesisExperience = (() => {
   }
   function set(e) { if (!container || !e) return; language.value = e.locale; keys.forEach(k => { container.querySelector(`[data-genesis-feature="${k}"]`).checked = e.features[k] === true; }); if (!select.value) select.value = presets.find(p => keys.every(k => p.on.includes(k) === (e.features[k] === true)))?.id || ''; }
   function read() { return { version: 1, locale: language?.value || currentLocale, features: Object.fromEntries(keys.map(k => [k, container?.querySelector(`[data-genesis-feature="${k}"]`)?.checked === true])) }; }
-  function updatePresets(items) { saved = Array.isArray(items) ? items.filter(p => p && typeof p.name === 'string' && p.draft) : []; if (select) options(); }
+  // `fresh`: the form is being filled anew, so the style is worked out from what is filled in.
+  function updatePresets(items, fresh) {
+    const name = select?.value.startsWith('saved-') ? saved[Number(select.value.slice(6))]?.name : undefined;
+    saved = Array.isArray(items) ? items.filter(p => p && typeof p.name === 'string' && p.draft) : [];
+    if (!select) return;
+    options();
+    const at = saved.findIndex(p => p.name === name);
+    if (fresh) select.value = '';
+    else if (name !== undefined) select.value = at < 0 ? '' : `saved-${at}`;
+  }
   function busy(value) { if (select) select.disabled = value; container?.querySelectorAll('input, select, button').forEach(n => { n.disabled = value; }); }
   function overview(data, parent) {
     parent.replaceChildren(); if (!data?.regions?.length) return;
@@ -32182,7 +32215,7 @@ function applyWorldGenesisInput(input) {
 
 function applyWorldGenesisSetupMessage(msg) {
   window.worldGenesisExperience.init(invalidateWorldGenesisPreview, collectWorldGenesisDraft);
-  window.worldGenesisExperience.updatePresets(msg.userPresets);
+  window.worldGenesisExperience.updatePresets(msg.userPresets, true);
   worldGenesisSetupData = {
     presets: Array.isArray(msg.presets) ? msg.presets : [],
     prefill: msg.prefill || {},
@@ -32197,7 +32230,6 @@ function applyWorldGenesisSetupMessage(msg) {
 
 function addWorldGenesisFact(container, value, labelKey) {
   const fact = document.createElement('div');
-  fact.className = 'world-genesis-preview-fact';
   const strong = document.createElement('strong');
   strong.textContent = String(value);
   const label = document.createElement('span');

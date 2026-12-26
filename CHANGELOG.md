@@ -31,6 +31,9 @@
 - Two buttons that never did anything (Quest Flow, Relations) are no longer shown.
 
 ### Fixed
+- Trade and travel: a trade no longer makes the next "end the day" silently return to its review, and after a trip the destinations are listed again, so the way back is offered.
+- "Make it from a map": the play style shown always matches the features ticked, a saved style keeps its roads between regions, and saving a style again no longer switches to another one.
+- A scenario's language overlay only changes its words; ids, places, tags, money and rules stay as the scenario has them.
 - After buying or selling, the line that says what was traded stays; it was replaced by a hint at once. Goods are shown by name there, not by their internal id.
 - **When a reply does not arrive, the story says why and what to do**: send it again, or fix the connection. The words and the choices stay. A reply that was accepted but not fully saved does not offer to send again.
 - The page no longer keeps waiting when a turn is stopped before it is sent (no folder, a mod, a restore under way), or when it was copied for a chat elsewhere.

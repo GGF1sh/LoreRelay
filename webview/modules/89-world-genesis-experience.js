@@ -58,7 +58,16 @@ window.worldGenesisExperience = (() => {
   }
   function set(e) { if (!container || !e) return; language.value = e.locale; keys.forEach(k => { container.querySelector(`[data-genesis-feature="${k}"]`).checked = e.features[k] === true; }); if (!select.value) select.value = presets.find(p => keys.every(k => p.on.includes(k) === (e.features[k] === true)))?.id || ''; }
   function read() { return { version: 1, locale: language?.value || currentLocale, features: Object.fromEntries(keys.map(k => [k, container?.querySelector(`[data-genesis-feature="${k}"]`)?.checked === true])) }; }
-  function updatePresets(items) { saved = Array.isArray(items) ? items.filter(p => p && typeof p.name === 'string' && p.draft) : []; if (select) options(); }
+  // `fresh`: the form is being filled anew, so the style is worked out from what is filled in.
+  function updatePresets(items, fresh) {
+    const name = select?.value.startsWith('saved-') ? saved[Number(select.value.slice(6))]?.name : undefined;
+    saved = Array.isArray(items) ? items.filter(p => p && typeof p.name === 'string' && p.draft) : [];
+    if (!select) return;
+    options();
+    const at = saved.findIndex(p => p.name === name);
+    if (fresh) select.value = '';
+    else if (name !== undefined) select.value = at < 0 ? '' : `saved-${at}`;
+  }
   function busy(value) { if (select) select.disabled = value; container?.querySelectorAll('input, select, button').forEach(n => { n.disabled = value; }); }
   function overview(data, parent) {
     parent.replaceChildren(); if (!data?.regions?.length) return;

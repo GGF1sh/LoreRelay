@@ -1927,7 +1927,7 @@ async function saveWorldGenesisUserPreset(raw: Record<string, unknown>): Promise
         const presets = saved.filter(p => p && typeof p.name === 'string' && p.name !== name);
         if (presets.length >= 20) { panel?.webview.postMessage({ type: 'worldGenesisError', reason: 'preset-limit' }); return; }
         const input = normalized.input;
-        presets.push({ name, draft: { presetId: input.presetId, presetVersion: input.presetVersion, regionCount: input.regionCount, factionCount: input.factionCount, npcCount: input.npcCount, experience: input.experience } });
+        presets.push({ name, draft: { presetId: input.presetId, presetVersion: input.presetVersion, regionCount: input.regionCount, factionCount: input.factionCount, npcCount: input.npcCount, connectionDensity: input.connectionDensity, experience: input.experience } });
         await extensionContext.globalState.update('worldGenesis.userPresets.v1', presets);
         panel?.webview.postMessage({ type: 'worldGenesisUserPresets', presets, saved: true });
     } catch {

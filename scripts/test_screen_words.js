@@ -27,7 +27,11 @@ for (const key of Object.keys(locales.ja).filter(k => /^gm\.|^webview\.failure\.
 // Numbered failures
 let codes = 0;
 for (const [file, area] of [['deterministicMarketTravel.ts', 'travel'], ['endDayWorldProgression.ts', 'endDay'], ['shopkeeperDirectTradeCore.ts', 'trade']]) {
-    for (const [, code] of read('src', file).matchAll(/\bfailure\(\s*'([A-Z][A-Z0-9_]+)'/g)) {
+    const text = read('src', file);
+    const table = /const REJECTIONS[^=]*= \{([\s\S]*?)\n\};/.exec(text.replace(/\r/g, ''))?.[1] || '';
+    const found = [...text.matchAll(/\bfailure\(\s*'([A-Z][A-Z0-9_]+)'/g), ...table.matchAll(/^\s*([A-Z][A-Z0-9_]+):/gm)];
+    assert.ok(found.length > 0, `${file}: no failure codes found`);
+    for (const [, code] of found) {
         codes++;
         const base = has(`webview.failure.${area}.${code}`) ? `webview.failure.${area}.${code}` : `webview.failure.${code}`;
         assert.ok(has(base) && has(`${base}.next`), `missing translation for ${area} failure ${code}`);
@@ -68,6 +72,20 @@ const broken = applyScenarioLocaleOverlay({ ...trade, locales: { ja: {
 assert.deepStrictEqual([broken.meta, broken.opening.narrative, broken.opening.options, broken.opening.commerce.credits],
     [trade.meta, trade.opening.narrative, trade.opening.options, trade.opening.commerce.credits],
     'broken words keep the original');
+// A language never changes the rules: ids, places, tags and money stay, also when the base leaves them out.
+const { locales: _words, ...tradeBase } = trade;
+const sneaky = JSON.parse(`{ "format": "x", "__proto__": { "polluted": true }, "constructor": { "a": "b" },
+    "meta": { "tags": ["debug"], "debug": "yes" }, "setup": { "gameOver": { "mode": "off" }, "imageMode": "off", "playerCharacter": { "id": "other" } },
+    "director": { "endingFlags": ["won"], "guidanceMode": "free" },
+    "opening": { "commerce": { "credits": 9, "transportId": "x", "playerRole": "x" }, "world": { "currentLocationId": "x", "discoveredRegionIds": ["x"] },
+        "options": [], "status": { "__proto__": { "polluted": true }, "hp": { "current": 1 } } } }`);
+const kept = applyScenarioLocaleOverlay({ ...trade, locales: { ja: sneaky } }, 'ja');
+delete kept.setup.playerCharacter;
+const wanted = JSON.parse(JSON.stringify(tradeBase)); delete wanted.setup.playerCharacter;
+assert.deepStrictEqual(kept, wanted, 'an overlay only words things');
+assert.ok(!('polluted' in kept) && !('polluted' in kept.opening.status) && !('polluted' in {}));
+assert.deepStrictEqual(applyScenarioLocaleOverlay({ opening: {}, locales: { ja: { opening: { narrative: '朝。', options: ['歩く'], world: { a: 'b' } } } } }, 'ja'),
+    { opening: { narrative: '朝。', options: ['歩く'] } }, 'words may be added, nothing else');
 
 // The sandbox choices are commands: each language must be read the same way.
 const forge = json('sample-scenarios', 'debug-sandbox', 'world_forge.json');

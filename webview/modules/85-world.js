@@ -2453,7 +2453,7 @@ let _marketTravelPendingRequestId = null;
 let _marketTravelPreviewDestinationId = null;
 let _marketTravelPreviewReady = false;
 let _marketTravelConfirmationToken = null;
-let _marketTravelLoaded = false;
+let _marketTravelLoaded = false; // false | the place the destinations were listed for
 
 /* 一日を終える — end-day world progression (P3) */
 let _endDayPendingRequestId = null;
@@ -2974,8 +2974,12 @@ function renderHubTravelSection() {
 }
 
 function hubLoadTravel() {
-    if (_marketTravelLoaded) { return; }
-    _marketTravelLoaded = true;
+    // The list of destinations belongs to the place it was made for.
+    const here = _worldViewMsg?.currentLocationId || true;
+    if (_marketTravelLoaded === here) { return; }
+    _marketTravelLoaded = here;
+    _marketTravelPreviewReady = false;
+    _marketTravelPreviewDestinationId = null;
     vscode.postMessage({ type: 'marketTravelPreview' });
 }
 
@@ -3365,12 +3369,32 @@ function closePlayerActionHub() {
     }
 }
 
+/* A travel or end-of-day review belongs to the state it was made from. */
+function hubInvalidateOtherPreviews() {
+    if (_marketTravelPreviewReady && _hubMutationInFlight !== 'travel') {
+        _marketTravelPreviewReady = false;
+        _marketTravelConfirmationToken = null;
+        _playerActionHub.querySelector('#market-travel-confirm').disabled = true;
+        const review = _playerActionHub.querySelector('#market-travel-review');
+        review.setAttribute('data-state', 'idle');
+        review.textContent = T('webview.hub.pressReview');
+    }
+    if (_endDayPreviewReady && _hubMutationInFlight !== 'endday') {
+        _endDayPreviewReady = false;
+        _endDayConfirmationToken = null;
+        _endDayLoaded = false;
+        _playerActionHub.querySelector('#end-day-confirm').disabled = true;
+        if (_playerActionHubSection === 'endday') { hubLoadEndDay(); }
+    }
+}
+
 /* Called on every worldView refresh so an open hub shows canonical resources
  * and market values. Never clobbers an in-flight trade submit. */
 function refreshPlayerActionHub() {
     if (!_playerActionHub) { return; }
     hubRecomputeMarket();
     renderHubHeader();
+    hubInvalidateOtherPreviews();
     if (!_shopkeeperInFlight && _hubMutationInFlight !== 'trade') {
         hubRefreshTradeOptions();
         // The refresh after a trade must not wipe the line that says what was bought or sold.

@@ -2867,7 +2867,7 @@
   "webview.failure.ACTION_NOT_CONFIRMED": "The result of that action could not be confirmed.",
   "webview.failure.ACTION_NOT_CONFIRMED.next": "Check how things stand, then open the confirmation again.",
   "webview.failure.UNAVAILABLE": "That is not possible right now.",
-  "webview.failure.UNAVAILABLE.next": "Check the current market and what you are carrying.",
+  "webview.failure.UNAVAILABLE.next": "Check what the screen shows now, then try again.",
   "webview.failure.trade.INSUFFICIENT_CREDITS": "You do not have enough money.",
   "webview.failure.trade.INSUFFICIENT_CREDITS.next": "Lower the quantity.",
   "webview.failure.trade.INSUFFICIENT_CARGO": "You do not have the goods you want to sell.",

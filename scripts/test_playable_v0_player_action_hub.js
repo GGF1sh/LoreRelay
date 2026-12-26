@@ -150,7 +150,7 @@ check('BUSY and WORLD_MUTATION_IN_PROGRESS never look like success', () => {
     assert(okIdx >= 0 && busyIdx >= 0 && busyIdx > okIdx, 'trade busy branch must be separate from the success branch');
     const busyBlock = trade.slice(busyIdx, trade.length);
     assert(busyBlock.includes("'busy'"), 'trade busy branch must set the busy state');
-    assert(!busyBlock.includes('購入しました') && !busyBlock.includes('売却しました'), 'trade busy branch must not use success wording');
+    assert(!busyBlock.includes('webview.hub.bought') && !busyBlock.includes('webview.hub.sold'), 'trade busy branch must not use success wording');
 
     const travel = fnBody(ui, 'finishMarketTravel');
     assert(travel.includes("failure.code === 'WORLD_MUTATION_IN_PROGRESS' || failure.code === 'BUSY'"), 'travel must treat BUSY/WORLD_MUTATION_IN_PROGRESS as a failure');

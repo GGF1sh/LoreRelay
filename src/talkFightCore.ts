@@ -94,6 +94,8 @@ export interface FightContext {
     /** The rule is on. */
     on: boolean;
     limitsOff?: boolean;
+    /** The adventure is played in Japanese, where kanji side by side are one word even without kana. */
+    japanese?: boolean;
     /** Travelling along, so always at the scene. */
     companions?: Record<string, string>;
     npcNames?: Record<string, string>;
@@ -141,7 +143,7 @@ export function readFightOrder(state: State, playerAction: string, fight: TalkFi
     if (mark?.startsWith('⏩')) return { words, skip: true };
     const doc = reconcileNarrativeTechniques(state.narrativeTechniques, narrativeEntries(state));
     if (!mark) {
-        const said = doc.items.filter(t => saysTechnique(words, t.name)).sort((a, b) => b.name.length - a.name.length)[0];
+        const said = doc.items.filter(t => saysTechnique(words, t.name, ctx.japanese)).sort((a, b) => b.name.length - a.name.length)[0];
         const text = looseText(words), names = [...Object.values(ctx.companions ?? {}), ...Object.values(ctx.npcNames ?? {}), ...(said?.by ?? []).map(p => p.name)].map(looseText);
         const user = said && (fightHelpers(state, '', said.by, ctx).find(p => speaksOf(text, looseText(p.name), names)) ?? said.by.find(p => p.id === HERO.id));
         return user ? readMark(user.id === HERO.id ? said.name : `${user.name}: ${said.name}`, words, state, doc, fight, ctx) : { words };

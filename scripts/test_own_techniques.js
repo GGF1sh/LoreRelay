@@ -103,6 +103,8 @@ const empty = { entries: [] };
 
 // What a message names when it has no brackets. The host and the page must agree.
 const NAMED = [['松明の火を消す', undefined], ['火で攻める', undefined], ['「火」を使う', '火'], ['〔火〕 投げる', '火'], ['火球を投げる', '火球'], ['2. 火球で攻める', '火球'], ['火 球を投げる', '火球'], ['大火球を避ける', undefined], ['使用火球攻击', '火球'], ['(A-1)*で撃つ', '(A-1)*']];
+const NO_KANA = [['大火球', undefined, '火球'], ['火球！', '火球', '火球'], ['使用火球攻击', undefined, '火球']];
+
 // ── Fights ──
 const on = { on: true, npcNames: { ren: 'レン', mina: 'ミナ' }, companions: {} };
 const QUOTE = '影の獣が牙をむいた', START = { foes: [{ name: '影の獣', size: 'strong' }], quote: QUOTE };
@@ -196,6 +198,8 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     s = turn(s, 1, 'x', START);
     const used = (words) => { const o = F.readFightOrder(s, words, live(s), both); return [o.technique?.name, o.by?.name]; };
     for (const [words, name] of NAMED) assert.equal(used(words)[0], name, words);
+    // Without kana, only the language of the page tells 大火球 from Chinese words that stand side by side.
+    for (const [words, ja, zh] of NO_KANA) for (const [japanese, name] of [[true, ja], [false, zh]]) assert.equal(F.readFightOrder(s, words, live(s), { ...both, japanese }).technique?.name, name, `${words} ${japanese}`);
     assert.deepEqual(used('レン太郎が星読みを放つ'), ['星読み', 'レン太郎']);
     assert.deepEqual(used('レンが星読みを放つ'), ['星読み', 'レン']);
     s.narrativeTechniques.items.find(i => i.name === '星読み').by.reverse();
@@ -246,7 +250,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     const ids = { 'chat-log': el(), 'fight-bar': el(), techniques: el() }, heard = [], sent = [], input = Object.assign(el(), { value: '' });
     const page = {
         T: key => key, vscode: { postMessage: m => sent.push(m) }, freeInput: input, sendFreeInput() {}, isInputLocked: () => false, resetUtteranceForm() {}, setTimeout, clearTimeout, console,
-        document: { getElementById: id => ids[id], querySelectorAll: () => [], createElement: tag => { const e = el(tag); Object.defineProperty(e, 'textContent', { set(v) { e.text = v; }, get: () => e.text }); return e; } },
+        document: { documentElement: { lang: 'zh-CN' }, getElementById: id => ids[id], querySelectorAll: () => [], createElement: tag => { const e = el(tag); Object.defineProperty(e, 'textContent', { set(v) { e.text = v; }, get: () => e.text }); return e; } },
         optionsBar: Object.assign(el(), { innerHTML: '' }), pushOptimisticPlayerEntry: text => { page.shown = text; return 'user-1'; }, getAuthorsNote: () => '', clearAuthorsNote() {}, scrollToBottom() {}, saveState() {}, showGmLoading() {},
         adventureUi: { node: (tag, text, cls) => el(tag, text, cls), button: (text, click) => Object.assign(el('button', text), { click }), openDialog: () => el() },
         addEventListener: (type, f) => { if (type === 'message') heard.push(f); },
@@ -269,12 +273,33 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert.deepEqual([sent.at(-1).type, sent.at(-1).text, page.shown], ['selectOption', '〔一閃〕 踏み込む', '〔一閃〕 踏み込む']);
 
     let round = 0;
-    for (const [words, name] of NAMED.filter(([w]) => !w.startsWith('〔'))) {
-        show({ ...view, fight: { ...view.fight, round: ++round } });
-        input.value = words;
-        input.on.input();
-        assert.equal(/^〔(.*?)〕/.exec(page.withTechnique('x', 'public'))?.[1], name, `page: ${words}`);
+    const lit = () => ids['fight-bar'].kids[1].kids.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.text);
+    const fresh = (buttons = view.fight.buttons) => { input.value = ''; show({ ...view, fight: { ...view.fight, buttons, round: ++round } }); };
+    const type = words => { input.value = words; input.on.input(); return lit(); };
+    for (const [lang, cases] of [['zh-CN', NAMED], ['ja', NAMED.filter(([w]) => /[ぁ-ん]/.test(w))], ['ja', NO_KANA], ['zh-CN', NO_KANA.map(([w, , zh]) => [w, zh])]]) for (const [words, name] of cases.filter(([w]) => !w.startsWith('〔'))) {
+        page.document.documentElement.lang = lang;
+        fresh();
+        assert.deepEqual(type(words), name ? [name] : [], `page: ${lang} ${words}`);
+        assert.equal(page.withTechnique(words, 'public'), words, 'words alone go out as they are: the host reads who does what');
     }
+
+    // One technique, two people: the words say whose it is, and a button pressed says it for certain.
+    fresh([button('星読み'), button('星読み', 'レン'), button('星読み', 'レン太郎'), button('一閃'), button('霧抜き', 'レン')]);
+    assert.deepEqual(type('レンが星読みを放つ'), ['レン: 星読み']);
+    assert.deepEqual(type('レン太郎が星読みを放つ'), ['レン太郎: 星読み']);
+    assert.deepEqual(type('星読みを放つ'), ['星読み']);
+    assert.deepEqual(type('霧抜きをまねる'), [], 'a technique of a companion needs the name');
+    assert.deepEqual(type('歩く'), [], 'the light goes out with the words');
+    const s1 = turn(make(empty, '星読み'), 1, 'x', START), taught = { ...s1, narrativeTechniques: T.applyTechniqueAction(s1, { action: 'teach', id: 'tq-星読み', person: REN }, false).doc };
+    const goes = words => F.readFightOrder(taught, page.withTechnique(words, 'public'), live(taught), on).by?.id;
+    type('レンが星読みを放つ');
+    assert.equal(goes('レンが星読みを放つ'), REN.id, 'from the text field to the record');
+    fresh([button('星読み'), button('星読み', 'レン'), button('一閃')]);
+    press('レン: 星読み');
+    assert.deepEqual(type('星読みを頼む'), ['レン: 星読み']);
+    assert.equal(page.withTechnique('星読みを頼む', 'public'), '〔レン: 星読み〕 星読みを頼む');
+    assert.deepEqual(type('一閃で斬る'), ['一閃'], 'naming another one lets go of the button');
+    assert.equal(page.withTechnique('一閃で斬る', 'public'), '一閃で斬る');
 
     const notice = 'webview.techniques.gmCannot', told = root => all(ids[root]).includes(notice);
     show(view);
@@ -353,6 +378,21 @@ const answer = (turnId, playerAction, narration, extra = {}) => {
         rules({ talkFights: true });
     }
     if (live(read())) await press({ action: 'leave' });
+    // The relay asks too, before the page's copy of the state has the new message.
+    {
+        const { noteFightAsked } = require(path.join(out, 'talkFightHost.js'));
+        begin('r');
+        change(st => { st.entries.push({ id: 'u-relay', role: 'user', sender: 'P', content: '〔一閃〕 踏み込む' }); });
+        noteFightAsked();
+        const now = read(), told = F.resolveFightTurn(now, live(now), F.readFightOrder(now, '', live(now), on), on).after;
+        change(st => { st.entries.at(-1).content = '逃げる'; });
+        rules({ talkFights: false });
+        answer('t-r', '〔一閃〕 踏み込む', '刃が走る。');
+        assert.deepEqual(read().narrativeFight.fights.at(-1).turns.at(-1)?.after, told, 'relay');
+        rules({ talkFights: true });
+        if (live(read())) await press({ action: 'leave' });
+        assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/extension.ts'), 'utf8'), /noteFightAsked\([^)]/, 'the host reads the saved state itself');
+    }
     const HORDE = { ...START, foes: [{ name: '影の獣', size: 'horde', count: 200 }] };
     ask('進む'); rules({ talkFights: true, techniqueLimitsOff: true });
     answer('t-h', '進む', `${QUOTE}。`, { fight: HORDE });

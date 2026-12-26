@@ -4,7 +4,7 @@
     const ACTS = ['harm', 'stop', 'weaken', 'guard', 'heal', 'move'], REACHES = ['one', 'group', 'self', 'ally'];
     const SIZES = ['small', 'medium', 'large', 'ultimate'], KINDS = ['body', 'arcane', 'machine', 'mind', 'venom'];
     const { node, button, openDialog } = window.adventureUi;
-    let view = { items: [], offers: [], people: [], ended: [] }, chosen = '', timer, editor;
+    let view = { items: [], offers: [], people: [], ended: [] }, chosen = '', lit = '', timer, editor;
     const L = (key, args) => T(['webview', 'techniques', key].join('.'), args);
     const send = (action, extra = {}) => vscode.postMessage({ type: 'techniques', action, ...extra });
     const loose = (text) => text.replace(/[\s「」『』"“”'‘’]/g, '');
@@ -13,7 +13,7 @@
     function says(words, name) {
         const chars = [...loose(name)].map(c => c.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&'));
         if (!chars.length) return false;
-        const scripts = /[ぁ-ん]/.test(words) ? [...SCRIPTS, KANJI] : SCRIPTS;
+        const scripts = document.documentElement.lang === 'ja' || /[ぁ-ん]/.test(words) ? [...SCRIPTS, KANJI] : SCRIPTS;
         const joined = (a = '', b = '') => scripts.some(s => s.test(a) && s.test(b));
         return [...words.matchAll(new RegExp(chars.join('[\\s「」『』"“”\'‘’]*'), 'gu'))].some((m) => {
             const before = words[m.index - 1], after = words[m.index + m[0].length];
@@ -32,15 +32,17 @@
         if (f.sure) parts.push(L('sure'));
         return parts.join(' · ');
     }
-    /** The technique goes out as 〔name〕 in front of the player's own words. */
+    /** A technique whose button was pressed goes out as 〔name〕 in front of the player's own words. One only named in them does not: the host reads who uses it. */
     window.withTechnique = (text, scope) => {
         const b = view.fight?.buttons.find(x => markOf(x) === chosen);
         return b && b.left === 0 && (scope === 'public' || scope === 'covert') && !/^〔/.test(text) ? `〔${markOf(b)}〕${text ? ' ' + text : ''}` : text;
     };
     function named() {
         const found = (view.fight?.buttons ?? []).filter(b => b.left === 0 && says(freeInput.value, b.name));
-        const best = found.sort((a, b) => b.name.length - a.name.length)[0];
-        return best ? markOf(best) : '';
+        const longest = (key) => (a, b) => b[key].length - a[key].length, name = found.sort(longest('name'))[0]?.name;
+        // Whoever is named with it uses it, レン太郎 before the レン in it; else the protagonist.
+        const text = loose(freeInput.value), who = found.filter(b => b.name === name && text.includes(loose(b.by))).sort(longest('by'))[0];
+        return who ? markOf(who) : '';
     }
     function drawFight() {
         const root = document.getElementById('fight-bar'), f = view.fight;
@@ -53,9 +55,9 @@
         const row = node('div', undefined, 'fight-techniques');
         for (const b of f.buttons) {
             const mark = markOf(b), e = button(mark + (b.left ? ' (' + (b.left < 0 ? L('spent') : L('left', { n: b.left })) + ')' : ''), () => {
-                chosen = chosen === mark ? '' : mark; drawFight(); freeInput.focus();
+                chosen = chosen === mark ? '' : mark; lit = ''; drawFight(); freeInput.focus();
             }, 'small-btn fight-technique');
-            e.disabled = b.left !== 0; e.title = b.look; e.setAttribute('aria-pressed', String(chosen === mark));
+            e.disabled = b.left !== 0; e.title = b.look; e.setAttribute('aria-pressed', String((chosen || lit) === mark));
             row.append(e);
         }
         const more = node('div', undefined, 'fight-more');
@@ -176,15 +178,17 @@
 
     freeInput.addEventListener('input', () => {
         if (!view.fight) return;
-        // Naming a technique uses it, so the button shows it.
-        const found = named();
-        if (found && found !== chosen) { chosen = found; drawFight(); }
+        // Naming a technique uses it, so the button shows it. Naming another one lets go of the button pressed before.
+        const found = named(), own = mark => view.fight.buttons.find(b => markOf(b) === mark)?.name;
+        if (found === lit) return;
+        if (found && chosen && own(found) !== own(chosen)) chosen = '';
+        lit = found; drawFight();
     });
     const redraw = () => { drawFight(); drawEnds(); drawOffers(); drawList(); };
     window.addEventListener('message', (e) => {
         const msg = e.data || {};
         if (msg.type === 'techniquesView') {
-            if (view.fight?.id !== msg.fight?.id || view.fight?.round !== msg.fight?.round) chosen = '';
+            if (view.fight?.id !== msg.fight?.id || view.fight?.round !== msg.fight?.round) chosen = lit = '';
             view = msg; redraw();
             if (msg.saved && editor?.dialog.open) editor.dialog.close();
             if (msg.notice) { const s = document.getElementById('technique-status'); if (s) s.textContent = msg.notice; window.showNarrativeStatus?.(msg.notice); }

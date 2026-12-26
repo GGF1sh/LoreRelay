@@ -2578,7 +2578,7 @@ function buildProductionPromptAssemblyInternal(
     flushScheduledCommercePersist();
     const policy = getPromptBudgetPolicy();
     const candidateMeta = buildPureCandidateSpecsWithMeta(playerAction, policy, options.prompt);
-    noteFightAsked(readGameStateForPrompt() ?? {});
+    noteFightAsked();
     const targetChars = policy.targetTokens * 4;
     const selectedSpecs = buildSelectedPromptSpecs(candidateMeta.specs, targetChars);
     const shadowReport = options.includeShadowReport

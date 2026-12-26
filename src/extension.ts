@@ -1583,7 +1583,7 @@ async function handleAcceptedPlayerInput(
                         authorsNote: processedAuthorsNote,
                     });
                 const breakdown = buildGmPromptBreakdown(relayAction);
-                noteFightAsked(getCachedGameState() ?? {});
+                noteFightAsked();
                 const history = getGameEntryHistory();
                 const createdAt = new Date().toISOString();
                 const turnIndex = history.filter(e => e.role === 'gm').length + 1;

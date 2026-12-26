@@ -256,7 +256,7 @@
     {
       "id": "sample-scenarios",
       "patterns": ["sample-scenarios/**", "samples/**", "scenarios/**"],
-      "tests": ["test_sample_scenarios.js", "test_scrapbound_sample_integrity.js"],
+      "tests": ["test_sample_scenarios.js", "test_sample_world_map.js", "test_scrapbound_sample_integrity.js"],
       "boundaries": ["utf8-docs"],
       "reason": "Sample scenario content requires integrity and encoding checks."
     },

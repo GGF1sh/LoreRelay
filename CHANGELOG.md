@@ -11,6 +11,8 @@
 
 ### Fixed
 - The roads of a newly made world no longer form a large ring around an empty middle. The number of roads is the same, and every region can still be reached. Worlds already made are not changed; a world number may give some different roads than in 2.0.0.
+- The sample 地下の聖堂 opens with its map again: the pack now turns the world map on.
+- The world creation form no longer shows internal names such as `webview.world.forgeBtn` instead of its words.
 
 ## [2.0.0] - 2026-12-26
 

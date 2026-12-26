@@ -14,6 +14,8 @@
 - The panel left open beside the story is open again next time.
 
 - **A start screen.** An adventure under way is at the top with its last line; the first time, a sample to play at once. Below: a new adventure (say it in one line, answer questions, from a map, from a card), talking with a character, samples. The panels and the input appear when the story does.
+- **Told once:** the first time a story opens, a short note above it says what the buttons beside it hold. It goes away when answered or when one of them is used.
+- **The samples speak your language.** All bundled samples have their words in Japanese, English and both kinds of Chinese.
 - One line on the start screen says which AI is the GM, and whether it has answered yet. "Choose the GM" opens a list of GMs only, with what each one needs.
 
 ### Changed
@@ -24,9 +26,12 @@
 - What an adventure does not use is not shown: empty rows, talk settings without a companion, powers without any, notes from the GM before the first one. An adventure without a map says so in plain words.
 - **One settings page.** Settings opens over the story with seven groups (how the story is written, how the world moves, how to play, the GM connection, look and sound, pictures, for makers) and a search that also knows the old names. Every setting has a plain name and a line saying what it changes. A setting that needs another one appears when that one is on. Values and saving are unchanged.
 - The lorebook, the inspector and the director open from "For makers", beside the story. Dice and calculator open from +, right above the input. Music, sounds and the world's theme are under look and sound.
+- **Making a world from a map** follows the start screen: choose a kind of world and how to play, look at the map, use it. Numbers, roads, features and the world number are under "Decide the details", and own play styles can be kept there. World number, features and saved styles work as before.
+- Words that were in Japanese only (choosing and connecting a GM, trading, travelling, ending the day) are in all four languages, and leftover English and jargon are gone from the settings and panels.
 - Two buttons that never did anything (Quest Flow, Relations) are no longer shown.
 
 ### Fixed
+- After buying or selling, the line that says what was traded stays; it was replaced by a hint at once. Goods are shown by name there, not by their internal id.
 - **When a reply does not arrive, the story says why and what to do**: send it again, or fix the connection. The words and the choices stay. A reply that was accepted but not fully saved does not offer to send again.
 - The page no longer keeps waiting when a turn is stopped before it is sent (no folder, a mod, a restore under way), or when it was copied for a chat elsewhere.
 - "Say it in one line" uses the chosen GM, writes in the language of the screen, and replaces nothing until a whole answer is there: not without a GM, with half an answer, or when the adventure changed meanwhile. It also asks before replacing an adventure that has no world file.

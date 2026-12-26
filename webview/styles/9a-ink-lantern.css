@@ -31,7 +31,7 @@ body.vscode-high-contrast-light {
 
 /* Dark / high-contrast surfaces */
 body[data-look="night"]:not(.vscode-high-contrast),
-body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox),
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox),
 body.vscode-high-contrast:not(.vscode-high-contrast-light) {
   --vr-ink-surface-chrome: color-mix(in srgb, var(--vscode-sideBar-background, #252526) 88%, #000 12%);
   --vr-ink-surface-panel: rgba(255, 255, 255, 0.04);

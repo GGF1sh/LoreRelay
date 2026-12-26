@@ -1259,7 +1259,7 @@ async function invokeConnectedGmBridge(playerAction: string, provider: Connected
         if (!gmCancellationRequested) {
             // The story says why and what to do next; the longer advice goes to the log.
             noteGmFailure(gmFailureKind(error));
-            channel.appendLine(`\n[GM: ${formatGmConnectionError(error)}]`);
+            channel.appendLine(`\n[GM: ${formatGmConnectionError(error, t)}]`);
             requireDeps().getPanel()?.webview.postMessage({ type: 'gmEnd', ...turnEnd(false) });
         }
         return false;

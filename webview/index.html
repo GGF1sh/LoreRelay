@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-side="{{shellSide}}">
+<html lang="en" data-side="{{shellSide}}" data-guided="{{shellGuided}}">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {{cspSource}} https: data: blob:; media-src {{cspSource}} https: data: blob:; style-src {{cspSource}} 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'nonce-{{nonce}}'; connect-src 'none';">
@@ -20,6 +20,16 @@
         <div id="presentation-context" role="status" hidden></div>
         <button id="presentation-history-btn" type="button" class="glass-btn" aria-controls="chat-log" aria-expanded="false" data-i18n="webview.presentation.history">History</button>
       </div>
+      <section id="shell-guide" aria-labelledby="shell-guide-title" hidden>
+        <p id="shell-guide-title" data-i18n="webview.shell.guideTitle">Four buttons beside the story open these whenever you like</p>
+        <dl>
+          <div data-guide="now"><dt data-i18n="webview.shell.now">Now</dt><dd data-i18n="webview.shell.guideNow">Where you are, the time, your condition and belongings</dd></div>
+          <div data-guide="people"><dt data-i18n="webview.shell.people">People</dt><dd data-i18n="webview.shell.guidePeople">The people you met and yourself</dd></div>
+          <div data-guide="map"><dt data-i18n="webview.shell.map">Map</dt><dd data-i18n="webview.shell.guideMap">Places and the ways between them</dd></div>
+          <div data-guide="memory"><dt data-i18n="webview.shell.memory">Memory</dt><dd data-i18n="webview.shell.guideMemory">Promises, keepsakes and what happened so far</dd></div>
+        </dl>
+        <button type="button" id="shell-guide-close" class="start-plain" data-i18n="webview.shell.guideClose">Got it</button>
+      </section>
       <div id="chat-log"></div>
       <div id="start-hub" class="start-hub hidden" data-view="home">
         <div class="start-view" data-view="home">
@@ -89,85 +99,82 @@
           </div>
         </div>
         <div id="start-gm" class="start-gm" role="status" data-state="set"><i aria-hidden="true"></i><span id="start-gm-text"></span><button type="button" id="start-gm-btn" class="start-gm-btn" data-host="gm" data-i18n="webview.start.gm.change">Change</button></div>
-        <section id="world-genesis-setup" class="world-genesis-setup hidden" aria-labelledby="world-genesis-title">
-          <div class="world-genesis-header">
-            <button type="button" id="world-genesis-back-btn" class="glass-btn" data-i18n="webview.worldGenesis.back">戻る</button>
-            <div>
-              <h2 id="world-genesis-title" data-i18n="webview.worldGenesis.title">世界生成セットアップ</h2>
-              <p data-i18n="webview.worldGenesis.description">作りたい世界を選び、生成される内容をプレビューしてから使用します。</p>
-            </div>
+        <section id="world-genesis-setup" class="hidden" aria-labelledby="world-genesis-title">
+          <div class="start-head">
+            <button type="button" id="world-genesis-back-btn" class="start-back" data-i18n="webview.worldGenesis.back">Back</button>
+            <h2 id="world-genesis-title" data-i18n="webview.worldGenesis.title">Make it from a map</h2>
           </div>
+          <p class="start-note" data-i18n="webview.worldGenesis.description">Choose a kind of world and look at its map. Nothing changes until you decide.</p>
           <div id="world-genesis-warning" class="world-genesis-notice hidden" role="status"></div>
-          <details id="world-genesis-current-overview" class="hidden" open>
-            <summary data-i18n="webview.worldGenesis.currentOverview">使用中の世界の全体図</summary>
+          <details id="world-genesis-current-overview" class="hidden">
+            <summary data-i18n="webview.worldGenesis.currentOverview">The world you play in now</summary>
             <div id="world-genesis-current-map"></div>
           </details>
-          <div class="world-genesis-form-grid">
-            <label class="world-genesis-field world-genesis-field-wide">
-              <span data-i18n="webview.worldGenesis.worldType">世界の種類</span>
+          <div class="world-genesis-form">
+            <label class="world-genesis-field">
+              <span data-i18n="webview.worldGenesis.worldType">Kind of world</span>
               <select id="world-genesis-preset"></select>
               <small id="world-genesis-preset-description"></small>
             </label>
-            <label class="world-genesis-field world-genesis-field-wide">
-              <span data-i18n="webview.worldGenesis.seed">シード</span>
-              <div class="world-genesis-seed-row">
-                <input id="world-genesis-seed" type="text" maxlength="64" autocomplete="off" data-i18n-placeholder="webview.worldGenesis.seedPlaceholder" placeholder="例: my-new-world" />
-                <button type="button" id="world-genesis-reroll-btn" class="glass-btn" data-i18n="webview.worldGenesis.reroll">新しいシード</button>
-              </div>
-              <small data-i18n="webview.worldGenesis.seedHelp">同じ設定とシードなら、同じ世界を再現できます。</small>
-            </label>
-            <label class="world-genesis-field">
-              <span data-i18n="webview.worldGenesis.regionCount">地域</span>
-              <input id="world-genesis-region-count" type="number" min="3" max="12" step="1" />
-            </label>
-            <label class="world-genesis-field">
-              <span data-i18n="webview.worldGenesis.factionCount">勢力</span>
-              <input id="world-genesis-faction-count" type="number" min="2" max="6" step="1" />
-            </label>
-            <label class="world-genesis-field">
-              <span data-i18n="webview.worldGenesis.npcCount">登場人物</span>
-              <input id="world-genesis-npc-count" type="number" min="2" max="20" step="1" />
-            </label>
-            <label class="world-genesis-field world-genesis-field-wide">
-              <span data-i18n="webview.worldGenesis.connectionDensity">つながり</span>
-              <div class="world-genesis-density-row">
-                <span data-i18n="webview.worldGenesis.connectionSparse">疎</span>
-                <input id="world-genesis-connection-density" type="range" min="0.5" max="2.5" step="0.25" value="1" />
-                <span data-i18n="webview.worldGenesis.connectionDense">密</span>
-                <output id="world-genesis-connection-density-value" for="world-genesis-connection-density">×1.00</output>
-              </div>
-              <small data-i18n="webview.worldGenesis.connectionHelp">近い地域ほど航路が張られる。低いと隘路や行き止まり、高いと網目になる。</small>
-            </label>
+            <div id="world-genesis-style"></div>
           </div>
-          <div class="world-genesis-actions">
-            <button type="button" id="world-genesis-preview-btn" class="glass-btn" data-i18n="webview.worldGenesis.preview">プレビュー</button>
-          </div>
-          <div id="world-genesis-status" class="world-genesis-status" aria-live="polite"></div>
-          <section id="world-genesis-preview" class="world-genesis-preview hidden" aria-labelledby="world-genesis-preview-title">
-            <div class="world-genesis-preview-heading">
-              <div>
-                <span data-i18n="webview.worldGenesis.previewLabel">生成プレビュー</span>
-                <h3 id="world-genesis-preview-title"></h3>
-              </div>
-              <span id="world-genesis-preview-preset" class="world-genesis-pill"></span>
-              <button type="button" id="world-genesis-reroll-preview-btn" class="glass-btn" data-i18n="webview.worldGenesis.reroll">🎲 別の世界を生成</button>
+          <details id="world-genesis-more">
+            <summary data-i18n="webview.worldGenesis.more">Decide the details</summary>
+            <div class="world-genesis-form">
+              <label class="world-genesis-field">
+                <span data-i18n="webview.worldGenesis.regionCount">Regions</span>
+                <input id="world-genesis-region-count" type="number" min="3" max="12" step="1" />
+              </label>
+              <label class="world-genesis-field">
+                <span data-i18n="webview.worldGenesis.factionCount">Groups</span>
+                <input id="world-genesis-faction-count" type="number" min="2" max="6" step="1" />
+              </label>
+              <label class="world-genesis-field">
+                <span data-i18n="webview.worldGenesis.npcCount">People</span>
+                <input id="world-genesis-npc-count" type="number" min="2" max="20" step="1" />
+              </label>
+              <label class="world-genesis-field">
+                <span data-i18n="webview.worldGenesis.connectionDensity">Roads between regions</span>
+                <span class="world-genesis-row">
+                  <span data-i18n="webview.worldGenesis.connectionSparse">few</span>
+                  <input id="world-genesis-connection-density" type="range" min="0.5" max="2.5" step="0.25" value="1" />
+                  <span data-i18n="webview.worldGenesis.connectionDense">many</span>
+                </span>
+                <small data-i18n="webview.worldGenesis.connectionHelp">Few roads make dead ends; many let you go almost anywhere.</small>
+              </label>
             </div>
-            <div id="world-genesis-preview-facts" class="world-genesis-preview-facts"></div>
+            <div id="world-genesis-options"></div>
+            <label class="world-genesis-field">
+              <span data-i18n="webview.worldGenesis.seed">Number of the world</span>
+              <span class="world-genesis-row">
+                <input id="world-genesis-seed" type="text" maxlength="64" autocomplete="off" data-i18n-placeholder="webview.worldGenesis.seedPlaceholder" placeholder="my-new-world" />
+                <button type="button" id="world-genesis-reroll-btn" class="start-plain" data-i18n="webview.worldGenesis.reroll">Another world</button>
+              </span>
+              <small data-i18n="webview.worldGenesis.seedHelp">The same number with the same choices makes the same world again.</small>
+            </label>
+          </details>
+          <div class="start-buttons">
+            <button type="button" id="world-genesis-preview-btn" class="start-main" data-i18n="webview.worldGenesis.preview">See the map</button>
+          </div>
+          <div id="world-genesis-status" aria-live="polite"></div>
+          <section id="world-genesis-preview" class="hidden" aria-labelledby="world-genesis-preview-title">
+            <p class="start-note"><span data-i18n="webview.worldGenesis.previewLabel">The world</span><span id="world-genesis-preview-preset"></span></p>
+            <h3 id="world-genesis-preview-title"></h3>
             <div id="world-genesis-overview"></div>
-            <div class="world-genesis-preview-block">
-              <strong data-i18n="webview.worldGenesis.composition">地域構成</strong>
-              <div id="world-genesis-preview-composition" class="world-genesis-composition"></div>
-            </div>
-            <div class="world-genesis-preview-block">
-              <strong data-i18n="webview.worldGenesis.sampleRegions">生成される地域名の例</strong>
-              <div id="world-genesis-preview-regions"></div>
-            </div>
+            <div id="world-genesis-preview-facts" class="world-genesis-facts"></div>
+            <p class="start-note" data-i18n="webview.worldGenesis.composition">Kinds of regions</p>
+            <div id="world-genesis-preview-composition" class="world-genesis-composition"></div>
             <div id="world-genesis-preview-warnings" class="world-genesis-notice hidden"></div>
-            <button type="button" id="world-genesis-apply-btn" class="world-genesis-apply" disabled data-i18n="webview.worldGenesis.useWorld">この世界を使う</button>
+            <div class="start-buttons">
+              <button type="button" id="world-genesis-apply-btn" class="start-main" disabled data-i18n="webview.worldGenesis.useWorld">Use this world</button>
+              <button type="button" id="world-genesis-reroll-preview-btn" class="start-plain" data-i18n="webview.worldGenesis.reroll">Another world</button>
+            </div>
             <div id="world-genesis-next-actions" class="hidden">
-              <p data-i18n="webview.worldGenesis.nextStep">主人公を用意して、選択肢か自由入力から冒険を始めましょう。GMとの会話にはAI接続が必要です。</p>
-              <button type="button" id="world-genesis-create-player-btn" class="glass-btn" data-i18n="webview.worldGenesis.createPlayer">主人公を作る</button>
-              <button type="button" id="world-genesis-continue-btn" class="glass-btn" data-i18n="webview.worldGenesis.continueAdventure">冒険画面へ進む</button>
+              <p data-i18n="webview.worldGenesis.nextStep">The world is ready. Make a hero, or go straight into the story.</p>
+              <div class="start-buttons">
+                <button type="button" id="world-genesis-create-player-btn" class="start-main" data-i18n="webview.worldGenesis.createPlayer">Make a hero</button>
+                <button type="button" id="world-genesis-continue-btn" class="start-plain" data-i18n="webview.worldGenesis.continueAdventure">Go to the story</button>
+              </div>
             </div>
           </section>
         </section>
@@ -215,7 +222,7 @@
               <button id="dice-custom-btn" data-i18n="webview.dice.roll">Roll</button>
             </div>
             <div id="dice-result">---</div>
-            <button id="dice-send-gm" type="button" data-i18n="webview.dice.sendGm" data-i18n-title="webview.dice.sendGmTitle">📤 Send to GM</button>
+            <button id="dice-send-gm" type="button" data-i18n="webview.dice.sendGm" data-i18n-title="webview.dice.sendGmTitle">📤 Send to GM</button>
             <div id="dice-log"></div>
           </div>
         </div>
@@ -270,18 +277,18 @@
       <h2 id="shell-side-title"></h2>
       <button type="button" id="shell-side-close" hidden data-i18n="webview.shell.closePanel">Close</button>
       <div id="status-tabs" class="tabs-header">
-                <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
+                <button class="tab-btn active" data-target="pane-status"><span class="tab-icon">🏰</span><span class="tab-text" data-i18n="webview.tab.status">Adventure Status</span></button>
         <button class="tab-btn" data-target="pane-people"><span class="tab-text" data-i18n="webview.tab.people">People met</span></button>
         <button class="tab-btn" data-target="pane-character"><span class="tab-icon">👤</span><span class="tab-text" data-i18n="webview.tab.character">You and your companions</span></button>
-        <button class="tab-btn hidden" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Companion talk</span></button>
-        <button class="tab-btn" data-target="pane-world" id="tab-btn-world"><span class="tab-icon">🌍</span><span class="tab-text" data-i18n="webview.tab.world">World</span></button>
+        <button class="tab-btn hidden" data-target="pane-party"><span class="tab-icon">👥</span><span class="tab-text" data-i18n="webview.tab.party">Companion talk</span></button>
+        <button class="tab-btn" data-target="pane-world" id="tab-btn-world"><span class="tab-icon">🌍</span><span class="tab-text" data-i18n="webview.tab.world">World</span></button>
         <button class="tab-btn hidden" data-target="pane-powers"><span class="tab-text" data-i18n="webview.tab.powers">Powers</span></button>
         <button class="tab-btn hidden" data-target="pane-vehicles" id="tab-btn-vehicles"><span class="tab-icon">🚗</span><span class="tab-text" data-i18n="webview.tab.vehicles">Vehicles</span></button>
-        <button class="tab-btn" data-target="pane-memory"><span class="tab-icon">🧠</span><span class="tab-text" data-i18n="webview.tab.memory">Memories</span></button>
-        <button class="tab-btn hidden" data-target="pane-ooc"><span class="tab-icon">💬</span><span class="tab-text" data-i18n="webview.tab.ooc">A word from the GM</span></button>
-        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lore book</span></button>
-        <button class="tab-btn" data-target="pane-inspector"><span class="tab-icon">🔍</span><span class="tab-text" data-i18n="webview.tab.inspector">Inspector</span></button>
-        <button class="tab-btn" data-target="pane-director"><span class="tab-icon">🎬</span><span class="tab-text" data-i18n="webview.tab.director">Director</span></button>
+        <button class="tab-btn" data-target="pane-memory"><span class="tab-icon">🧠</span><span class="tab-text" data-i18n="webview.tab.memory">Memories</span></button>
+        <button class="tab-btn hidden" data-target="pane-ooc"><span class="tab-icon">💬</span><span class="tab-text" data-i18n="webview.tab.ooc">A word from the GM</span></button>
+        <button class="tab-btn" data-target="pane-lorebook"><span class="tab-icon">📖</span><span class="tab-text" data-i18n="webview.tab.lorebook">Lore book</span></button>
+        <button class="tab-btn" data-target="pane-inspector"><span class="tab-icon">🔍</span><span class="tab-text" data-i18n="webview.tab.inspector">Inspector</span></button>
+        <button class="tab-btn" data-target="pane-director"><span class="tab-icon">🎬</span><span class="tab-text" data-i18n="webview.tab.director">Director</span></button>
       </div>
 
       <!-- ページ 1: Adventure Status (既存のステータス・ダイス・BGM等) -->
@@ -290,15 +297,15 @@
         <!-- ステータス表示 -->
         <div id="status-content">
         <div class="status-row" id="status-row-location" style="display:none">
-          <span class="status-label" data-i18n="webview.status.location">📍 Location</span>
+          <span class="status-label" data-i18n="webview.status.location">📍 Location</span>
           <span id="status-location" class="status-value"></span>
         </div>
         <div class="status-row" id="status-row-time" style="display:none">
-          <span class="status-label" data-i18n="webview.status.time">🕐 Time</span>
+          <span class="status-label" data-i18n="webview.status.time">🕐 Time</span>
           <span id="status-time" class="status-value"></span>
         </div>
         <div class="status-row" id="status-row-funds" style="display:none">
-          <span class="status-label" data-i18n="webview.status.funds">💰 Funds</span>
+          <span class="status-label" data-i18n="webview.status.funds">💰 Funds</span>
           <span id="status-funds" class="status-value"></span>
         </div>
 
@@ -310,7 +317,7 @@
         </div>
 
         <div class="status-block" id="status-block-inventory" style="display:none">
-          <span class="status-label" data-i18n="webview.status.inventory">🎒 Inventory</span>
+          <span class="status-label" data-i18n="webview.status.inventory">🎒 Inventory</span>
           <div id="status-inventory-list" class="tag-list"></div>
         </div>
 
@@ -364,7 +371,7 @@
           </label>
           <button id="char-new-creator-btn" class="cc-open-full-btn" data-i18n-title="webview.character.newTitle" title="Create a new character">✦ New</button>
           <button id="char-open-creator-btn" class="cc-open-full-btn" data-i18n-title="webview.character.fullEditorTitle" title="Open full character editor">✏️ Full Editor</button>
-          <button id="char-save-btn" data-i18n="webview.character.save">💾 Save</button>
+          <button id="char-save-btn" data-i18n="webview.character.save">💾 Save</button>
           <button id="char-delete-btn" class="char-delete-btn" data-i18n="webview.character.delete" data-i18n-title="webview.character.deleteTitle" title="Delete this character">🗑 Delete</button>
         </div>
         <p class="inline-help" data-i18n="webview.character.helpHint">「Join party」にチェックしたキャラだけが GM のパーティ文脈に入ります。アクティブキャラとパーティは別です。</p>
@@ -374,9 +381,9 @@
           <img id="char-portrait-img" class="char-portrait" src="" alt="Portrait" style="display: none;" />
           <div id="char-portrait-placeholder" class="char-portrait placeholder" data-i18n="webview.character.noPortrait">No Portrait</div>
           <div class="char-portrait-actions">
-            <button id="char-import-st-btn" data-i18n="webview.character.importSt">📦 Import ST Card</button>
-            <button id="char-upload-btn" data-i18n="webview.character.upload">📁 Upload</button>
-            <button id="char-generate-btn" data-i18n="webview.character.generate">🎨 Generate Portrait</button>
+            <button id="char-import-st-btn" data-i18n="webview.character.importSt">📦 Import ST Card</button>
+            <button id="char-upload-btn" data-i18n="webview.character.upload">📁 Upload</button>
+            <button id="char-generate-btn" data-i18n="webview.character.generate">🎨 Generate Portrait</button>
           </div>
         </div>
 
@@ -386,7 +393,7 @@
 
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; margin-bottom: 4px;">
             <label data-i18n="webview.character.equipmentLabel" style="margin: 0;">Equipped Items</label>
-            <button id="char-equip-notify-btn" class="small-btn primary" data-i18n="webview.character.notifyGm">📤 Equip &amp; Notify GM</button>
+            <button id="char-equip-notify-btn" class="small-btn primary" data-i18n="webview.character.notifyGm">📤 Equip &amp; Notify GM</button>
           </div>
           <div class="img-gen-row" style="margin-bottom: 8px;">
             <input type="text" id="char-equip-weapon" class="img-gen-input" data-i18n-placeholder="webview.character.equipWeapon" placeholder="Weapon" />
@@ -460,7 +467,7 @@
             <button id="world-gen-map-btn" class="small-btn" data-i18n="webview.world.mapImage" data-i18n-title="webview.world.mapImageTitle">イラスト地図</button>
             <button id="world-import-map-btn" class="small-btn" data-i18n="webview.mapAssets.import">画像を取り込む</button>
             <button id="world-map-models-btn" class="small-btn" data-i18n="webview.mapAssets.models">手持ちモデル</button>
-            <button id="world-gen-image-btn" class="small-btn primary" style="display: none;" title="Generate Scene Image for Current Location">🎨 Scene Image</button>
+            <button id="world-gen-image-btn" class="small-btn primary" style="display: none;" title="Generate Scene Image for Current Location">🎨 Scene Image</button>
             <span id="world-stats" style="margin-left:auto;opacity:0.5;font-size:0.8em;"></span>
           </div>
 
@@ -1163,11 +1170,11 @@
             <div class="set-text"><label class="set-name" for="gr-tie-reports" data-i18n="webview.settings.ties">Add ties to the chart</label><small id="gr-tie-reports-help" data-i18n="webview.settings.tiesDesc">Ties the story shows are added to the relationship chart. Each message to the GM grows by about 700 characters.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-tie-reports" aria-describedby="gr-tie-reports-help" data-field="tieReports" /></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="NPC Registry">
             <div class="set-text"><label class="set-name" for="gr-npc-registry" data-i18n="webview.settings.npcMemory">People remember you</label><small id="gr-npc-registry-help" data-i18n="webview.settings.npcMemoryDesc">Gives the GM what people remember and how they feel about you. Works where the adventure keeps records of people.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-npc-registry" aria-describedby="gr-npc-registry-help" data-field="enableNpcRegistry" /></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="NPC Agency">
             <div class="set-text"><label class="set-name" for="gr-npc-agency" data-i18n="webview.settings.npcAgency">People respond to events</label><small id="gr-npc-agency-help" data-i18n="webview.settings.npcAgencyDesc">Named people react to what happens in the world and in trade. Also needs “People remember you”.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-npc-agency" aria-describedby="gr-npc-agency-help" data-field="enableNpcAgency" /></div>
           </div>
@@ -1175,7 +1182,7 @@
             <div class="set-text"><label class="set-name" for="gr-npc-relationships" data-i18n="webview.settings.npcBonds">Ties between people change</label><small id="gr-npc-relationships-help" data-i18n="webview.settings.npcBondsDesc">Sharing a place or a crisis changes how people get along. Needs the two settings above.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-npc-relationships" aria-describedby="gr-npc-relationships-help" data-field="enableNpcRelationships" /></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="Faction Reputation">
             <div class="set-text"><label class="set-name" for="gr-faction-reputation" data-i18n="webview.settings.reputation">Standing with factions</label><small id="gr-faction-reputation-help" data-i18n="webview.settings.reputationDesc">Quests and deeds change how each faction sees you. Shown with the factions on the map.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-faction-reputation" aria-describedby="gr-faction-reputation-help" data-field="enableFactionReputation" /></div>
           </div>
@@ -1218,7 +1225,7 @@
             <div class="set-text"><label class="set-name" for="gr-conflict-rest" data-i18n="webview.settings.conflictRest">Days of quiet</label><small id="gr-conflict-rest-help" data-i18n="webview.settings.conflictRestDesc">How many world days pass before fighting starts again.</small></div>
             <div class="set-control"><input id="gr-conflict-rest" aria-describedby="gr-conflict-rest-help" type="number" min="1" max="100" value="20" /></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="Emergent Simulation">
             <div class="set-text"><label class="set-name" for="gr-emergent-sim" data-i18n="webview.settings.emergent">The world changes by itself</label><small id="gr-emergent-sim-help" data-i18n="webview.settings.emergentDesc">Every few replies, factions and supplies shift. Only for adventures with a world set up.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-emergent-sim" aria-describedby="gr-emergent-sim-help" data-field="enableEmergentSimulation" /></div>
           </div>
@@ -1266,15 +1273,15 @@
             <div class="set-text"><label class="set-name" for="gr-story-combat" data-i18n="webview.settings.battle">Battle screen</label><small id="gr-story-combat-help" data-i18n="webview.settings.battleDesc">When the GM marks that the story has turned to a fight, a battle screen opens.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-story-combat" aria-describedby="gr-story-combat-help" data-field="enableStoryCombat" /></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="Commerce 商業 取引">
             <div class="set-text"><label class="set-name" for="gr-commerce" data-i18n="webview.settings.trade">Shops and trading</label><small id="gr-commerce-help" data-i18n="webview.settings.tradeDesc">Carry goods, buy and sell, and use up food on the road. Needs a map with trade set up.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-commerce" aria-describedby="gr-commerce-help" data-field="enableCommerce" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-parent="gr-commerce">
+          <div class="set-row" data-parlor="hide" data-parent="gr-commerce" data-alias="Commerce UI">
             <div class="set-text"><label class="set-name" for="gr-commerce-ui" data-i18n="webview.settings.tradeButtons">Buy and sell buttons</label><small id="gr-commerce-ui-help" data-i18n="webview.settings.tradeButtonsDesc">Shows buttons for buying and selling at markets on the map.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-commerce-ui" aria-describedby="gr-commerce-ui-help" data-field="enableCommerceUi" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-parent="gr-commerce">
+          <div class="set-row" data-parlor="hide" data-parent="gr-commerce" data-alias="Player Role">
             <div class="set-text"><label class="set-name" for="gr-player-role" data-i18n="webview.settings.role">Your role in trade</label><small id="gr-player-role-help" data-i18n="webview.settings.roleDesc">The role you take in an adventure that has not set one yet.</small></div>
             <div class="set-control"><select id="gr-player-role" aria-describedby="gr-player-role-help" data-field="playerRole">
                 <option value="merchant" data-i18n="webview.gameRules.playerRoleMerchant">Merchant</option>
@@ -1284,11 +1291,11 @@
                 <option value="ruler" data-i18n="webview.gameRules.playerRoleRuler">Ruler</option>
               </select></div>
           </div>
-          <div class="set-row" data-parlor="hide">
+          <div class="set-row" data-parlor="hide" data-alias="Travel Encounters">
             <div class="set-text"><label class="set-name" for="gr-travel-encounters" data-i18n="webview.settings.travel">Events on the road</label><small id="gr-travel-encounters-help" data-i18n="webview.settings.travelDesc">Things happen while you travel, according to how risky the region is. Needs a map.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-travel-encounters" aria-describedby="gr-travel-encounters-help" data-field="enableTravelEncounters" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-parent="gr-travel-encounters">
+          <div class="set-row" data-parlor="hide" data-parent="gr-travel-encounters" data-alias="Travel Encounter Density">
             <div class="set-text"><label class="set-name" for="gr-travel-density" data-i18n="webview.settings.travelAmount">How many road events</label><small id="gr-travel-density-help" data-i18n="webview.settings.travelAmountDesc">How often things happen on the road.</small></div>
             <div class="set-control"><select id="gr-travel-density" aria-describedby="gr-travel-density-help" data-field="travelEncounterDensity">
                 <option value="low" data-i18n="webview.gameRules.travelDensityLow">Few</option>

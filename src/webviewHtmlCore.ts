@@ -9,6 +9,8 @@ export interface WebviewHtmlAssets {
     /** Look and open side panel, so the first paint already matches the saved choice. */
     shellLook?: string;
     shellSide?: string;
+    /** '1' once the player has been told what the buttons beside the story are. */
+    shellGuided?: string;
 }
 
 /** Pure production HTML renderer so resource and CSP injection are testable. */
@@ -23,6 +25,7 @@ export function renderWebviewHtml(template: string, assets: WebviewHtmlAssets): 
         ['{{nonce}}', assets.nonce],
         ['{{shellLook}}', assets.shellLook ?? 'night'],
         ['{{shellSide}}', assets.shellSide ?? ''],
+        ['{{shellGuided}}', assets.shellGuided ?? ''],
     ];
     let html = template;
     for (const [placeholder, value] of replacements) {

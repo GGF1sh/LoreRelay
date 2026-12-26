@@ -8,6 +8,7 @@ import { GrokGmClient, type GrokGmEffort } from './grokGmClient';
 import { DeepSeekGmClient } from './deepSeekGmClient';
 import { ClaudeGmClient } from './claudeGmClient';
 import { GmCandidateGate, formatGmConnectionError, type GmConnectionWitness, type GmConnectionAdapter, type ConnectedGmProvider } from './gmConnectionCore';
+import { t } from './i18n';
 import { gmFailureKind } from './gmStatusCore';
 import { forgetGmTurn, noteGmFailure } from './gmStatus';
 import { loadExistingAcceptedTurnScope, loadAcceptedTurnLedger } from './acceptedTurnReplayGuard';
@@ -117,8 +118,8 @@ function makeClient(profile: Profile, provider: ConnectedGmProvider): GmConnecti
             script: path.join(context.extensionPath, 'antigravity-skill', 'text-adventure-gm', 'scripts', 'deepseek_gm.py'),
             getApiKey: async () => (await context?.secrets.get(deepSeekSecretKey)) ?? '',
             onUsage: usage => {
-                const text = usage ? `DeepSeek API: 入力${usage.input} / 出力${usage.output} tokens、概算 USD ${usage.estimatedUsdMin.toFixed(6)}–${usage.estimatedUsdMax.toFixed(6)}（単価${usage.priceDate}）`
-                    : 'DeepSeek API: 使用量を取得できません。費用は未確認です。';
+                const text = usage ? t('gm.connect.deepseek.usage', { input: usage.input, output: usage.output, min: usage.estimatedUsdMin.toFixed(6), max: usage.estimatedUsdMax.toFixed(6), date: usage.priceDate })
+                    : t('gm.connect.deepseek.usageUnknown');
                 vscode.window.setStatusBarMessage(text, 30_000);
             } });
     }
@@ -132,8 +133,8 @@ export async function configureCodexGm(): Promise<void> {
     const generation = cancellationGeneration;
     const workspace = getWorkspacePath();
     const consent = await vscode.window.showWarningMessage(
-        'CodexをGMとして使用します。入力、会話履歴、GM用の非公開設定をOpenAIへ送ります。専用の公式ログインを使い、ChatGPT利用枠を消費します。',
-        { modal: true }, '接続設定へ進む');
+        t('gm.connect.codex.consent'),
+        { modal: true }, t('gm.connect.proceed'));
     if (!consent) { return; }
     const previous = context.workspaceState.get<Profile>(profileKey);
     const profile = { executable: previous?.executable ?? 'codex', model: previous?.model ?? 'gpt-5.6-terra' };
@@ -147,9 +148,9 @@ export async function configureCodexGm(): Promise<void> {
         let status = await client.initialize();
         if (status === 'login_required') {
             const method = await vscode.window.showQuickPick([
-                { label: 'デバイスコードでログイン', detail: 'localhost接続は不要です。公式画面にコードを入力します。', mode: 'device' },
-                { label: 'ブラウザーの戻り先でログイン', detail: 'このPCのlocalhostへ認証結果を返す従来方式です。', mode: 'browser' },
-            ], { title: 'Codexの公式ログイン方式' });
+                { label: t('gm.connect.codex.device'), detail: t('gm.connect.codex.deviceDetail'), mode: 'device' },
+                { label: t('gm.connect.codex.browser'), detail: t('gm.connect.codex.browserDetail'), mode: 'browser' },
+            ], { title: t('gm.connect.codex.loginTitle') });
             if (!method || generation !== cancellationGeneration || workspace !== getWorkspacePath()) { diagnostic('cancelled_before_login'); return; }
             let loginId: string;
             let authUrl: string;
@@ -158,8 +159,8 @@ export async function configureCodexGm(): Promise<void> {
                 loginId = login.loginId; authUrl = login.verificationUrl;
                 diagnostic('device_started');
                 const proceed = await vscode.window.showInformationMessage(
-                    `公式ログイン画面にコード ${login.userCode} を入力してください。このVS Codeウィンドウは開いたままにしてください。`,
-                    { modal: true }, 'コードをコピーしてブラウザーを開く');
+                    t('gm.connect.codex.code', { code: login.userCode }),
+                    { modal: true }, t('gm.connect.codex.copy'));
                 if (!proceed || generation !== cancellationGeneration || workspace !== getWorkspacePath()) { diagnostic('cancelled_before_browser'); return; }
                 await vscode.env.clipboard.writeText(login.userCode);
             } else {
@@ -171,7 +172,7 @@ export async function configureCodexGm(): Promise<void> {
             if (!await vscode.env.openExternal(vscode.Uri.parse(authUrl))) { throw new Error('codex_login_browser_failed'); }
             const loginClient = client;
             await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-                title: 'Codex GM: 公式ログイン完了を待っています（最大10分）', cancellable: true }, async (_, token) => {
+                title: t('gm.connect.codex.waiting'), cancellable: true }, async (_, token) => {
                 const cancellation = token.onCancellationRequested(() => { diagnostic('cancelled_by_user'); loginClient.dispose(); });
                 if (token.isCancellationRequested) loginClient.dispose();
                 try { await loginClient.waitForLogin(loginId); }
@@ -187,24 +188,24 @@ export async function configureCodexGm(): Promise<void> {
         try { models = await client.listModels(); } catch { catalogFailed = true; }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) { return; }
         const choices = models.map(item => ({ label: item.displayName, model: item.model,
-            description: item.model, detail: item.model === previous?.model ? '現在の設定' : '公式クライアントのモデル一覧' }));
+            description: item.model, detail: item.model === previous?.model ? t('gm.connect.current') : t('gm.connect.codex.catalog') }));
         choices.sort((a, b) => Number(b.model === previous?.model) - Number(a.model === previous?.model));
-        choices.push({ label: 'モデルIDを手入力', model: '', description: '',
-            detail: catalogFailed ? '一覧を取得できませんでした。正確なモデルIDを指定できます。' : '一覧にないモデルを指定する' });
-        const choice = await vscode.window.showQuickPick(choices, { title: 'GMに使うCodexモデル',
-            placeHolder: '使用するモデルを選択してください（自動変更はしません）', matchOnDescription: true });
+        choices.push({ label: t('gm.connect.manualModel'), model: '', description: '',
+            detail: catalogFailed ? t('gm.connect.codex.noCatalog') : t('gm.connect.notListed') });
+        const choice = await vscode.window.showQuickPick(choices, { title: t('gm.connect.codex.pick'),
+            placeHolder: t('gm.connect.pickHint'), matchOnDescription: true });
         if (!choice || generation !== cancellationGeneration || workspace !== getWorkspacePath()) { return; }
-        const model = choice.model || await vscode.window.showInputBox({ title: 'GMに使うCodexモデルID', value: profile.model,
-            validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : 'モデルIDを入力してください。' });
+        const model = choice.model || await vscode.window.showInputBox({ title: t('gm.connect.codex.modelId'), value: profile.model,
+            validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : t('gm.connect.enterModelId') });
         if (!model || generation !== cancellationGeneration || workspace !== getWorkspacePath()) { return; }
         profile.model = model;
         await context.workspaceState.update(profileKey, profile);
         await finishGmSetup('codex-app-server');
-        void vscode.window.showInformationMessage('Codex GM: 認証確認済み。実モデルの応答は次のゲーム入力で確認します。');
+        void vscode.window.showInformationMessage(t('gm.connect.codex.done'));
     } catch (error) {
         diagnostic(error instanceof Error && error.message === 'codex_login_timeout' ? 'timed_out'
             : error instanceof Error && error.message === 'codex_connection_closed' ? 'connection_closed' : 'failed');
-        void vscode.window.showErrorMessage(`Codex GM接続: ${formatGmConnectionError(error)}`);
+        void vscode.window.showErrorMessage(t('gm.connect.failed', { name: t('gm.connect.name.codex'), reason: formatGmConnectionError(error, t) }));
     } finally { client?.dispose(); if (activeClient === client) activeClient = undefined; }
 }
 
@@ -212,21 +213,21 @@ export async function configureDeepSeekGm(): Promise<void> {
     if (!context || isGmConnectionBusy()) return;
     const generation = cancellationGeneration, workspace = getWorkspacePath();
     const consent = await vscode.window.showWarningMessage(
-        'DeepSeekをGMとして使用します。入力・会話履歴・GM用の非公開設定をDeepSeek APIへ送ります。従量課金です。Web版の無料枠や他社サブスクは使いません。',
-        { modal: true }, 'API接続を設定');
+        t('gm.connect.deepseek.consent'),
+        { modal: true }, t('gm.connect.deepseek.proceed'));
     if (!consent) return;
     const previous = context.workspaceState.get<Profile>(deepSeekProfileKey);
-    const model = await vscode.window.showQuickPick(['deepseek-v4-flash', 'deepseek-v4-pro'], { title: 'DeepSeek GMモデル（非思考モード）' });
+    const model = await vscode.window.showQuickPick(['deepseek-v4-flash', 'deepseek-v4-pro'], { title: t('gm.connect.deepseek.pick') });
     if (!model) return;
-    const limit = await vscode.window.showInputBox({ title: '1回のGM応答の最大出力tokens', value: String(previous?.maxTokens ?? 4096),
-        validateInput: value => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 32768 ? undefined : '1〜32768の整数を入力してください。' });
+    const limit = await vscode.window.showInputBox({ title: t('gm.connect.deepseek.limit'), value: String(previous?.maxTokens ?? 4096),
+        validateInput: value => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 32768 ? undefined : t('gm.connect.deepseek.limitRange') });
     if (!limit) return;
-    const key = await vscode.window.showInputBox({ title: 'DeepSeek APIキー（SecretStorageに保存）', password: true, ignoreFocusOut: true,
-        prompt: '空欄なら保存済みキーを使用します。キーは設定ファイルやログへ書きません。' });
+    const key = await vscode.window.showInputBox({ title: t('gm.connect.deepseek.key'), password: true, ignoreFocusOut: true,
+        prompt: t('gm.connect.deepseek.keyHint') });
     if (key === undefined || isGmConnectionBusy() || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
     const apiKey = key.trim() || await context.secrets.get(deepSeekSecretKey) || '';
     if (isGmConnectionBusy() || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
-    if (!apiKey) { void vscode.window.showErrorMessage('DeepSeek APIキーが必要です。'); return; }
+    if (!apiKey) { void vscode.window.showErrorMessage(t('gm.connect.deepseek.keyNeeded')); return; }
     const profile = { executable: vscode.workspace.getConfiguration('textAdventure').get<string>('gmBridge.python', 'python'),
         model, maxTokens: Number(limit) };
     const client = new DeepSeekGmClient({ ...profile, ...connectionDirectories('deepseek-api'),
@@ -234,7 +235,7 @@ export async function configureDeepSeekGm(): Promise<void> {
     activeClient = client;
     try {
         const status = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-            title: `DeepSeek APIを確認中: ${model} / 最大${limit} tokens`, cancellable: true }, async (_, token) => {
+            title: t('gm.connect.deepseek.checking', { model, limit }), cancellable: true }, async (_, token) => {
             const cancellation = token.onCancellationRequested(() => client.dispose());
             try { return await client.initialize(); } finally { cancellation.dispose(); }
         });
@@ -243,8 +244,8 @@ export async function configureDeepSeekGm(): Promise<void> {
         await context.secrets.store(deepSeekSecretKey, apiKey);
         await context.workspaceState.update(deepSeekProfileKey, profile);
         await finishGmSetup('deepseek-api');
-        void vscode.window.showInformationMessage(`DeepSeek API認証・モデル一覧を確認済み。${model} / 最大${limit} tokens。実GM応答は次の入力で確認します。`);
-    } catch (error) { void vscode.window.showErrorMessage(`DeepSeek GM: ${formatGmConnectionError(error)}`); }
+        void vscode.window.showInformationMessage(t('gm.connect.deepseek.done', { model, limit }));
+    } catch (error) { void vscode.window.showErrorMessage(t('gm.connect.failed', { name: 'DeepSeek GM', reason: formatGmConnectionError(error, t) })); }
     finally { client.dispose(); if (activeClient === client) activeClient = undefined; }
 }
 
@@ -252,8 +253,8 @@ export async function configureGrokGm(): Promise<void> {
     if (!context || isGmConnectionBusy()) return;
     const generation = cancellationGeneration, workspace = getWorkspacePath();
     const consent = await vscode.window.showWarningMessage(
-        'GrokをGMとして使用します。入力・会話履歴・GM用の非公開設定をxAIへ送ります。公式アカウントの利用枠を使い、API課金へ自動切替しません。',
-        { modal: true }, 'GMとして接続');
+        t('gm.connect.grok.consent'),
+        { modal: true }, t('gm.connect.asGm'));
     if (!consent || isGmConnectionBusy() || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
     const previous = context.workspaceState.get<Profile>(grokProfileKey);
     const profile = { executable: previous?.executable ?? 'grok', model: previous?.model ?? '' };
@@ -267,24 +268,24 @@ export async function configureGrokGm(): Promise<void> {
         try { models = await client.listModels(); } catch { /* explicit manual fallback */ }
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         const choices = models.map(item => ({ label: item.displayName, model: item.model,
-            description: item.model === previous?.model ? '現在の設定' : '公式CLIのモデル候補（利用可否は接続時に確認）' }));
+            description: item.model === previous?.model ? t('gm.connect.current') : t('gm.connect.grok.candidate') }));
         choices.sort((a, b) => Number(b.model === previous?.model) - Number(a.model === previous?.model));
-        choices.push({ label: 'モデルIDを手入力', model: '', description: models.length ? '一覧にないモデルを指定する' : '一覧を取得できませんでした' });
-        const choice = await vscode.window.showQuickPick(choices, { title: 'GMに使うGrokモデル',
-            placeHolder: '使用するモデルを選択してください（自動変更はしません）', matchOnDescription: true });
+        choices.push({ label: t('gm.connect.manualModel'), model: '', description: models.length ? t('gm.connect.notListed') : t('gm.connect.noList') });
+        const choice = await vscode.window.showQuickPick(choices, { title: t('gm.connect.grok.pick'),
+            placeHolder: t('gm.connect.pickHint'), matchOnDescription: true });
         if (!choice || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
-        const model = choice.model || await vscode.window.showInputBox({ title: 'GMに使うGrokモデルID', value: profile.model,
-            prompt: '大文字・小文字とハイフンを含め、正確なIDを入力してください。',
-            validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : '正確なモデルIDを入力してください。' });
+        const model = choice.model || await vscode.window.showInputBox({ title: t('gm.connect.grok.modelId'), value: profile.model,
+            prompt: t('gm.connect.grok.modelIdHint'),
+            validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : t('gm.connect.exactModelId') });
         if (!model || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         const current = grokEffort();
         const efforts: Array<{ label: string; effort: GrokGmEffort; description: string }> = [
-            { label: '中', effort: 'medium', description: 'おすすめ。速さと丁寧さのバランス' },
-            { label: '低', effort: 'low', description: '返事がいちばん速い' },
-            { label: '高', effort: 'high', description: 'じっくり考える。返事に数分かかることがある' }];
+            { label: t('gm.connect.grok.medium'), effort: 'medium', description: t('gm.connect.grok.mediumNote') },
+            { label: t('gm.connect.grok.low'), effort: 'low', description: t('gm.connect.grok.lowNote') },
+            { label: t('gm.connect.grok.high'), effort: 'high', description: t('gm.connect.grok.highNote') }];
         efforts.sort((a, b) => Number(b.effort === current) - Number(a.effort === current));
-        const effort = await vscode.window.showQuickPick(efforts, { title: '考える深さ（Effort）',
-            placeHolder: 'あとからVS Codeの設定「Grok Effort」でも変えられます' });
+        const effort = await vscode.window.showQuickPick(efforts, { title: t('gm.connect.grok.effort'),
+            placeHolder: t('gm.connect.grok.effortHint') });
         if (!effort || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         profile.model = model;
         client.dispose();
@@ -293,12 +294,12 @@ export async function configureGrokGm(): Promise<void> {
         if (status === 'login_required') {
             const launch = client.loginLaunch();
             client.dispose();
-            terminal = vscode.window.createTerminal({ name: 'LoreRelay Grok 公式ログイン', shellPath: launch.executable,
+            terminal = vscode.window.createTerminal({ name: t('gm.connect.grok.terminal'), shellPath: launch.executable,
                 shellArgs: launch.args, cwd: launch.cwd, env: launch.env, strictEnv: true });
             terminal.show();
             while (status !== 'ready') {
                 const check = await vscode.window.showInformationMessage(
-                    '専用ターミナルの公式案内からGrokにログインしてください。完了後に認証状態を確認します。', 'ログインを確認');
+                    t('gm.connect.grok.loginGuide'), t('gm.connect.grok.check'));
                 if (!check || generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
                 client = new GrokGmClient({ ...profile, effort: effort.effort, ...connectionDirectories('grok-acp') });
                 status = await client.initialize();
@@ -309,21 +310,21 @@ export async function configureGrokGm(): Promise<void> {
         await context.workspaceState.update(grokProfileKey, profile);
         await vscode.workspace.getConfiguration('textAdventure').update('gmBridge.grokEffort', effort.effort, gmSettingTarget());
         await finishGmSetup('grok-acp');
-        void vscode.window.showInformationMessage('Grok GM: 認証とモデル設定を確認済み。実モデルの応答は次のゲーム入力で確認します。');
+        void vscode.window.showInformationMessage(t('gm.connect.grok.done'));
     } catch (error) {
-        void vscode.window.showErrorMessage(`Grok GM: ${formatGmConnectionError(error)}`);
+        void vscode.window.showErrorMessage(t('gm.connect.failed', { name: 'Grok GM', reason: formatGmConnectionError(error, t) }));
     } finally { owner.dispose(); if (activeClient === owner) activeClient = undefined; }
 }
 
 export async function configureAntigravityGm(): Promise<void> {
     if (!context || isGmConnectionBusy()) return;
     const consent = await vscode.window.showWarningMessage(
-        'AntigravityをGMとして使用します。入力・会話履歴・GM用の非公開設定をGoogleへ送ります。公式アカウントの利用枠を使い、API課金や追加AIクレジットへ自動切替しません。',
-        { modal: true }, 'GMとして接続');
+        t('gm.connect.antigravity.consent'),
+        { modal: true }, t('gm.connect.asGm'));
     if (!consent) return;
     const previous = context.workspaceState.get<Profile>(antigravityProfileKey);
-    const model = await vscode.window.showInputBox({ title: 'GMに使うAntigravityモデルID（agy modelsで確認）', value: previous?.model ?? '',
-        validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : '正確なモデルIDを入力してください。' });
+    const model = await vscode.window.showInputBox({ title: t('gm.connect.antigravity.modelId'), value: previous?.model ?? '',
+        validateInput: value => /^[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : t('gm.connect.exactModelId') });
     if (!model || isGmConnectionBusy()) return;
     const profile = { executable: previous?.executable ?? 'agy', model };
     const generation = cancellationGeneration, workspace = getWorkspacePath();
@@ -333,13 +334,13 @@ export async function configureAntigravityGm(): Promise<void> {
     try {
         if (await client.initialize() === 'login_required') {
             await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-                title: 'Antigravity GM: 公式ログインを待っています', cancellable: true }, async (_, token) => {
+                title: t('gm.connect.antigravity.waiting'), cancellable: true }, async (_, token) => {
                 const cancellation = token.onCancellationRequested(() => { inputCancellation.cancel(); client.dispose(); });
                 try {
                     await client.login(async url => {
                         if (!await vscode.env.openExternal(vscode.Uri.parse(url))) throw new Error('antigravity_browser_failed');
-                        return vscode.window.showInputBox({ title: 'Google公式画面に表示された認証コード',
-                            prompt: '認証コードは公式CLIへ渡し、保存しません。接続期限切れの場合は最初からログインしてください。',
+                        return vscode.window.showInputBox({ title: t('gm.connect.antigravity.code'),
+                            prompt: t('gm.connect.antigravity.codeHint'),
                             password: true, ignoreFocusOut: true }, inputCancellation.token);
                     });
                 } finally { cancellation.dispose(); }
@@ -348,9 +349,9 @@ export async function configureAntigravityGm(): Promise<void> {
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(antigravityProfileKey, profile);
         await finishGmSetup('antigravity-cli');
-        void vscode.window.showInformationMessage('Antigravity GM: CLI起動とツール無効化を確認しました。アカウント認証と実モデルの応答は未確認です。次のゲーム入力で確認します。');
+        void vscode.window.showInformationMessage(t('gm.connect.antigravity.done'));
     } catch (error) {
-        void vscode.window.showErrorMessage(`Antigravity GM: ${formatGmConnectionError(error)}`);
+        void vscode.window.showErrorMessage(t('gm.connect.failed', { name: 'Antigravity GM', reason: formatGmConnectionError(error, t) }));
     } finally {
         inputCancellation.cancel(); inputCancellation.dispose(); client.dispose();
         if (activeClient === client) activeClient = undefined;
@@ -360,12 +361,12 @@ export async function configureAntigravityGm(): Promise<void> {
 export async function configureClaudeGm(): Promise<void> {
     if (!context || isGmConnectionBusy()) return;
     const consent = await vscode.window.showWarningMessage(
-        'ClaudeをGMとして使用します。入力、会話履歴、GM用の非公開設定をAnthropicへ送ります。専用の公式ログインを使い、Claudeサブスク利用枠を消費します。APIへ自動切替しません。',
-        { modal: true }, '接続設定へ進む');
+        t('gm.connect.claude.consent'),
+        { modal: true }, t('gm.connect.proceed'));
     if (!consent) return;
     const previous = context.workspaceState.get<Profile>(claudeProfileKey);
-    const model = await vscode.window.showInputBox({ title: 'GMに使うClaudeの完全なモデルID（別モデルへ自動変更しません）', value: previous?.model ?? '',
-        validateInput: value => /^claude-[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : '利用可能な完全なモデルIDを入力してください。' });
+    const model = await vscode.window.showInputBox({ title: t('gm.connect.claude.modelId'), value: previous?.model ?? '',
+        validateInput: value => /^claude-[a-zA-Z0-9_.-]{1,100}$/.test(value) ? undefined : t('gm.connect.claude.fullId') });
     if (!model || isGmConnectionBusy()) return;
     const profile = { executable: previous?.executable ?? 'claude', model };
     const generation = cancellationGeneration, workspace = getWorkspacePath();
@@ -374,7 +375,7 @@ export async function configureClaudeGm(): Promise<void> {
     try {
         if (await client.initialize() === 'login_required') {
             await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
-                title: 'Claude GM: 公式ブラウザーログインを待っています', cancellable: true }, async (_, token) => {
+                title: t('gm.connect.claude.waiting'), cancellable: true }, async (_, token) => {
                 const cancellation = token.onCancellationRequested(() => client.dispose());
                 try { await client.login(); } finally { cancellation.dispose(); }
             });
@@ -382,9 +383,9 @@ export async function configureClaudeGm(): Promise<void> {
         if (generation !== cancellationGeneration || workspace !== getWorkspacePath()) return;
         await context.workspaceState.update(claudeProfileKey, profile);
         await finishGmSetup('claude-code-subscription');
-        void vscode.window.showInformationMessage(`Claude GM: サブスク認証確認済み（CLI ${client.clientVersion}）。実モデルの応答は次のゲーム入力で確認します。`);
+        void vscode.window.showInformationMessage(t('gm.connect.claude.done', { version: client.clientVersion ?? '' }));
     } catch (error) {
-        void vscode.window.showErrorMessage(`Claude GM接続: ${formatGmConnectionError(error)}`);
+        void vscode.window.showErrorMessage(t('gm.connect.failed', { name: t('gm.connect.name.claude'), reason: formatGmConnectionError(error, t) }));
     } finally { client.dispose(); if (activeClient === client) activeClient = undefined; }
 }
 

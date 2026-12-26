@@ -286,18 +286,6 @@ body[data-ui-theme="steampunk"] {
 }
 
 /* ----- Start Hub: カードの質感を統一 ----- */
-.start-hub-btn {
-  background: linear-gradient(165deg, rgba(18, 22, 38, 0.55), rgba(8, 10, 20, 0.45));
-  border-radius: 14px;
-}
-
-.start-hub-btn:hover {
-  box-shadow: 0 8px 24px rgba(var(--vr-accent-rgb), 0.16);
-}
-
-.start-hub-btn-icon {
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
-}
 
 /* ----- リソースバー: 内側ハイライトで立体感 ----- */
 .resource-bar-container {

@@ -2325,7 +2325,7 @@ function renderPlayerCommerce(commerce, commerceEnabled, commerceUiEnabled, play
         <div class="world-commerce-row"><span>${escapeHtml(T('webview.world.commerceFood'))}</span><strong>${escapeHtml(commerce.food ?? 30)}</strong></div>
         <div class="world-commerce-row"><span>${escapeHtml(T('webview.world.commerceTransport'))}</span><code class="patch-value">${escapeHtml(commerce.transportId || 'wagon')}</code></div>
         <div class="world-commerce-row"><span>${escapeHtml(T('webview.world.commerceCargo'))}</span><span>${cargoLines}</span></div>
-        ${commerceUiEnabled ? '<button type="button" id="player-action-hub-open" class="world-market-trade-btn player-action-hub-open" aria-haspopup="dialog">暮らす</button><p class="img-gen-hint">取引・旅・一日を終える操作をまとめて行います。確定前に必ず確認し、AIは呼ばれません。</p>' : ''}
+        ${commerceUiEnabled ? `<button type="button" id="player-action-hub-open" class="world-market-trade-btn player-action-hub-open" aria-haspopup="dialog">${escapeHtml(T('webview.world.actionHubOpen'))}</button><p class="img-gen-hint">${escapeHtml(T('webview.world.simulationActionsDescription'))}</p>` : ''}
         <div id="world-commerce-trade-toast" class="world-commerce-trade-toast hidden"></div>
     `;
 
@@ -2487,7 +2487,7 @@ function hubLocationName(msg) {
 function hubCargoSummary(commerce) {
     const cargo = Array.isArray(commerce?.cargo) ? commerce.cargo : [];
     if (cargo.length === 0) { return T('webview.world.commerceCargoEmpty'); }
-    return cargo.map((c) => `${c.commodityId || '?'} × ${c.qty ?? 0}`).join(', ');
+    return cargo.map((c) => `${hubCommodityName(c.commodityId)} × ${c.qty ?? 0}`).join(', ');
 }
 
 function hubHeldQty(commerce, commodityId) {
@@ -2708,8 +2708,8 @@ function wireHubNavigation() {
 function renderHubTradeSection() {
     return `
       <section class="player-action-hub__section" role="tabpanel" id="player-action-hub-panel-trade" data-section="trade" aria-labelledby="player-action-hub-tab-trade">
-        <h3 class="player-action-hub__section-title">取引</h3>
-        <p class="player-action-hub__note">現在地の市場で直接売り買いします。AIは呼ばれません。</p>
+        <h3 class="player-action-hub__section-title">${escapeHtml(T('webview.world.actionHubTrade'))}</h3>
+        <p class="player-action-hub__note">${escapeHtml(T('webview.world.actionHubTradeDescription'))}</p>
         <div class="player-action-hub__trade-body" id="player-action-hub-trade-body"></div>
       </section>`;
 }
@@ -2719,7 +2719,7 @@ function hubRenderTradeBody() {
     const body = _playerActionHub.querySelector('#player-action-hub-trade-body');
     if (!body) { return; }
     if (!_hubMarket) {
-        body.innerHTML = '<p class="player-action-hub__review" id="shopkeeper-review" role="status" aria-live="polite" data-state="empty">現在地に取引できる市場がありません。「旅」から市場のある場所へ移動してください。</p>';
+        body.innerHTML = `<p class="player-action-hub__review" id="shopkeeper-review" role="status" aria-live="polite" data-state="empty">${escapeHtml(T('webview.world.actionHubNoCurrentMarket'))}</p>`;
         _shopkeeperPreviewReady = false;
         localizePlayerActionHub();
         return;
@@ -2771,7 +2771,7 @@ function hubRefreshTradeOptions() {
     if (!select) { return; }
     const prev = select.value;
     select.innerHTML = _hubMarket.quotes.map((q) =>
-        `<option value="${escapeHtml(q.commodityId)}">${escapeHtml(q.commodityName || q.commodityId)}（単価 ${escapeHtml(formatMarketNumber(q.unitPrice))} / 在庫 ${escapeHtml(formatMarketNumber(q.stock))}）</option>`
+        `<option value="${escapeHtml(q.commodityId)}">${escapeHtml(T('webview.hub.tradeOption', { name: q.commodityName || q.commodityId, price: formatMarketNumber(q.unitPrice), stock: formatMarketNumber(q.stock) }))}</option>`
     ).join('');
     if (prev && _hubMarket.quotes.some((q) => q.commodityId === prev)) { select.value = prev; }
 }
@@ -2866,7 +2866,7 @@ function wireHubTradeInputs() {
         reviewBtn.disabled = true;
         hubDisableTradeInputs(true);
         review.setAttribute('data-state', 'submitting');
-        review.textContent = '処理中…';
+        review.textContent = T('webview.hub.processing');
         vscode.postMessage({
             type: 'shopkeeperDirectTrade',
             requestId: _shopkeeperPendingRequestId,
@@ -2883,6 +2883,17 @@ function wireHubTradeSection() {
     hubRenderTradeBody();
 }
 
+// Numbered failures are worded here by their code. A code without words keeps the text the host sent.
+function hubFailureText(area, failure, unknownKey) {
+    const sent = failure || {};
+    let code = String(sent.reasonCode || sent.code || '');
+    if (/^[a-z_]+$/.test(code)) { code = 'ACTION_NOT_CONFIRMED'; }
+    const keys = [['webview', 'failure', area, code].join('.'), ['webview', 'failure', code].join('.')];
+    const found = code && keys.find(key => T(key) !== key);
+    if (found) { return [T(found), T(found + '.next')].join(' '); }
+    return `${sent.message || T(['webview', 'failure', unknownKey, 'unknown'].join('.'))} ${sent.nextStep || ''}`.trim();
+}
+
 function finishShopkeeperTradePreview(msg) {
     if (!_playerActionHub || !_shopkeeperPreviewId || msg.previewId !== _shopkeeperPreviewId || _hubMutationInFlight) { return; }
     const review = _playerActionHub.querySelector('#shopkeeper-review');
@@ -2893,8 +2904,8 @@ function finishShopkeeperTradePreview(msg) {
     confirm.disabled = !_shopkeeperPreviewReady;
     review.setAttribute('data-state', _shopkeeperPreviewReady ? 'preview' : 'error');
     review.textContent = _shopkeeperPreviewReady
-        ? `${T(msg.op === 'buy' ? 'webview.world.actionHubTradeBuy' : 'webview.world.actionHubTradeSell')}: ${msg.commodityId} × ${msg.qty} / ${T('webview.world.actionHubTradeTotal')} ${formatMarketNumber(msg.total)}`
-        : `${msg.message || '取引内容を確認できませんでした。'} ${msg.nextStep || ''}`.trim();
+        ? `${T(msg.op === 'buy' ? 'webview.world.actionHubTradeBuy' : 'webview.world.actionHubTradeSell')}: ${hubCommodityName(msg.commodityId)} × ${msg.qty} / ${T('webview.world.actionHubTradeTotal')} ${formatMarketNumber(msg.total)}`
+        : hubFailureText('trade', msg, 'tradePreview');
     if (_shopkeeperPreviewReady) { confirm.focus(); }
 }
 
@@ -2914,10 +2925,10 @@ function finishShopkeeperTrade(msg) {
         const r = msg.receipt || {};
         const name = hubCommodityName(r.commodityId);
         review.setAttribute('data-state', 'success');
-        review.textContent = `${r.op === 'sell' ? '売却しました' : '購入しました'}: ${name} × ${r.qty || 0}（${formatMarketNumber(r.total || 0)}）`;
+        review.textContent = T(r.op === 'sell' ? 'webview.hub.sold' : 'webview.hub.bought', { name, qty: r.qty || 0, total: formatMarketNumber(r.total || 0) });
         if (msg.refreshFailed || r.refreshFailed) {
             review.setAttribute('data-state', 'success-stale');
-            review.textContent += ' 保存は完了しましたが、表示の更新を確認できませんでした。画面を再読込してください。';
+            review.textContent = T('webview.hub.savedNotShown', { result: review.textContent });
         }
         _shopkeeperPreviewReady = false;
         if (confirm) { confirm.disabled = true; }
@@ -2929,13 +2940,13 @@ function finishShopkeeperTrade(msg) {
     const reject = msg.rejection || {};
     if (reject.code === 'WORLD_MUTATION_IN_PROGRESS') {
         review.setAttribute('data-state', 'busy');
-        review.textContent = `${reject.message || '別の操作を確定中です。'} ${reject.nextStep || '完了後に、もう一度確認してください。'}`;
+        review.textContent = hubFailureText('trade', reject, 'trade');
         if (confirm) { confirm.disabled = !_shopkeeperPreviewReady; }
         if (confirm && !confirm.disabled) { confirm.focus(); } else if (reviewBtn) { reviewBtn.focus(); }
         return;
     }
     review.setAttribute('data-state', 'error');
-    review.textContent = `${reject.message || '取引を実行できませんでした。'} ${reject.nextStep || ''}`.trim();
+    review.textContent = hubFailureText('trade', reject, 'trade');
     _shopkeeperPreviewReady = false;
     _shopkeeperConfirmationToken = null;
     if (confirm) { confirm.disabled = true; }
@@ -2945,18 +2956,18 @@ function finishShopkeeperTrade(msg) {
 function renderHubTravelSection() {
     return `
       <section class="player-action-hub__section" role="tabpanel" id="player-action-hub-panel-travel" data-section="travel" aria-labelledby="player-action-hub-tab-travel" hidden>
-        <h3 class="player-action-hub__section-title">旅に出る</h3>
-        <p class="player-action-hub__note">別の市場へ移動します。移動では日付や世界ターンは進みません。AIは呼ばれません。</p>
-        <label class="player-action-hub__field">移動先
-          <select id="market-travel-destination" class="player-action-hub__select"><option value="">読込中...</option></select>
+        <h3 class="player-action-hub__section-title">${escapeHtml(T('webview.world.actionHubTravel'))}</h3>
+        <p class="player-action-hub__note">${escapeHtml(T('webview.world.actionHubTravelDescription'))}</p>
+        <label class="player-action-hub__field">${escapeHtml(T('webview.world.actionHubDestination'))}
+          <select id="market-travel-destination" class="player-action-hub__select"><option value="">${escapeHtml(T('webview.world.actionHubLoading'))}</option></select>
         </label>
-        <p class="player-action-hub__review" id="market-travel-review" role="status" aria-live="polite">市場の一覧を読込中です。</p>
+        <p class="player-action-hub__review" id="market-travel-review" role="status" aria-live="polite">${escapeHtml(T('webview.world.actionHubTravelLoading'))}</p>
         <div class="player-action-hub__actions">
-          <button type="button" id="market-travel-preview" class="player-action-hub__btn" disabled>確認</button>
-          <button type="button" id="market-travel-confirm" class="player-action-hub__btn player-action-hub__btn--primary" disabled>移動を確定</button>
+          <button type="button" id="market-travel-preview" class="player-action-hub__btn" disabled>${escapeHtml(T('webview.world.actionHubReview'))}</button>
+          <button type="button" id="market-travel-confirm" class="player-action-hub__btn player-action-hub__btn--primary" disabled>${escapeHtml(T('webview.world.actionHubTravelConfirm'))}</button>
         </div>
         <details class="player-action-hub__dev">
-          <summary>開発者向け詳細</summary>
+          <summary>${escapeHtml(T('webview.hub.developerDetails'))}</summary>
           <p class="player-action-hub__dev-body" id="market-travel-dev">—</p>
         </details>
       </section>`;
@@ -2980,7 +2991,7 @@ function wireHubTravelSection() {
         previewBtn.disabled = !select.value || !!_hubMutationInFlight;
         const review = _playerActionHub.querySelector('#market-travel-review');
         review.setAttribute('data-state', 'idle');
-        review.textContent = select.value ? '確認を押すと、移動内容を表示します。' : '移動先を選んでください。';
+        review.textContent = T(select.value ? 'webview.hub.pressReview' : 'webview.hub.pickDestination');
     });
     previewBtn.addEventListener('click', () => {
         if (!select.value || _hubMutationInFlight) { return; }
@@ -2990,7 +3001,7 @@ function wireHubTravelSection() {
         previewBtn.disabled = true;
         const review = _playerActionHub.querySelector('#market-travel-review');
         review.setAttribute('data-state', 'loading');
-        review.textContent = '確認中...';
+        review.textContent = T('webview.hub.checking');
         vscode.postMessage({ type: 'marketTravelPreview', destinationId: select.value });
     });
     confirm.addEventListener('click', () => {
@@ -3003,7 +3014,7 @@ function wireHubTravelSection() {
         select.disabled = true;
         const review = _playerActionHub.querySelector('#market-travel-review');
         review.setAttribute('data-state', 'submitting');
-        review.textContent = '移動を保存中...';
+        review.textContent = T('webview.hub.savingTravel');
         vscode.postMessage({ type: 'marketTravelCommit', requestId: _marketTravelPendingRequestId, destinationId: select.value, confirmationToken: _marketTravelConfirmationToken });
     });
 }
@@ -3022,7 +3033,7 @@ function finishMarketTravelPreview(msg) {
     if (requestedDestination && msg.destinationId !== requestedDestination) { return; }
     if (!msg.ok) {
         review.setAttribute('data-state', 'error');
-        review.textContent = `${msg.message || '移動内容を確認できませんでした。'} ${msg.nextStep || ''}`.trim();
+        review.textContent = hubFailureText('travel', msg, 'travelPreview');
         previewBtn.disabled = !select.value || !!_hubMutationInFlight;
         confirm.disabled = true;
         return;
@@ -3030,12 +3041,12 @@ function finishMarketTravelPreview(msg) {
     if (!requestedDestination) {
         const options = Array.isArray(msg.destinations) ? msg.destinations : [];
         select.innerHTML = options.length
-            ? `<option value="">移動先を選択</option>${options.map((dest) => `<option value="${escapeHtml(dest.id)}">${escapeHtml(dest.name || dest.id)}</option>`).join('')}`
-            : '<option value="">移動先なし</option>';
+            ? `<option value="">${escapeHtml(T('webview.hub.destinationPlaceholder'))}</option>${options.map((dest) => `<option value="${escapeHtml(dest.id)}">${escapeHtml(dest.name || dest.id)}</option>`).join('')}`
+            : `<option value="">${escapeHtml(T('webview.world.actionHubNoDestinations'))}</option>`;
         previewBtn.disabled = true;
         confirm.disabled = true;
         review.setAttribute('data-state', 'idle');
-        review.textContent = options.length ? '移動先を選んで確認してください。' : '移動できる別の市場がありません。';
+        review.textContent = T(options.length ? 'webview.world.actionHubChooseDestination' : 'webview.world.actionHubNoDestinations');
         if (!options.length) {
             const emptyOption = select.querySelector('option');
             if (emptyOption) { emptyOption.textContent = T('webview.world.actionHubNoDestinations'); }
@@ -3050,10 +3061,10 @@ function finishMarketTravelPreview(msg) {
     const dest = msg.destination || {};
     const origin = msg.current || {};
     review.setAttribute('data-state', 'preview');
-    review.textContent = `確認（確定前）: ${origin.name || origin.id || hubLocationName(_worldViewMsg)} → ${dest.name || dest.id || requestedDestination} / 市場あり / 移動では日付や世界ターンは進みません`;
+    review.textContent = T('webview.hub.travelPreview', { from: origin.name || origin.id || hubLocationName(_worldViewMsg), to: dest.name || dest.id || requestedDestination });
     const dev = _playerActionHub.querySelector('#market-travel-dev');
     if (dev) {
-        const systems = Array.isArray(msg.systemsNotAdvanced) ? msg.systemsNotAdvanced.join('、') : 'world turn';
+        const systems = Array.isArray(msg.systemsNotAdvanced) ? msg.systemsNotAdvanced.join(T('webview.hub.listSeparator')) : 'world turn';
         dev.textContent = `elapsedWorldTurns=${msg.elapsedWorldTurns} / reachabilityBasis=${msg.reachabilityBasis || 'known_market_location'} / systemsNotAdvanced=${systems}`;
     }
     previewBtn.disabled = !!_hubMutationInFlight;
@@ -3080,7 +3091,7 @@ function finishMarketTravel(msg) {
             _marketTravelPreviewReady = false;
             _marketTravelConfirmationToken = null;
         }
-        review.textContent = `${failure.message || '移動を保存できませんでした。'} ${failure.nextStep || ''}`.trim();
+        review.textContent = hubFailureText('travel', failure, 'travel');
         if (previewBtn) { previewBtn.disabled = !select || !select.value; }
         if (confirm) {
             confirm.disabled = !_marketTravelPreviewReady;
@@ -3090,10 +3101,10 @@ function finishMarketTravel(msg) {
     }
     const r = msg.receipt || {};
     review.setAttribute('data-state', 'success');
-    review.textContent = `移動しました。${r.origin?.name || r.origin?.id || '?'} → ${r.destination?.name || r.destination?.id || '?'} / 日付・世界ターンは進みませんでした。`;
+    review.textContent = T('webview.hub.travelDone', { from: r.origin?.name || r.origin?.id || '?', to: r.destination?.name || r.destination?.id || '?' });
     if (msg.refreshFailed || r.refreshFailed) {
         review.setAttribute('data-state', 'success-stale');
-        review.textContent += ' 保存は完了しましたが、表示の更新を確認できませんでした。画面を再読込してください。';
+        review.textContent = T('webview.hub.savedNotShown', { result: review.textContent });
     }
     if (confirm) { confirm.disabled = true; }
     _marketTravelPreviewReady = false;
@@ -3107,11 +3118,11 @@ function finishMarketTravel(msg) {
 function renderHubEndDaySection() {
     return `
       <section class="player-action-hub__section" role="tabpanel" id="player-action-hub-panel-endday" data-section="endday" aria-labelledby="player-action-hub-tab-endday" hidden>
-        <h3 class="player-action-hub__section-title">一日を終える</h3>
-        <p class="player-action-hub__note player-action-hub__note--strong">世界が1ターン進みます。市場と世界の住人が変化することがあります。AIは呼ばれません。</p>
-        <p class="player-action-hub__review" id="end-day-review" role="status" aria-live="polite">確認中…</p>
+        <h3 class="player-action-hub__section-title">${escapeHtml(T('webview.world.actionHubEndDay'))}</h3>
+        <p class="player-action-hub__note player-action-hub__note--strong">${escapeHtml(T('webview.world.actionHubEndDayDescription'))}</p>
+        <p class="player-action-hub__review" id="end-day-review" role="status" aria-live="polite">${escapeHtml(T('webview.hub.checking'))}</p>
         <div class="player-action-hub__actions">
-          <button type="button" id="end-day-confirm" class="player-action-hub__btn player-action-hub__btn--danger" disabled>一日を終える</button>
+          <button type="button" id="end-day-confirm" class="player-action-hub__btn player-action-hub__btn--danger" disabled>${escapeHtml(T('webview.world.actionHubEndDay'))}</button>
         </div>
       </section>`;
 }
@@ -3132,7 +3143,7 @@ function wireHubEndDaySection() {
         confirm.disabled = true;
         const review = _playerActionHub.querySelector('#end-day-review');
         review.setAttribute('data-state', 'submitting');
-        review.textContent = '一日を進めています…';
+        review.textContent = T('webview.hub.endingDay');
         vscode.postMessage({ type: 'endDayCommit', requestId: _endDayPendingRequestId, confirmationToken: _endDayConfirmationToken });
     });
 }
@@ -3144,18 +3155,22 @@ function finishEndDayPreview(msg) {
     if (!review || !confirm) { return; }
     if (!msg.ok) {
         review.setAttribute('data-state', 'error');
-        review.textContent = `${msg.message || '一日を確認できませんでした。'} ${msg.nextStep || ''}`.trim();
+        review.textContent = hubFailureText('endDay', msg, 'endDayPreview');
         confirm.disabled = true;
         return;
     }
     _endDayConfirmationToken = typeof msg.confirmationToken === 'string' ? msg.confirmationToken : null;
     _endDayPreviewReady = !!_endDayConfirmationToken;
-    const systems = Array.isArray(msg.systems) ? msg.systems.join('、') : '世界の変化';
+    const separator = T('webview.hub.listSeparator');
+    const systemKeys = { 'world simulation': 'worldSimulation', 'market recovery': 'marketRecovery', 'NPC registry': 'npcRegistry' };
+    const systems = Array.isArray(msg.systems)
+        ? msg.systems.map((name) => systemKeys[name] ? T(['webview', 'hub', 'system', systemKeys[name]].join('.')) : name).join(separator)
+        : T('webview.hub.worldChanges');
     const consumption = Array.isArray(msg.fixedResourceConsumption) && msg.fixedResourceConsumption.length > 0
-        ? msg.fixedResourceConsumption.map((x) => `${x.resource} ${x.amount}`).join('、')
-        : '固定消費なし';
+        ? msg.fixedResourceConsumption.map((x) => `${x.resource === 'food' ? T('webview.hub.resource.food') : x.resource} ${x.amount}`).join(separator)
+        : T('webview.hub.noConsumption');
     review.setAttribute('data-state', 'preview');
-    review.textContent = `確認（確定前）: ${msg.currentWorldTurn} → ${msg.targetWorldTurn}ターン / 進む変化: ${systems} / ${consumption}`;
+    review.textContent = T('webview.hub.endDayPreview', { from: msg.currentWorldTurn, to: msg.targetWorldTurn, systems, consumption });
     confirm.disabled = !!_hubMutationInFlight || !_endDayPreviewReady;
     if (!confirm.disabled) { confirm.focus(); }
 }
@@ -3171,13 +3186,13 @@ function finishEndDay(msg) {
         const failure = msg.failure || {};
         if (failure.code === 'WORLD_MUTATION_IN_PROGRESS') {
             review.setAttribute('data-state', 'busy');
-            review.textContent = `${failure.message || '別の操作を確定中です。'} ${failure.nextStep || '完了後に、もう一度操作してください。'}`;
+            review.textContent = hubFailureText('endDay', failure, 'endDay');
             confirm.disabled = !_endDayPreviewReady;
             if (!confirm.disabled) { confirm.focus(); }
             return;
         }
         review.setAttribute('data-state', 'error');
-        review.textContent = `${failure.message || '日を終えたことを確認できませんでした。'} ${failure.nextStep || ''}`.trim();
+        review.textContent = hubFailureText('endDay', failure, 'endDay');
         _endDayPreviewReady = false;
         _endDayConfirmationToken = null;
         _endDayLoaded = false;
@@ -3187,13 +3202,13 @@ function finishEndDay(msg) {
     }
     const r = msg.receipt || {};
     const markets = Array.isArray(r.marketChanges) && r.marketChanges.length > 0
-        ? r.marketChanges.map((change) => `${change.commodityId}: 在庫 ${change.stockDelta >= 0 ? '+' : ''}${change.stockDelta}`).join('、')
-        : '目立つ変化なし';
+        ? r.marketChanges.map((change) => T('webview.hub.stockChange', { name: hubCommodityName(change.commodityId), delta: `${change.stockDelta >= 0 ? '+' : ''}${change.stockDelta}` })).join(T('webview.hub.listSeparator'))
+        : T('webview.hub.noVisibleChange');
     review.setAttribute('data-state', 'success');
-    review.textContent = `一日が終わりました。ターン ${r.worldTurn?.before} → ${r.worldTurn?.after} / 市場 ${markets}`;
+    review.textContent = T('webview.hub.endDayDone', { from: r.worldTurn?.before, to: r.worldTurn?.after, markets });
     if (msg.refreshFailed) {
         review.setAttribute('data-state', 'success-stale');
-        review.textContent += ' 表示の更新を確認できなかったため、画面を再読込してください。';
+        review.textContent = T('webview.hub.endDayNotShown', { result: review.textContent });
     }
     _endDayPreviewReady = false;
     _endDayLoaded = false;
@@ -3230,7 +3245,7 @@ function localizePlayerActionHub() {
         if (element) { element.textContent = T(key); }
     });
     const close = _playerActionHub.querySelector('#player-action-hub-close');
-    if (close) { close.setAttribute('aria-label', T('webview.world.actionHubClose')); }
+    if (close) { close.setAttribute('aria-label', T('webview.hub.closeTitle', { title: T('webview.world.actionHubTitle') })); }
     const status = _playerActionHub.querySelector('#player-action-hub-status');
     if (status) { status.setAttribute('aria-label', T('webview.world.actionHubStatus')); }
     const nav = _playerActionHub.querySelector('.player-action-hub__nav');
@@ -3278,21 +3293,21 @@ function openPlayerActionHub(initiator) {
     overlay.className = 'player-action-hub';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', '暮らす');
+    overlay.setAttribute('aria-label', T('webview.world.actionHubTitle'));
     overlay.innerHTML = `
       <div class="player-action-hub__scrim" data-hub-scrim="true"></div>
       <section class="player-action-hub__panel" role="document">
         <header class="player-action-hub__header">
           <div class="player-action-hub__titlebar">
-            <h2 class="player-action-hub__title" id="player-action-hub-title">暮らす</h2>
-            <button type="button" id="player-action-hub-close" class="player-action-hub__close" aria-label="暮らすを閉じる">閉じる</button>
+            <h2 class="player-action-hub__title" id="player-action-hub-title">${escapeHtml(T('webview.world.actionHubTitle'))}</h2>
+            <button type="button" id="player-action-hub-close" class="player-action-hub__close" aria-label="${escapeHtml(T('webview.hub.closeTitle', { title: T('webview.world.actionHubTitle') }))}">${escapeHtml(T('webview.world.actionHubClose'))}</button>
           </div>
-          <dl class="player-action-hub__status" id="player-action-hub-status" aria-label="現在の状態"></dl>
+          <dl class="player-action-hub__status" id="player-action-hub-status" aria-label="${escapeHtml(T('webview.world.actionHubStatus'))}"></dl>
         </header>
-        <nav class="player-action-hub__nav" role="tablist" aria-label="行動を選ぶ">
-          <button type="button" class="player-action-hub__tab" role="tab" id="player-action-hub-tab-trade" data-section="trade" aria-controls="player-action-hub-panel-trade" aria-selected="false" tabindex="-1">取引</button>
-          <button type="button" class="player-action-hub__tab" role="tab" id="player-action-hub-tab-travel" data-section="travel" aria-controls="player-action-hub-panel-travel" aria-selected="false" tabindex="-1">旅</button>
-          <button type="button" class="player-action-hub__tab player-action-hub__tab--endday" role="tab" id="player-action-hub-tab-endday" data-section="endday" aria-controls="player-action-hub-panel-endday" aria-selected="false" tabindex="-1">一日を終える</button>
+        <nav class="player-action-hub__nav" role="tablist" aria-label="${escapeHtml(T('webview.world.actionHubChooseAction'))}">
+          <button type="button" class="player-action-hub__tab" role="tab" id="player-action-hub-tab-trade" data-section="trade" aria-controls="player-action-hub-panel-trade" aria-selected="false" tabindex="-1">${escapeHtml(T('webview.world.actionHubTrade'))}</button>
+          <button type="button" class="player-action-hub__tab" role="tab" id="player-action-hub-tab-travel" data-section="travel" aria-controls="player-action-hub-panel-travel" aria-selected="false" tabindex="-1">${escapeHtml(T('webview.world.actionHubTravel'))}</button>
+          <button type="button" class="player-action-hub__tab player-action-hub__tab--endday" role="tab" id="player-action-hub-tab-endday" data-section="endday" aria-controls="player-action-hub-panel-endday" aria-selected="false" tabindex="-1">${escapeHtml(T('webview.world.actionHubEndDay'))}</button>
         </nav>
         <div class="player-action-hub__workspace">
           ${renderHubTradeSection()}
@@ -3325,7 +3340,7 @@ function openPlayerActionHub(initiator) {
 
     if (!hasMarket) {
         const emptyReview = overlay.querySelector('#shopkeeper-review');
-        if (emptyReview) { emptyReview.textContent = '現在地に取引できる市場がありません。「旅」から市場のある場所へ移動してください。'; }
+        if (emptyReview) { emptyReview.textContent = T('webview.world.actionHubNoCurrentMarket'); }
     }
     activateHubSection(_playerActionHubSection, { focusTab: true });
 }
@@ -3358,7 +3373,14 @@ function refreshPlayerActionHub() {
     renderHubHeader();
     if (!_shopkeeperInFlight && _hubMutationInFlight !== 'trade') {
         hubRefreshTradeOptions();
+        // The refresh after a trade must not wipe the line that says what was bought or sold.
+        const review = _playerActionHub.querySelector('#shopkeeper-review');
+        const result = review?.getAttribute('data-state')?.startsWith('success') ? [review.getAttribute('data-state'), review.textContent] : null;
         hubInvalidateTradePreview();
+        if (result) {
+            review.setAttribute('data-state', result[0]);
+            review.textContent = result[1];
+        }
     }
 }
 

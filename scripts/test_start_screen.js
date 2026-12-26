@@ -25,7 +25,7 @@ const { formatGmConnectionError } = require('../out/gmConnectionCore');
   for (const tail of ['partial persistence requires inspection', 'profile persistence incomplete']) {
     const error = new Error(`GM turn accepted; ${tail}. Do not replay.`);
     assert.equal(gmFailureKind(error), 'saved');
-    assert.match(formatGmConnectionError(error), /再送せず/);
+    assert.match(formatGmConnectionError(error, key => require('../locales/ja.json')[key]), /再送せず/);
   }
   assert.equal(gmFailureKind('secret text'), 'unknown');
   for (const kind of ['saved', 'busy', 'folder', 'blocked', 'changed', 'cannot', undefined]) assert(!countsAgainstConnection(kind));

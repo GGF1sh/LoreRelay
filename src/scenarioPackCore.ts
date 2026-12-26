@@ -42,6 +42,10 @@ function cloneJsonValue<T>(value: T): T {
     return value;
 }
 
+const isTextList = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry.trim() !== '');
+
+/** An overlay words things; it never changes ids, numbers, flags or the shape of the base. */
 function mergeScenarioRecords(
     base: Record<string, unknown>,
     overlay: Record<string, unknown>
@@ -49,9 +53,15 @@ function mergeScenarioRecords(
     const out: Record<string, unknown> = { ...base };
     for (const [key, value] of Object.entries(overlay)) {
         const prev = out[key];
-        out[key] = isPlainObject(prev) && isPlainObject(value)
-            ? mergeScenarioRecords(prev, value)
-            : cloneJsonValue(value);
+        if (prev === undefined) {
+            out[key] = cloneJsonValue(value);
+        } else if (isPlainObject(prev) && isPlainObject(value)) {
+            out[key] = mergeScenarioRecords(prev, value);
+        } else if (key !== 'id' && typeof prev === 'string' && typeof value === 'string' && value.trim()) {
+            out[key] = value;
+        } else if (isTextList(prev) && isTextList(value) && prev.length === value.length) {
+            out[key] = [...value];
+        }
     }
     return out;
 }

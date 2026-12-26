@@ -468,14 +468,6 @@ function collectWorldGenesisDraft() {
   };
 }
 
-function syncWorldGenesisDensityLabel() {
-  const slider = document.getElementById('world-genesis-connection-density');
-  const output = document.getElementById('world-genesis-connection-density-value');
-  if (!slider || !output) return;
-  const value = Number(slider.value);
-  output.textContent = Number.isFinite(value) ? `×${value.toFixed(2)}` : '×1.00';
-}
-
 function applyWorldGenesisInput(input) {
   if (!input) return;
   window.worldGenesisExperience.set(input.experience);
@@ -491,7 +483,6 @@ function applyWorldGenesisInput(input) {
     const el = document.getElementById(id);
     if (el && value !== undefined) el.value = String(value);
   });
-  syncWorldGenesisDensityLabel();
 }
 
 function applyWorldGenesisSetupMessage(msg) {
@@ -527,24 +518,17 @@ function renderWorldGenesisPreview(summary) {
   const preset = document.getElementById('world-genesis-preview-preset');
   const facts = document.getElementById('world-genesis-preview-facts');
   const composition = document.getElementById('world-genesis-preview-composition');
-  const regions = document.getElementById('world-genesis-preview-regions');
   const warnings = document.getElementById('world-genesis-preview-warnings');
   const apply = document.getElementById('world-genesis-apply-btn');
-  if (!preview || !title || !preset || !facts || !composition || !regions || !warnings || !apply) return;
+  if (!preview || !title || !preset || !facts || !composition || !warnings || !apply) return;
 
   title.textContent = summary.worldName || T('webview.worldGenesis.unnamedWorld');
-  preset.textContent = `${worldGenesisPresetLabel(summary.presetId, summary.presetVersion)} · v${summary.presetVersion}`;
+  preset.textContent = worldGenesisPresetLabel(summary.presetId, summary.presetVersion);
   facts.innerHTML = '';
   addWorldGenesisFact(facts, summary.regionCount, 'webview.worldGenesis.regionCount');
   addWorldGenesisFact(facts, summary.locationCount, 'webview.worldGenesis.locationCount');
   addWorldGenesisFact(facts, summary.factionCount, 'webview.worldGenesis.factionCount');
   addWorldGenesisFact(facts, summary.npcCount, 'webview.worldGenesis.npcCount');
-  const densityValue = Number(summary.connectionDensity);
-  addWorldGenesisFact(
-    facts,
-    Number.isFinite(densityValue) ? `×${densityValue.toFixed(2)}` : String(summary.connectionDensity),
-    'webview.worldGenesis.connectionDensity'
-  );
   if (Number.isFinite(summary.routeCount)) {
     addWorldGenesisFact(facts, summary.routeCount, 'webview.worldGenesis.routeCount');
   }
@@ -555,7 +539,6 @@ function renderWorldGenesisPreview(summary) {
     chip.textContent = `${T(`webview.worldGenesis.regionType.${entry.type}`)} × ${entry.count}`;
     composition.appendChild(chip);
   });
-  regions.textContent = (summary.sampleRegionNames || []).join(' · ');
   window.worldGenesisExperience.overview(summary.overview, document.getElementById('world-genesis-overview'));
   if (Array.isArray(summary.warnings) && summary.warnings.length > 0) {
     warnings.textContent = `${T('webview.worldGenesis.validationWarnings')} ${summary.warnings.join(' / ')}`;
@@ -595,6 +578,8 @@ function openWorldGenesisSetup() {
   if (!hub || !setup) return;
   hub.classList.add('world-genesis-open');
   setup.classList.remove('hidden');
+  hub.scrollTop = 0;
+  document.getElementById('world-genesis-back-btn')?.focus();
   setWorldGenesisStatus('webview.worldGenesis.loading');
   vscode.postMessage({ type: 'requestWorldGenesisSetup' });
 }
@@ -738,7 +723,7 @@ function initStartHub() {
     worldGenesisBtn.addEventListener('click', openWorldGenesisSetup);
   }
   if (worldGenesisBackBtn) {
-    worldGenesisBackBtn.addEventListener('click', closeWorldGenesisSetup);
+    worldGenesisBackBtn.addEventListener('click', () => { closeWorldGenesisSetup(); worldGenesisBtn?.focus(); });
   }
   document.getElementById('world-genesis-create-player-btn')?.addEventListener('click', () => {
     enterEmptyStory();
@@ -753,12 +738,8 @@ function initStartHub() {
       invalidateWorldGenesisPreview();
     });
   }
-  ['world-genesis-seed', 'world-genesis-region-count', 'world-genesis-faction-count', 'world-genesis-npc-count']
+  ['world-genesis-seed', 'world-genesis-region-count', 'world-genesis-faction-count', 'world-genesis-npc-count', 'world-genesis-connection-density']
     .forEach((id) => document.getElementById(id)?.addEventListener('input', invalidateWorldGenesisPreview));
-  document.getElementById('world-genesis-connection-density')?.addEventListener('input', () => {
-    syncWorldGenesisDensityLabel();
-    invalidateWorldGenesisPreview();
-  });
   if (worldGenesisPreviewBtn) {
     worldGenesisPreviewBtn.addEventListener('click', () => {
       invalidateWorldGenesisPreview();

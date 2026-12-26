@@ -327,7 +327,6 @@ import { registerPlayerAgent } from './playerAgentHost';
 import {
     createDeterministicWorkspaceMutationGate,
     type DeterministicWorkspaceMutationLease,
-    WORLD_MUTATION_IN_PROGRESS,
 } from './deterministicWorkspaceMutationGate';
 import {
     acquireModCanonicalAuthorization,
@@ -379,12 +378,6 @@ const retainedRelayGameplayLeases = new Map<string, {
     requestId: string;
     lease: DeterministicWorkspaceMutationLease;
 }>();
-
-const WORLD_MUTATION_BUSY_COPY = {
-    code: WORLD_MUTATION_IN_PROGRESS,
-    message: '別の操作を確定中です。',
-    nextStep: '完了後に、もう一度操作してください。自動では再試行しません。',
-} as const;
 
 const OPENROUTER_SECRET_KEY = 'lorerelay.openrouter.apiKey';
 const TTS_EXTERNAL_SECRET_KEY = 'lorerelay.tts.external.apiKey';
@@ -439,7 +432,7 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
             if (result.status === 'completed' && result.value) {
                 clearVehicleStateCache();
                 await sendCurrentState();
-            } else if (result.status !== 'completed') void panel.webview.postMessage({ type: 'waterNavigationResult', ok: false, error: '別の保存処理中です。完了後に再確認してください。' });
+            } else if (result.status !== 'completed') void panel.webview.postMessage({ type: 'waterNavigationResult', ok: false, error: t('extension.busy.water') });
         }
         return;
     }
@@ -682,6 +675,7 @@ export function activate(context: vscode.ExtensionContext) {
             nonce,
             shellLook: shell.look,
             shellSide: shell.side,
+            shellGuided: shell.guided ? '1' : '',
         });
 
         panel.webview.html = html;
@@ -780,16 +774,16 @@ export function activate(context: vscode.ExtensionContext) {
     const listLmModelsCmd = vscode.commands.registerCommand('textadventure.listLmModels', async () => {
         const models = await vscode.lm.selectChatModels({});
         if (!models.length) {
-            vscode.window.showWarningMessage('vscode-lm: 利用可能なモデルなし（AI拡張が未登録）');
+            vscode.window.showWarningMessage(t('extension.lm.none'));
             return;
         }
         const lines = models.map(m => `${m.vendor}/${m.family} — ${m.name} (id: ${m.id})`);
         const channel = vscode.window.createOutputChannel('LoreRelay: LM Models');
         channel.clear();
-        channel.appendLine('=== vscode.lm 利用可能モデル ===');
+        channel.appendLine(t('extension.lm.header'));
         lines.forEach(l => channel.appendLine(l));
         channel.show(true);
-        vscode.window.showInformationMessage(`${models.length} モデル検出 → 出力チャンネル参照`);
+        vscode.window.showInformationMessage(t('extension.lm.found', { count: models.length }));
     });
 
     const resetProtagonistBootstrapCmd = vscode.commands.registerCommand(
@@ -2153,7 +2147,7 @@ async function pickWorldMapStyle(): Promise<WorldMapStylePick | undefined> {
     const workspace = getWorkspacePath();
     const selected = workspace ? loadImageGenConfig(workspace) : undefined;
     if (selected?.checkpoint && ['map-sdxl-canny', 'map-sdxl-direct'].includes(selected.cartographyTemplateId)) {
-        styles.unshift({ id: 'configured-map-model', label: '選択したモデルで生成', description: selected.checkpoint,
+        styles.unshift({ id: 'configured-map-model', label: t('extension.worldMap.configuredModel'), description: selected.checkpoint,
             detail: selected.cartographyTemplateId, path: 'comfy',
             profileId: selected.cartographyTemplateId === 'map-sdxl-direct' ? 'm1-cartography-sdxl-direct-guard' : 'm1-cartography-sdxl-canny-guard',
             promptMode: selected.mode as WorldMapStylePick['promptMode'] });
@@ -2204,7 +2198,7 @@ async function exportCartographyPromptForExternal(
     pushWorldViewToWebview(getCurrentLocationIdForWorldView());
     const reveal = t('extension.worldMap.revealFile');
     const openImage = t('extension.worldMap.openLayoutImage');
-    const importImage = '生成画像を取り込む';
+    const importImage = t('extension.worldMap.importImage');
     const choice = await vscode.window.showInformationMessage(
         t('extension.info.worldMapExternalCopied', { destination, path: layoutPath }),
         reveal,
@@ -3364,7 +3358,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         // Old Webviews receive a safe rejection, never an unguarded canonical write.
         handleLivingWorldDirectTrade: async () => {
             panel?.webview.postMessage({ type: 'livingWorldDirectTradeResult', ok: false,
-                reason: 'CONFIRMATION_REQUIRED', message: '暮らすから取引内容を確認して、確定してください。' });
+                reason: 'CONFIRMATION_REQUIRED', message: t('extension.trade.confirmFirst') });
         },
         handleShopkeeperTradePreview: raw => commerceActionWebview.preview('commerce:trade', raw),
         handleShopkeeperDirectTrade: raw => commerceActionWebview.execute('commerce:trade', raw),

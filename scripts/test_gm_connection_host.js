@@ -17,6 +17,7 @@ const filename = path.resolve(__dirname, '../out/gmConnectionHost.js');
 const nativeRequire = createRequire(filename);
 const mocks = {
     vscode: { workspace: { getConfiguration: () => ({ get: (_key, fallback) => fallback }), onDidChangeWorkspaceFolders: () => ({}), onDidChangeConfiguration: () => ({}) } },
+    './i18n': require('./japanese_i18n_mock'),
     './codexGmClient': { CodexGmClient: Client },
     './grokGmClient': { GrokGmClient: Client },
     './deepSeekGmClient': { DeepSeekGmClient: Client },

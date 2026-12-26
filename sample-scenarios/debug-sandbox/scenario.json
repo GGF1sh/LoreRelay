@@ -48,5 +48,97 @@
       "3日かけてエルダの店へ旅する"
     ],
     "narrative": "デバッグサンドボックスへようこそ。\n\nここでは **あなたの言葉がそのままデバッグ操作** になります。GMを呼ばず、好感度・地図の霧・世界シミュのターンを即時に動かせます。\n\nまずは **「ヘルプ」** と入力するか、下の候補を選んでください。\n\n例:\n・エルダの好感度を+20\n・市場を発見\n・5ターン経過\n・状態"
+  },
+  "locales": {
+    "ja": {
+      "director": {
+        "act": "調整用",
+        "chapter": "試し場"
+      }
+    },
+    "en": {
+      "meta": {
+        "title": "Workbench (Debug Sandbox)",
+        "description": "A sandbox for makers: change feelings, map fog and the world simulation with plain words. Commands apply without a GM."
+      },
+      "director": {
+        "act": "Debug",
+        "chapter": "Sandbox",
+        "scene": "Test square",
+        "objective": "Try each feature (affection, fog, world turns) by writing what you want."
+      },
+      "opening": {
+        "status": {
+          "location": "Test harbor / Square",
+          "time": "Noon",
+          "condition": "Fine",
+          "funds": "For testing"
+        },
+        "options": [
+          "help",
+          "Raise trust with エルダ",
+          "Reveal all map fog",
+          "Rest at the inn",
+          "Travel 3 days to エルダの店"
+        ],
+        "narrative": "Welcome to the debug sandbox.\n\nHere **your words are the debug commands themselves**. Affection, map fog and world simulation turns change at once, without calling a GM.\n\nType **\"help\"**, or pick a choice below. The people and places of this test world have Japanese names.\n\nExamples:\n・エルダ trust +20\n・Reveal all map fog\n・5 turns\n・status"
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "工作台（调试沙盒）",
+        "description": "给制作者的沙盒：用文字即时改变好感度、地图迷雾和世界模拟。无需 GM，指令立即生效。"
+      },
+      "director": {
+        "act": "调试",
+        "chapter": "沙盒",
+        "scene": "测试广场",
+        "objective": "用文字操作并确认各项功能（好感度、迷雾、世界回合）。"
+      },
+      "opening": {
+        "status": {
+          "location": "测试港 / 广场",
+          "time": "白天",
+          "condition": "良好",
+          "funds": "测试用"
+        },
+        "options": [
+          "help",
+          "エルダ 好感 +10",
+          "清除全部迷雾 fog",
+          "休息 rest",
+          "travel 3 days エルダの店"
+        ],
+        "narrative": "欢迎来到调试沙盒。\n\n在这里，**你的话就是调试指令**。不调用 GM，好感度、地图迷雾和世界模拟回合会立即改变。\n\n请输入 **“help”**，或从下面的选项中选择。这个测试世界里的人物和地点使用日语名字。\n\n示例：\n・エルダ 好感 +20\n・清除全部迷雾 fog\n・5 turns\n・status"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "工作台（除錯沙盒）",
+        "description": "給製作者的沙盒：用文字即時改變好感度、地圖迷霧和世界模擬。無需 GM，指令立即生效。"
+      },
+      "director": {
+        "act": "除錯",
+        "chapter": "沙盒",
+        "scene": "測試廣場",
+        "objective": "用文字操作並確認各項功能（好感度、迷霧、世界回合）。"
+      },
+      "opening": {
+        "status": {
+          "location": "測試港 / 廣場",
+          "time": "白天",
+          "condition": "良好",
+          "funds": "測試用"
+        },
+        "options": [
+          "help",
+          "エルダ 好感 +10",
+          "清除全部迷霧 fog",
+          "休息 rest",
+          "travel 3 days エルダの店"
+        ],
+        "narrative": "歡迎來到除錯沙盒。\n\n在這裡，**你的話就是除錯指令**。不呼叫 GM，好感度、地圖迷霧和世界模擬回合會立即改變。\n\n請輸入 **「help」**，或從下面的選項中選擇。這個測試世界裡的人物和地點使用日語名字。\n\n範例：\n・エルダ 好感 +20\n・清除全部迷霧 fog\n・5 turns\n・status"
+      }
+    }
   }
 }

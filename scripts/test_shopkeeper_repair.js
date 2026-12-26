@@ -66,8 +66,21 @@ async function main() {
     const extension = fs.readFileSync(path.join(root, 'src', 'extension.ts'), 'utf8');
     const report = fs.readFileSync(path.join(root, 'docs', 'ai-tasks', 'NOAI-PLAY-P2-SHOPKEEPER-DIRECT-TRADE.md'), 'utf8');
     assert(ui.includes("msg.requestId !== _shopkeeperPendingRequestId"), 'stale response correlation guard missing');
-    assert(bundle.includes('shopkeeperDirectTrade') && bundle.includes('暮らす'), 'committed shipped bundle lacks repair');
+    assert(bundle.includes('shopkeeperDirectTrade') && bundle.includes('webview.world.actionHubOpen'), 'committed shipped bundle lacks repair');
     assert(![ui, bundle, report].some((text) => text.includes('証らす')), 'old copy remains');
+    // The screen refresh that follows a trade keeps the line that says what was bought; an unfinished review is cleared.
+    const fn = (name) => { const at = ui.indexOf(`function ${name}(`); assert(at >= 0, name); return ui.slice(at, ui.indexOf('\n}', at) + 2).replace(/\r/g, ''); };
+    const refresh = (state, text) => {
+        const review = { state, textContent: text, getAttribute() { return this.state; }, setAttribute(_name, value) { this.state = value; } };
+        const run = new Function('_playerActionHub', 'T', `let _shopkeeperPreviewReady, _shopkeeperPreviewId, _shopkeeperConfirmationToken, _shopkeeperInFlight = false, _hubMutationInFlight = null;
+            const hubRecomputeMarket = () => {}, renderHubHeader = () => {}, hubRefreshTradeOptions = () => {}, hubRenderTradeProjection = () => {};
+            ${fn('hubInvalidateTradePreview')} ${fn('refreshPlayerActionHub')} refreshPlayerActionHub();`);
+        run({ querySelector: (sel) => (sel === '#shopkeeper-review' ? review : null) }, () => 'hint');
+        return [review.state, review.textContent];
+    };
+    assert.deepStrictEqual(refresh('success', 'bought'), ['success', 'bought']);
+    assert.deepStrictEqual(refresh('success-stale', 'bought'), ['success-stale', 'bought']);
+    assert.deepStrictEqual(refresh('ready', 'review'), ['idle', 'hint']);
     // The extracted service's real persistence failures are covered by
     // test_game_action_commerce.js, rather than extension.ts source ordering.
     console.log('shopkeeper repair tests passed.');

@@ -17,6 +17,22 @@
 
 **对话会继续，世界状态也会留下。** LoreRelay 把 AI GM 的故事与地图、交易、任务、物品和存档连接起来。AI 可以自由描写和提出建议，而资金、当前位置等游戏事实由 LoreRelay 管理。
 
+## 秘密，只属于你告诉的那个人
+
+莲交给你的信不见了。只对柜台里的米娜耳语，再去问莲“米娜跟你说过什么吗？”。米娜守住了约定，莲不知道信已经丢了。
+
+<p align="center"><img src="docs/assets/scenes-2.1/zh-CN/whisper.webp" width="760" alt="玩家对米娜耳语说出秘密，之后问莲，莲回答说没有听到什么。" /></p>
+
+<p align="center"><sub>这是与 Grok 4.7 的真实对话，等待时间已缩短。回复的文字会因所用 AI 和每次游玩而不同。</sub></p>
+
+## 进城之前，先看看这座小镇
+
+到达世界地图上的城镇后，点“看街景”。3D 景色会根据人口、设施和周围地形生成，可以旋转，也可以切换昼夜。
+
+<p align="center"><img src="docs/assets/scenes-2.1/zh-CN/town.webp" width="760" alt="点击按钮后，红屋顶的小镇以 3D 打开，旋转并切换到夜晚。" /></p>
+
+<p align="center"><sub>为拍摄准备的冒险。绘制城镇不会调用 AI。</sub></p>
+
 <a id="how-to-play"></a>
 
 ## 开始第一场冒险

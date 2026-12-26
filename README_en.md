@@ -17,6 +17,22 @@ It is an open-source work in progress that runs in VS Code. Choose a supported A
 
 **The conversation moves on, and the world state stays with it.** LoreRelay connects the AI GM's story to maps, trade, quests, inventory and saved game state. The AI is free to narrate and suggest, while game facts such as your money and location are managed by LoreRelay.
 
+## A secret stays with the one you told
+
+You have lost the letter Ren gave you. Whisper it to Mina at the counter, then ask Ren whether she told him anything. Mina keeps her word, and Ren knows nothing.
+
+<p align="center"><img src="docs/assets/scenes-2.1/en/whisper.webp" width="760" alt="The player whispers a secret to Mina, then asks Ren, who says he has heard nothing." /></p>
+
+<p align="center"><sub>A real exchange with Grok 4.7, with the waiting time shortened. The wording differs by AI and from run to run.</sub></p>
+
+## Look over the town before you walk in
+
+Arrive in a town on the world map and press “See the town”. Its 3D view is built from its population, its places and the land around it. Turn it, and switch between day and night.
+
+<p align="center"><img src="docs/assets/scenes-2.1/en/town.webp" width="760" alt="Pressing See the town opens a red-roofed town in 3D, which is turned and switched to night." /></p>
+
+<p align="center"><sub>An adventure prepared for this recording. Drawing the town makes no AI calls.</sub></p>
+
 <a id="how-to-play"></a>
 
 ## Start your first adventure

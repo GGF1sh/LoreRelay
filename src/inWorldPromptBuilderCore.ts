@@ -8,6 +8,7 @@ import {
     buildParlorCharacterContext,
     buildParlorLoreContext,
     formatParlorHistory,
+    parlorCardRoom,
     parlorLoreChars,
     truncateParlorHistoryLines,
 } from './parlorPromptBuilderCore';
@@ -189,12 +190,16 @@ export function buildInWorldContextBlock(source: InWorldContextSource): string {
 
 export function buildInWorldUserPrompt(input: InWorldPromptContextInput): string {
     const history = formatParlorHistory(input.session.messages.slice(-40), input.character.name || 'Character');
+    const systemRules = buildInWorldSystemRules(input.locale);
+    // Lore and world share one block, so the lore must leave room for where they are.
+    const loreChars = Math.floor(parlorLoreChars(input.maxPromptChars) * (input.worldContext ? 0.16 : 1));
     const parts = {
-        systemRules: buildInWorldSystemRules(input.locale),
-        characterContext: buildParlorCharacterContext(input.character, input.names),
+        systemRules,
+        characterContext: buildParlorCharacterContext(
+            input.character, input.names, parlorCardRoom(systemRules, input.userMessage, input.locale, input.maxPromptChars)),
         personaContext: input.personaContext || '',
         loreContext: [
-            buildParlorLoreContext(input.loreSnippets, parlorLoreChars(input.maxPromptChars)),
+            buildParlorLoreContext(input.loreSnippets, loreChars),
             input.worldContext || '',
         ].filter(Boolean).join('\n\n'),
         historyContext: truncateParlorHistoryLines(history, 4_000),

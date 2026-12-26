@@ -287,8 +287,8 @@ function sanitizeCharacterForSave(character: CharacterProfile): CharacterProfile
         if (typeof eq.accessory === 'string') { sanitized.equipment.accessory = eq.accessory.slice(0, 120); }
     }
     // The screen sends back the address it shows the picture under. The file is the one already saved.
-    const shown = typeof raw.portrait === 'string' && /^(?:https?|vscode-[a-z-]+):/i.test(raw.portrait);
-    const portrait = shown ? saved?.portrait : persistCharacterImage(charDir, character.id, raw.portrait, 'portrait');
+    const shown = (value: unknown): boolean => typeof value === 'string' && /^(?:https?|vscode-[a-z-]+):/i.test(value);
+    const portrait = shown(raw.portrait) ? saved?.portrait : persistCharacterImage(charDir, character.id, raw.portrait, 'portrait');
     if (portrait) { sanitized.portrait = portrait; }
     if (raw.expressions && typeof raw.expressions === 'object' && !Array.isArray(raw.expressions)) {
         const expressions: Record<string, string> = {};
@@ -296,10 +296,12 @@ function sanitizeCharacterForSave(character: CharacterProfile): CharacterProfile
             const uri = typeof value === 'object' && value !== null && 'uri' in value
                 ? (value as Record<string, unknown>).uri
                 : value;
-            const saved = persistCharacterImage(charDir, character.id, uri, 'expression', key);
-            if (saved) { expressions[key.slice(0, 64)] = saved; }
+            const file = shown(uri) ? saved?.expressions?.[key] : persistCharacterImage(charDir, character.id, uri, 'expression', key);
+            if (file) { expressions[key.slice(0, 64)] = file; }
         }
         if (Object.keys(expressions).length > 0) { sanitized.expressions = expressions; }
+    } else if (saved?.expressions) {
+        sanitized.expressions = saved.expressions; // the small form does not send them
     }
     const stSource = mergeCardSource(saved?.stSource, raw);
     if (stSource) { sanitized.stSource = stSource; }

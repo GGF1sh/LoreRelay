@@ -279,15 +279,9 @@ export async function demoteToParlorMode(
     characterId?: string,
     importHistory = false
 ): Promise<boolean> {
-    const experience = loadExperienceConfig();
-    saveExperienceConfig({
-        profile: 'parlor',
-        campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
-    });
-
-    const ok = await startParlorMode(characterId, { skipProfileSave: true });
+    // Nothing is saved until the start goes through, so there is nothing to undo.
+    const ok = await startParlorMode(characterId);
     if (!ok) {
-        saveExperienceConfig({ profile: 'campaign', campaign: experience.campaign });
         return false;
     }
 
@@ -350,17 +344,17 @@ async function askPlayerName(character: CharacterProfile | undefined): Promise<v
     const persona = loadPlayerPersona();
     if (name && !persona.name) {
         try {
-            applyParlorPersona({ ...persona, name }, null);
+            applyParlorPersona({ ...persona, name }, loadExperienceConfig().parlor?.activePersonaId ?? null);
         } catch (error) {
             showPersonaError(error);
         }
     }
 }
 
-export async function startParlorMode(
-    characterId?: string,
-    opts?: { skipProfileSave?: boolean }
-): Promise<boolean> {
+/** Counts what the player opens. A start still waiting for a name gives way to a later choice. */
+let modeChoice = 0;
+
+export async function startParlorMode(characterId?: string): Promise<boolean> {
     const chars = getCharacters();
     const preferred = characterId && isValidCharacterId(characterId) ? characterId : undefined;
     const activeId = resolveParlorActiveCharacterId({
@@ -372,22 +366,21 @@ export async function startParlorMode(
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
         return false;
     }
+    const choice = ++modeChoice;
+    const panel = requirePanel();
     await askPlayerName(chars.find((c) => c.id === activeId));
+    if (choice !== modeChoice || requirePanel() !== panel) { return false; }
     // Persist active character before session create/render so display + input
     // paths that read active_character.txt stay consistent.
     setActiveCharacter(activeId);
     const conn = loadConnectionProfiles();
-    if (!opts?.skipProfileSave) {
-        const experience = loadExperienceConfig();
-        saveExperienceConfig({
-            profile: 'parlor',
-            activeCharacterId: activeId,
-            connectionProfileId: conn.activeId,
-            campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
-        });
-    } else {
-        saveExperienceConfig({ activeCharacterId: activeId, connectionProfileId: conn.activeId });
-    }
+    const experience = loadExperienceConfig();
+    saveExperienceConfig({
+        profile: 'parlor',
+        activeCharacterId: activeId,
+        connectionProfileId: conn.activeId,
+        campaign: { frozenAt: experience.campaign?.frozenAt || new Date().toISOString() },
+    });
     const character = chars.find((c) => c.id === activeId) || getActiveCharacterProfile();
     let session = loadParlorSession(activeId) || getOrCreateParlorSession(activeId);
     const firstMes = character ? expandCardText(character.stSource?.first_mes, {
@@ -463,6 +456,7 @@ export async function startInWorldMode(
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
         return false;
     }
+    modeChoice += 1;
     const conn = loadConnectionProfiles();
     const experience = loadExperienceConfig();
     saveExperienceConfig({
@@ -481,6 +475,7 @@ export async function startInWorldMode(
 }
 
 export async function switchToCampaignMode(): Promise<void> {
+    modeChoice += 1;
     saveExperienceConfig({ profile: 'campaign' });
     sendExperienceProfileToWebview();
 }

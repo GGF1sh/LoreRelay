@@ -3,6 +3,7 @@ import * as path from 'path';
 import { getWorkspacePath, writeJsonAtomic } from './workspacePaths';
 import { previewText } from './promptContext';
 import type { LorebookEntry } from './lorebookMatcher';
+import { addWorldInfo, convertWorldInfo } from './characterCardCore';
 import { appendActiveModLorebookEntries } from './mods/modActivationGateHost';
 
 const LOREBOOK_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -27,16 +28,38 @@ export interface LorebookSaveResult {
     path?: string;
 }
 
-function readLorebookFile(filePath: string): LorebookEntry[] {
-    if (!fs.existsSync(filePath)) {
-        return [];
-    }
+function readLorebook(filePath: string): Record<string, unknown> | undefined {
     try {
-        const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-        return Array.isArray(raw.entries) ? raw.entries as LorebookEntry[] : [];
+        return JSON.parse(fs.readFileSync(filePath, 'utf-8')) ?? undefined;
     } catch {
-        return [];
+        return undefined;
     }
+}
+
+function readLorebookFile(filePath: string): LorebookEntry[] {
+    const entries = readLorebook(filePath)?.entries;
+    return Array.isArray(entries) ? entries as LorebookEntry[] : [];
+}
+
+/** Add World Info to the book in use. Throws, and writes nothing, if a present lorebook.json cannot be read. */
+export function addWorldInfoFile(filePath: string): { found: number; addedIds: string[] } {
+    const read = (file: string): Record<string, unknown> => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    const incoming = convertWorldInfo(read(filePath));
+    const target = getLorebookWritePath();
+    if (!target) { throw new Error('Workspace not found'); }
+    if (incoming.length === 0) { return { found: 0, addedIds: [] }; }
+    const own = fs.existsSync(target) ? read(target) : undefined;
+    const source = getLorebookSourcePath();
+    const present = source && source !== target ? read(source) : own ?? {};
+    let entries = Array.isArray(present.entries) ? present.entries as LorebookEntry[] : convertWorldInfo(present);
+    // A lorebook.json without a list is not used, but what it holds must survive the writing.
+    if (own && own !== present) { entries = addWorldInfo(entries, convertWorldInfo(own)).entries; }
+    const before = entries.length;
+    const result = addWorldInfo(entries, incoming);
+    if (result.added > 0) {
+        writeJsonAtomic(target, { format: 'text-adventure-lorebook/1.0', source: 'sillytavern', ...present, entries: result.entries });
+    }
+    return { found: incoming.length, addedIds: result.entries.slice(before).map((entry) => String(entry.id)) };
 }
 
 function mapEntryToUi(e: LorebookEntry, idx: number): LorebookUiEntry {
@@ -56,17 +79,14 @@ function mapEntryToUi(e: LorebookEntry, idx: number): LorebookUiEntry {
     };
 }
 
+/** The book the GM is given: the first file with a list of entries. */
 export function getLorebookSourcePath(): string | undefined {
     const ws = getWorkspacePath();
     if (!ws) {
         return undefined;
     }
-    const primary = path.join(ws, 'lorebook.json');
-    if (fs.existsSync(primary)) {
-        return primary;
-    }
-    const fallback = path.join(ws, 'world_info.json');
-    return fs.existsSync(fallback) ? fallback : undefined;
+    const files = [path.join(ws, 'lorebook.json'), path.join(ws, 'world_info.json')].filter((file) => fs.existsSync(file));
+    return files.find((file) => Array.isArray(readLorebook(file)?.entries)) ?? files[0];
 }
 
 export function getLorebookWritePath(): string | undefined {
@@ -80,12 +100,9 @@ export function loadLorebookForUi(includeModContributions = false): { sourceFile
     if (!ws) {
         return { writeFile, entries: [] };
     }
-    const candidates = [path.join(ws, 'lorebook.json'), path.join(ws, 'world_info.json')];
-    for (const filePath of candidates) {
+    const filePath = getLorebookSourcePath();
+    if (filePath) {
         const raw = readLorebookFile(filePath);
-        if (raw.length === 0 && !fs.existsSync(filePath)) {
-            continue;
-        }
         return {
             sourceFile: path.basename(filePath),
             writeFile,

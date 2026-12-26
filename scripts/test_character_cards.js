@@ -13,6 +13,7 @@ process.on('exit', () => fs.rmSync(ws, { recursive: true, force: true }));
 const shown = [];
 let file = '';
 let pick = 0;
+let answer;
 const nothing = () => new Proxy(function () {}, {
     get: (_t, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : nothing(),
     apply: () => nothing(),
@@ -23,6 +24,7 @@ const vscode = withRest({
     window: withRest({
         showOpenDialog: async () => [{ fsPath: file }],
         showQuickPick: async (choices) => { shown.push(...choices); return choices[pick]; },
+        showInputBox: () => new Promise((resolve) => { answer = resolve; }),
         showErrorMessage: async (text) => { shown.push(`error ${text}`); },
         showInformationMessage: async (text) => { shown.push(text); },
     }),
@@ -43,6 +45,7 @@ const parlor = require(path.join(out, 'parlorPromptBuilderCore.js'));
 const people = require(path.join(out, 'characterManager.js'));
 const { importTavernCard } = require(path.join(out, 'tavernCardImporter.js'));
 const { buildParlorUserPrompt } = require(path.join(out, 'parlorPromptBuilder.js'));
+const lore = require(path.join(out, 'lorebookLoader.js'));
 const gm = require(path.join(out, 'gmPromptBuilder.js'));
 
 const chunk = (type, data) => {
@@ -133,8 +136,10 @@ const shiori = {
 
     const many = [...Array(9)].map((_, i) => ({ id: `p${i}`, pinned: true, content: 'x' }));
     const chosen = selectLorebookEntries([...many, { id: 'k', keys: ['灯台'], content: 'y' }], '灯台', 5);
-    assert.strictEqual(chosen.length, 5);
     assert(chosen.some((e) => e.id === 'k'), 'entries always given do not push out the one asked about');
+    const five = selectLorebookEntries([...many.slice(0, 5), ...['a', 'b'].map((id) => ({ id, keys: ['灯台'], content: id }))], '灯台', 5);
+    assert.deepStrictEqual(five.map((e) => e.id), ['p0', 'p1', 'p2', 'p3', 'p4', 'a', 'b'], 'and are all given themselves');
+    assert.strictEqual(selectLorebookEntries([...Array(9)].map((_, i) => ({ id: `m${i}`, keys: ['灯台'], content: 'x' })), '灯台', 5).length, 5);
 }
 
 // ----- A long card -----
@@ -149,9 +154,21 @@ const shiori = {
     }
 }
 
+{
+    const wordy = {
+        id: 'w', name: 'W', personality: `PERS${'ア'.repeat(5000)}`, description: `DESC${'イ'.repeat(9000)}`,
+        stSource: { scenario: `SCEN${'ウ'.repeat(5000)}`, system_prompt: `ACT${'エ'.repeat(5000)}`, mes_example: 'オ'.repeat(5000) },
+    };
+    const parts = parlor.buildParlorPromptParts({ locale: 'ja', character: wordy, session: { version: 1, characterId: 'w', messages: [] }, userMessage: 'や'.repeat(2000) });
+    const prompt = parlor.assembleParlorUserPrompt(parts, 'ja');
+    assert(prompt.length <= 12000);
+    for (const start of ['PERS', 'SCEN', 'ACT', 'DESC']) { assert(prompt.includes(start), `${start} keeps its beginning`); }
+}
+
 // ----- From the file to the prompt -----
 (async () => {
     people.initCharacterManager({ getPanel: () => undefined });
+    require(path.join(out, 'gameStateSync.js')).initGameStateSync(withRest({ getPanel: () => undefined }));
     const profile = (id) => JSON.parse(fs.readFileSync(path.join(ws, 'characters', `${id}.json`), 'utf8'));
     const put = (name, content) => { file = path.join(ws, name); fs.writeFileSync(file, content); };
 
@@ -192,8 +209,58 @@ const shiori = {
     assert.strictEqual(edited.description, '直した説明');
     assert.strictEqual(edited.stSource.character_book.entries.length, 3, 'the World Info is kept');
     assert.strictEqual(edited.portrait, talk.portrait, 'the portrait is still the file');
-    people.saveCharacter({ ...edited, stSource: undefined, scenario: '', first_mes: '「やあ」' });
-    assert.deepStrictEqual([profile(id).stSource.scenario, profile(id).stSource.first_mes], ['', '「やあ」'], 'the full form can change and empty a field');
+    people.saveCharacter({ ...edited, stSource: undefined, scenario: '', first_mes: '「やあ、{{user}}」' });
+    assert.deepStrictEqual([profile(id).stSource.scenario, profile(id).stSource.first_mes], ['', '「やあ、{{user}}」'], 'the full form can change and empty a field');
+
+    // The small form does not send the expressions; the large one sends the addresses they are shown under.
+    const smile = path.join(ws, 'characters', `${id}_expr_smile.png`);
+    people.saveCharacter({ ...profile(id), expressions: { smile } });
+    people.saveCharacter({ id, name: '汐里', description: 'd' });
+    assert.deepStrictEqual(profile(id).expressions, { smile });
+    people.saveCharacter({ ...profile(id), expressions: { smile: 'https://file.example/s.png' } });
+    assert.deepStrictEqual(profile(id).expressions, { smile });
+    people.saveCharacter({ ...profile(id), expressions: {} });
+    assert.strictEqual(profile(id).expressions, undefined, 'removed on purpose');
+
+    // World Info goes into the book the GM is given.
+    const world = path.join(ws, 'from-st.json');
+    fs.writeFileSync(world, JSON.stringify({ entries: { 0: { key: ['船'], content: '船の話' } } }));
+    const book = path.join(ws, 'lorebook.json');
+    fs.writeFileSync(path.join(ws, 'world_info.json'), JSON.stringify({ entries: [{ id: 'port', keys: ['港'], content: '港は閉鎖' }] }));
+    fs.writeFileSync(book, JSON.stringify({ entries: { 0: { key: ['山'], content: '山の話' } } }));
+    assert.deepStrictEqual(lore.addWorldInfoFile(world).addedIds.length, 1);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(book, 'utf8')).entries.map((e) => e.content), ['港は閉鎖', '山の話', '船の話']);
+    assert.deepStrictEqual(lore.addWorldInfoFile(world), { found: 1, addedIds: [] });
+    fs.writeFileSync(book, '{ broken');
+    assert.throws(() => lore.addWorldInfoFile(world));
+    assert.strictEqual(fs.readFileSync(book, 'utf8'), '{ broken', 'a book that cannot be read is left alone');
+
+    // The name box is open while the player chooses somebody else.
+    const bridge = require(path.join(out, 'parlorBridge.js'));
+    let panel = { webview: { postMessage: () => true, asWebviewUri: (uri) => uri } };
+    bridge.initParlorBridge(withRest({ getPanel: () => panel }));
+    people.saveCharacter({ id: 'quiet', name: 'Quiet', description: 'q' });
+    people.setActiveCharacter('quiet');
+    const early = bridge.startParlorMode(id);
+    assert.strictEqual(typeof answer, 'function', 'asked');
+    assert.strictEqual(people.getActiveCharacterId(), 'quiet', 'nothing is changed before the answer');
+    assert.strictEqual(await bridge.startParlorMode('quiet'), true);
+    answer('ナギ');
+    assert.strictEqual(await early, false);
+    assert.strictEqual(people.getActiveCharacterId(), 'quiet', 'the later choice stays');
+    fs.unlinkSync(path.join(ws, 'persona.json'));
+    const closed = bridge.startParlorMode(id);
+    panel = undefined;
+    answer(undefined);
+    assert.strictEqual(await closed, false, 'the screen was closed');
+    panel = { webview: { postMessage: () => true, asWebviewUri: (uri) => uri } };
+    const { saveExperienceConfig, loadExperienceConfig } = require(path.join(out, 'experience.js'));
+    saveExperienceConfig({ parlor: { activePersonaId: 'mine' } });
+    const last = bridge.startParlorMode(id);
+    answer('ナギ');
+    assert.strictEqual(await last, true);
+    assert.strictEqual(loadExperienceConfig().parlor.activePersonaId, 'mine', 'the chosen persona stays chosen');
+    assert(fs.readFileSync(path.join(ws, `parlor_session.${id}.json`), 'utf8').includes('やあ、ナギ'));
 
     shown.length = 0;
     put('other.json', '{"hello":1}');

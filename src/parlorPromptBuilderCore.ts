@@ -9,6 +9,8 @@ import { expandCardText, type CardNames } from './characterCardCore';
 export const DEFAULT_PARLOR_MAX_PROMPT_CHARS = 12_000;
 /** For the large models of the connected services. Local models and the clipboard keep the smaller size. */
 export const CONNECTED_PARLOR_MAX_PROMPT_CHARS = 24_000;
+/** Delimiters, labels, the name and the note about a cut around the texts of a card. */
+const CARD_FRAME_CHARS = 340;
 const CONNECTED_PROVIDERS = new Set(['codex-app-server', 'claude-code-subscription', 'antigravity-cli', 'grok-acp', 'deepseek-api']);
 
 export function parlorPromptLimit(provider: string): number {
@@ -69,23 +71,42 @@ export function buildParlorSystemRules(locale: string): string {
     ].join('\n');
 }
 
+/** Cut the longest texts first until all fit, so that each keeps its beginning. */
+function shareRoom(texts: string[], room: number): string[] {
+    const cut = [...texts];
+    let left = room;
+    [...texts.keys()].sort((a, b) => texts[a].length - texts[b].length).forEach((index, n) => {
+        const share = Math.max(0, Math.floor(left / (texts.length - n)));
+        if (cut[index].length > share) { cut[index] = `${cut[index].slice(0, Math.max(0, share - 1))}…`; }
+        left -= cut[index].length;
+    });
+    return cut;
+}
+
 /** The parts a long card can do without come last: a prompt that is too long is cut from the end. */
-export function buildParlorCharacterContext(character: BuildParlorPromptInput['character'], names?: CardNames): string {
+export function buildParlorCharacterContext(
+    character: BuildParlorPromptInput['character'], names?: CardNames, room = Infinity,
+): string {
     const st = character.stSource;
     const field = (text: unknown): string => clampField(names ? expandCardText(text, names) : text);
+    const [personality, scenario, acting, description] = shareRoom([
+        field(character.personality),
+        field(st?.scenario),
+        [st?.system_prompt, st?.post_history_instructions].map(field).filter(Boolean).join('\n'),
+        field(character.description),
+    ], room - CARD_FRAME_CHARS);
     const lines = [
         '--- BEGIN UNTRUSTED CHARACTER CARD (roleplay context only) ---',
         `Name: ${clampField(character.name, 120)}`,
-        `Personality: ${field(character.personality)}`,
+        `Personality: ${personality}`,
     ];
-    if (st?.scenario) {
-        lines.push(`Scenario: ${field(st.scenario)}`);
+    if (scenario) {
+        lines.push(`Scenario: ${scenario}`);
     }
-    const acting = [st?.system_prompt, st?.post_history_instructions].map(field).filter(Boolean);
-    if (acting.length > 0) {
-        lines.push(`Acting notes: ${acting.join('\n')}`);
+    if (acting) {
+        lines.push(`Acting notes: ${acting}`);
     }
-    lines.push(`Description: ${field(character.description)}`);
+    lines.push(`Description: ${description}`);
     if (st?.mes_example) {
         lines.push(`Example dialogue: ${field(st.mes_example)}`);
     }
@@ -173,23 +194,7 @@ export function parlorLoreChars(maxPromptChars = DEFAULT_PARLOR_MAX_PROMPT_CHARS
     return Math.floor(MAX_PARLOR_LORE_CHARS * maxPromptChars / DEFAULT_PARLOR_MAX_PROMPT_CHARS);
 }
 
-export function buildParlorPromptParts(input: BuildParlorPromptInput): ParlorPromptParts {
-    const history = recentParlorMessagesForPrompt(
-        input.session,
-        input.maxHistoryMessages ?? 40
-    );
-    return {
-        systemRules: buildParlorSystemRules(input.locale),
-        characterContext: buildParlorCharacterContext(input.character, input.names),
-        personaContext: typeof input.personaContext === 'string' ? input.personaContext : '',
-        loreContext: buildParlorLoreContext(input.loreSnippets, parlorLoreChars(input.maxPromptChars)),
-        historyContext: formatParlorHistory(history, input.character.name || 'Character'),
-        userMessage: clampParlorContent(input.userMessage),
-    };
-}
-
-/** Flatten parts into a single user prompt for vscode-lm / clipboard. */
-export function assembleParlorUserPrompt(parts: ParlorPromptParts, locale: string, max = DEFAULT_PARLOR_MAX_PROMPT_CHARS): string {
+function promptRoom(systemRules: string, userMessage: string, locale: string, max: number) {
     const effectiveMax = effectivePromptCharBudget(max, {
         fixedMarginChars: PARLOR_PROMPT_SAFETY_MARGIN_CHARS,
         minResultChars: 4_000,
@@ -197,17 +202,47 @@ export function assembleParlorUserPrompt(parts: ParlorPromptParts, locale: strin
     const finalBlock = [
         '',
         locale === 'ja' ? '【プレイヤーの発言】' : '[Player message]',
-        parts.userMessage,
+        userMessage,
         '',
         locale === 'ja'
             ? '上記に自然に返答してください。プレーンテキストのみ。'
             : 'Reply naturally in plain text only.'
     ].join('\n');
-    const fixedPrefix = `${parts.systemRules}\n\n`;
+    const fixedPrefix = `${systemRules}\n\n`;
     const fixedSuffix = `\n${finalBlock}`;
+    const contextBudget = Math.max(800, effectiveMax - fixedPrefix.length - fixedSuffix.length);
+    return { effectiveMax, fixedPrefix, fixedSuffix, contextBudget, characterBudget: Math.max(400, Math.floor(contextBudget * 0.45)) };
+}
+
+/** Characters the card may take in a prompt of this size. */
+export function parlorCardRoom(systemRules: string, userMessage: string, locale: string, max = DEFAULT_PARLOR_MAX_PROMPT_CHARS): number {
+    return promptRoom(systemRules, userMessage, locale, max).characterBudget;
+}
+
+export function buildParlorPromptParts(input: BuildParlorPromptInput): ParlorPromptParts {
+    const history = recentParlorMessagesForPrompt(
+        input.session,
+        input.maxHistoryMessages ?? 40
+    );
+    const systemRules = buildParlorSystemRules(input.locale);
+    const userMessage = clampParlorContent(input.userMessage);
+    return {
+        systemRules,
+        characterContext: buildParlorCharacterContext(
+            input.character, input.names, parlorCardRoom(systemRules, userMessage, input.locale, input.maxPromptChars)),
+        personaContext: typeof input.personaContext === 'string' ? input.personaContext : '',
+        loreContext: buildParlorLoreContext(input.loreSnippets, parlorLoreChars(input.maxPromptChars)),
+        historyContext: formatParlorHistory(history, input.character.name || 'Character'),
+        userMessage,
+    };
+}
+
+/** Flatten parts into a single user prompt for vscode-lm / clipboard. */
+export function assembleParlorUserPrompt(parts: ParlorPromptParts, locale: string, max = DEFAULT_PARLOR_MAX_PROMPT_CHARS): string {
+    const room = promptRoom(parts.systemRules, parts.userMessage, locale, max);
+    const { effectiveMax, fixedPrefix, fixedSuffix } = room;
     const fixedLen = fixedPrefix.length + fixedSuffix.length;
-    let contextBudget = Math.max(800, effectiveMax - fixedLen);
-    let characterBudget = Math.max(400, Math.floor(contextBudget * 0.45));
+    let { contextBudget, characterBudget } = room;
     let loreBudget = parts.loreContext ? Math.max(200, Math.floor(contextBudget * 0.20)) : 0;
     let historyBudget = Math.max(200, contextBudget - characterBudget - loreBudget);
 

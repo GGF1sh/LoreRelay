@@ -542,7 +542,9 @@ function resolveLorebookForPrompt(hintText: string, maxEntries = 5, withParty = 
     const ws = getWorkspacePath();
     const base = loadBaseLorebookEntriesRaw();
     const entries = ws ? appendActiveModLorebookEntries(ws, base) : base;
-    return selectLorebookEntries(withParty ? [...entries, ...partyCardLore()] : entries, hintText, maxEntries);
+    const own = selectLorebookEntries(entries, hintText, maxEntries);
+    // The cards get places of their own, so neither book pushes out the other.
+    return withParty ? [...own, ...selectLorebookEntries(partyCardLore(), hintText, maxEntries)] : own;
 }
 
 function matchLorebookEntries(text: string, maxEntries = 5): LorebookEntry[] {

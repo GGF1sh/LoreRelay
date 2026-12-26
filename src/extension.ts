@@ -46,9 +46,8 @@ import { applyAllPendingCombatOutcomes } from './campaignCombatApplyHost';
 import { buildRulesProfileApplication } from './rulesProfileApplyCore';
 import { resolveRulesProfile } from './rulesProfileCore';
 import { importTavernCard } from './tavernCardImporter';
-import { getLorebookSourcePath, loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
-import type { LorebookEntry } from './lorebookMatcher';
-import { addWorldInfo, buildCard, convertWorldInfo } from './characterCardCore';
+import { addWorldInfoFile, loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
+import { buildCard } from './characterCardCore';
 import { getEventManagementCatalog, getSuggestedExclusions } from './eventManagementCore';
 import { initScenarioDirector, pushScenarioDirectorToWebview } from './scenarioDirector';
 import {
@@ -1775,31 +1774,20 @@ async function importStLorebook() {
         return;
     }
     try {
-        const read = (file: string): unknown => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-        const incoming = convertWorldInfo(read(picked[0].fsPath));
-        if (incoming.length === 0) {
+        const { found, addedIds } = addWorldInfoFile(picked[0].fsPath);
+        if (found === 0) {
             vscode.window.showWarningMessage(t('extension.st.importLorebookEmpty'));
             return;
         }
-        // One book is read, so the entries go into it. If the present file cannot be read, nothing is written.
-        const source = getLorebookSourcePath();
-        const present = source ? read(source) as Record<string, unknown> : {};
-        const existing = Array.isArray(present.entries) ? present.entries as LorebookEntry[] : convertWorldInfo(present);
-        const { entries, added } = addWorldInfo(existing, incoming);
-        if (added > 0) {
-            writeJsonAtomic(path.join(ws, 'lorebook.json'), {
-                format: 'text-adventure-lorebook/1.0', source: 'sillytavern', ...present, entries,
-            });
-        }
-        sendLorebookList();
-        vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { count: String(added) }));
+        sendLorebookList(addedIds);
+        vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { count: String(addedIds.length) }));
     } catch (error) {
         console.error('[LoreRelay] World Info import failed:', error);
         vscode.window.showErrorMessage(t('extension.st.importLorebookFailed'));
     }
 }
 
-function sendLorebookList(): void {
+function sendLorebookList(addedIds?: string[]): void {
     if (!panel) {
         return;
     }
@@ -1808,7 +1796,8 @@ function sendLorebookList(): void {
         type: 'lorebookList',
         sourceFile: data.sourceFile,
         writeFile: data.writeFile,
-        entries: data.entries
+        entries: data.entries,
+        addedIds
     });
 }
 

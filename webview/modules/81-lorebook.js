@@ -20,6 +20,13 @@ window.addEventListener('DOMContentLoaded', () => {
         const message = event.data;
         if (message.type === 'lorebookList') {
             lorebookWriteFile = message.writeFile || 'lorebook.json';
+            if (lorebookDirty && message.addedIds) {
+                // Added from a file while there are changes here: keep the changes and show the new entries too.
+                const here = new Set(lorebookEntries.map((e) => e.id));
+                lorebookEntries.push(...message.entries.filter((e) => message.addedIds.includes(e.id) && !here.has(e.id)).map(cloneEntry));
+                renderLorebookList({ entries: lorebookEntries, writeFile: lorebookWriteFile });
+                return;
+            }
             lorebookEntries = (message.entries || []).map(cloneEntry);
             lorebookDirty = false;
             lorebookEditingId = null;

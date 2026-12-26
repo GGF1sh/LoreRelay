@@ -9,156 +9,113 @@ Chase a mystery through a fogbound harbor. Use a map to push deeper into a burie
 
 It is an open-source work in progress that runs in VS Code. Choose a supported AI as your GM, while your characters, world data and adventure records stay on your own PC.
 
-[What can I do?](#onboarding) · [Start your first adventure](#how-to-play) · [See more of the game](#screenshots) · [AI options & pricing](#ai-connections) · [Install](#setup)
+[Start your first adventure](#how-to-play) · [Finding your way around](#screenshots) · [What can I do?](#onboarding) · [AI options & pricing](#ai-connections) · [Install](#setup)
 
-<p align="center"><a href="docs/assets/gameplay-v1.89.3/south-map.png"><img src="docs/assets/gameplay-v1.89.3/south-map.png" width="840" alt="South Port in a trading world, with the map, current location and trade state visible." /></a></p>
+<p align="center"><a href="docs/assets/screen-2.0/en/story.png"><img src="docs/assets/screen-2.0/en/story.png" width="840" alt="The story screen: the text in the middle, reply actions, suggestions and the input below, and the Now, People, Map and Memories buttons on the right." /></a></p>
 
-<p align="center"><sub>Choose a destination on the map, travel to the port, trade, save your world, and come back to continue the same journey.</sub></p>
+<p align="center"><sub>The story comes first. Pick a suggestion, or write your own words and send them. (Opening of the bundled “Harbor mystery” sample)</sub></p>
 
-**The conversation moves on, and the world state stays with it.** LoreRelay connects the AI GM's story to maps, trade, quests, inventory and saved game state. The AI is free to narrate and suggest possibilities, while game facts such as your location and money are managed by LoreRelay. Correct a bad description by editing the message or giving the GM a direction; pin lasting facts in the Lorebook. Use Undo for conversation recovery and checkpoints when you want to restore the whole game.
-
-| Finish trading, then start the next day | Keep a view from the journey |
-| :---: | :---: |
-| <a href="docs/assets/gameplay-v1.89.3/trade-return.png"><img src="docs/assets/gameplay-v1.89.3/trade-return.png" width="390" alt="The game screen after returning from a trade, with trade and end-day controls available." /></a> | <a href="docs/assets/gameplay-v1.89.3/south-port.png"><img src="docs/assets/gameplay-v1.89.3/south-port.png" width="390" alt="A ComfyUI reference illustration of South Port from the same journey." /></a> |
-
-<p align="center"><sub>Left: the game after a trading trip. Right: an optional ComfyUI location image from the same journey. Image generation is optional; LoreRelay also works without it.</sub></p>
-
-**[▶ Watch a 75-second slice of an adventure](docs/PUBLIC_LAUNCH_MEDIA.md)** — Talk to the GM → buy at the market → reopen the panel and continue. Recorded in a sample world with waits shortened.
-
-<a id="onboarding"></a>
-
-## Your next move, in your own words
-
-“Ask around the harbor.” “Search the ruins.” “Head back to town for the day.” You can pick a suggested action, but you can also simply write what you want to do.
-
-**Read the scene → act → see the GM's narration and the committed result → decide what to do next.**
-
-When you want conversation, stay with the characters. When you want adventure, open the map or follow a quest. In a trading world, watch your money and carrying capacity before deciding what to buy. Move between reading a story and making game decisions at your own pace.
-
-### Chase mysteries—or make a living bringing things back from the ruins
-
-You do not have to write an entire world before you can play. The included scenarios give you different ways in.
-
-| What do you feel like playing tonight? | Scenario |
-| --- | --- |
-| **A mystery in a fogbound harbor.** Talk, investigate and follow the clues into a story. | `harbor-mist` |
-| **A descent into underground ruins.** Read the map and step into places you have not seen yet. | `lost-catacombs` |
-| **A scavenger's life after the end.** Explore ruins, haul resources home, then live with a settlement and trade network around you. | `scrapbound-settlement` |
-| **A cyberpunk story.** Role-play beneath the neon glow. | `neon-rain` |
-| **A journey built around trade.** Visit markets and weigh price, stock and carrying capacity before you deal. | `trade-routes` |
-
-To create a setting, choose “Start building your world” in Start Hub, select the world type, scale and connection density, then preview it and choose “Use This World”. You can also bring existing characters and worlds. SillyTavern character cards and lorebooks are supported too.
-
-### Stay with one character—or step out into the world?
-
-| What do you want to do? | Mode |
-| --- | --- |
-| **Spend time with a character you like.** Start with one-to-one conversation and role-play. | **Parlor** |
-| **Talk as someone who belongs in that world.** Let the setting inform your conversations with its people. | **In-World** |
-| **Travel with companions and build a life through exploration.** Use quests, resources, trade and whichever systems you enable. | **Campaign** |
-
-You do not need every system turned on. World pacing can begin with **a stable life, a changing world, or challenging management**, then tune economy, food demand, conflict and relationship progression separately. Trade, settlements and world simulation include experimental features; what is available depends on the scenario and settings. [Feature status](docs/FEATURE_MATRIX.md)
-
-### Keep a favorite moment as part of the journey
-
-When a landscape you read about—or a conversation you want to remember—deserves an image, open **Illustrate this scene**. Edit the art direction, copy the prompt to ChatGPT, Gemini, Grok or another image tool, then bring the result back into LoreRelay. A favorite image can become that turn's illustration or the current background.
-
-Prompt composition and image import do not require another AI connection or API key. Generation limits and terms depend on the external service you use. Automatic ComfyUI generation remains a separate optional feature. [Scene illustration guide](docs/VISUAL_COMPOSER_V1.md)
-
-Continue from the world you saved. Revisit conversation history, lorebooks and chronicles, or export the journey as a Markdown / HTML replay.
+**The conversation moves on, and the world state stays with it.** LoreRelay connects the AI GM's story to maps, trade, quests, inventory and saved game state. The AI is free to narrate and suggest, while game facts such as your money and location are managed by LoreRelay.
 
 <a id="how-to-play"></a>
 
 ## Start your first adventure
 
-1. **Get ready to play.** Follow [Installation](#setup), then open a dedicated play folder. To try the newest features, run the current source tree.
-2. **Choose your GM.** Open `LoreRelay: AI Connections` from the command palette and complete the login and setup for the connection you want. [AI options and pricing](#ai-connections)
-3. **Choose a world and character.** Run `LoreRelay: Open Game UI` → Start Hub → “Start building your world” to open World Genesis Setup, preview the result and choose “Use This World”. After applying the world, choose “Create player character” or select an existing character. “Other ways to begin” → “Create New Protagonist” is another route. You can also pick an included scenario from the demo group or `LoreRelay: Load Scenario Pack`. Use Continue for a saved world.
-4. **Send the first line.** Choose an option or write your own action, then see the GM's narration and committed result. In worlds with Commerce enabled, the shared Actions entry opens trade, market travel and end day.
+1. **[Install](#setup) LoreRelay, then open an empty folder for playing in VS Code.**
+2. **Run `LoreRelay: Open Game UI` from the command palette (`Ctrl+Shift+P`).** The start screen appears.
+3. **Press “Choose the GM” at the bottom of the start screen** to pick the AI that runs the game. Some choices need that AI's official app and a login first. [AI options and pricing](#ai-connections)
+4. **Press “Try a sample”.** A small harbor-town mystery begins. Press a suggestion, or write in the box below and press Send.
 
-A scenario's opening screen can appear before an AI is connected. Continuing the story with a GM requires a ready connection. If setup is unclear, see [AI Connections](docs/AI_CONNECTIONS.md).
+The opening text comes with the sample, so you can read it before connecting an AI. Continuing the story needs a connected GM. Next time, “Read on” on the start screen takes you back to your adventure.
 
-### Images and navigation verified earlier in 1.89.2
-
-Captured in the isolated 1.89.2 extension Host and real Webview, using one navigation demo world and the protagonist Haruka. Scene, portrait and map images come from local ComfyUI. The opening passage is a fixed verification fixture, not an AI GM conversation or a recording of human play. [Settings, measurements and verification scope](docs/COMFYUI_LOCAL_PLAYCHECK.md)
-
-| Scene | Character |
-| :---: | :---: |
-| ![Scene in the real Webview](docs/assets/connection-playcheck-v1.89.2/scene.png) | ![Haruka in the real Webview](docs/assets/connection-playcheck-v1.89.2/character.png) |
-
-![Navigation and generated map in the same world](docs/assets/connection-playcheck-v1.89.2/map.png)
-
-The map verifies generation, import and display. Its rivers and coastlines are insufficiently depicted; it does not demonstrate accurate terrain reproduction. Locations and routes come from the overlaid game data.
+<p align="center"><a href="docs/assets/screen-2.0/en/start.png"><img src="docs/assets/screen-2.0/en/start.png" width="620" alt="The start screen: Try a sample, Start a new adventure, Talk with a character, more samples, and Choose the GM." /></a></p>
 
 <a id="screenshots"></a>
 
-## And beyond the first adventure…
+## Finding your way around
 
-This is a gallery of features that can broaden the way you play. The map UI, logistics, scene images, party tools, lorebook and battle view include older showcase captures, so their layout may differ from the current UI. Click an image to enlarge it.
+| Where | What it does |
+| --- | --- |
+| The line at the top | Where you are and what time it is |
+| **Now** (right) | Belongings, condition, objective. You can also save your place here |
+| **People** (right) | Those you have met, your hero and companions |
+| **Map** (right) | The world map. Trade and powers appear in adventures that use them |
+| **Memories** (right) | Shelf, story so far, world lines, going back to a saved place |
+| Below the newest reply | **Undo** · **Rewrite** · **Another story from here** · **Keep** · **Picture** |
+| The input | Choose who hears you on the left (To everyone / Thought / Whisper). **+** holds the author's note, dice and calculator, and more |
+| **Look** and **Settings** (bottom right) | Colours and type, and all settings |
 
-### Some days you read the story. Some days you look over the whole world.
+What an adventure does not use is not shown. On screens narrower than 720 px the buttons move to the bottom.
 
-Use **Story** when you want prose, **Management** when you want resources and maps, or **Cinematic** when you want backgrounds and portraits. These change presentation, not the experience rules or world rules. Images are optional.
-
-| Follow the conversation in a bright layout | Settle into the story in a darker layout |
+| With “Now” open | The “Book page” look |
 | :---: | :---: |
-| <a href="docs/assets/readme-light-v1.85.2.png"><img src="docs/assets/readme-light-v1.85.2.png" width="390" alt="Actual light-theme Webview showing a market conversation, suggested actions and free-text input." /></a> | <a href="docs/assets/readme-story-v1.85.2.png"><img src="docs/assets/readme-story-v1.85.2.png" width="390" alt="Dark Story display showing a market conversation and the next actions together." /></a> |
+| <a href="docs/assets/screen-2.0/en/now.png"><img src="docs/assets/screen-2.0/en/now.png" width="390" alt="The Now panel on the right, showing place, time, money, condition and objective." /></a> | <a href="docs/assets/screen-2.0/en/book.png"><img src="docs/assets/screen-2.0/en/book.png" width="390" alt="The same story on a light paper colour with a serif face." /></a> |
 
-<p align="center"><sub>The same saved sample conversation in 1.85.2. Changing the theme does not change the conversation.</sub></p>
+<p align="center"><sub>Two looks: “Night harbor” (dark) and “Book page” (paper and serif). Switch at any time; your choice is remembered.</sub></p>
 
-### Open the map and find somewhere you want to go
+<a id="onboarding"></a>
 
-A town beyond the plains. A road through the woods. A ruin you have not searched yet. LoreRelay can overlay locations and unexplored areas on a generated map background, so you can open a destination, see what you know, and decide where to travel.
+## Your next move, in your own words
 
-<p align="center"><a href="docs/assets/worldmap-showcase-fixture/world_map.png"><img src="docs/assets/worldmap-showcase-fixture/world_map.png" width="760" alt="Generated map background based on a World Forge region layout: green plains, forests, roads and a central town." /></a></p>
+“Ask around the harbor.” “Search the ruins.” “Head back to town for the day.” You can pick a suggestion, or simply write what you want to do.
 
-<p align="center"><sub>An included ComfyUI-generated map-background example. Locations, fog and trade routes are separate overlays in the game UI.</sub></p>
+**Read the scene → act → see the GM's narration and the result → decide what to do next.**
 
-| Look for the next destination | Open a ruin and think about the trip |
-| :---: | :---: |
-| <a href="docs/assets/screenshot-world-map.png"><img src="docs/assets/screenshot-world-map.png" width="390" alt="World Map showing region names, locations, faction areas and unexplored territory over a generated map." /></a> | <a href="docs/assets/screenshot-world-map-detail.png"><img src="docs/assets/screenshot-world-map-detail.png" width="390" alt="A ruin selected on the map, with danger, region information, travel and investigation actions." /></a> |
+Curious about another choice? “Another story from here” starts a second line while keeping the present one, and you can go back at any time.
 
-### Sell what you found. Prepare for the next trip.
+### What you can do from the start screen
 
-Once you have resources, decide what to sell and what to keep. Markets let you check price, stock, money and carrying capacity before you trade. Exploration can feed back into how you live and what you can afford to do next.
+| Press | What is inside |
+| --- | --- |
+| **Start a new adventure** | Four ways: **Say it in one line**, **Answer questions**, **Make it from a map**, **Start from a card** |
+| **Talk with a character** | **Talk one to one** (no rules or map), or **Talk inside a world** (as someone who lives there) |
+| **See more samples** | **Harbor mystery** (talk and investigate), **A merchant's day** (buying, selling, travel), **The underground temple** (exploration), **Life among the ruins** (salvage and appraisal) |
 
-<p align="center"><a href="docs/assets/public-launch-v1.85.3/trade-committed.jpg"><img src="docs/assets/public-launch-v1.85.3/trade-committed.jpg" width="480" alt="Action Hub after a completed purchase: one wheat, 11 credits, market stock 49." /></a></p>
+On your first visit, the large “Try a sample” button starts “Harbor mystery” right away. “See more samples” also has a test ground for makers. Other bundled scenarios, such as the cyberpunk `neon-rain`, can be loaded with the `LoreRelay: Load Scenario Pack` command. SillyTavern character cards and lorebooks are supported.
 
-<p align="center"><sub>A completed 1.85.3 purchase: credits 20→11, wheat 0→1. The UI shows what you bought and what it cost.</sub></p>
+### Make a world from a map
 
-If you want to lean further into management, open the logistics network and connect markets, settlements and facilities. Domain, guild and vehicle-base systems also exist as opt-in experimental features. If you just want conversation, you do not need any of them.
+Choose a kind of world and how to play, then press “See the map” to look at the result. If you like it, press “Use This World”. Nothing in your adventure changes until you decide.
 
-<p align="center"><a href="docs/assets/screenshot-logistics.png"><img src="docs/assets/screenshot-logistics.png" width="900" alt="Logistics network showing trade routes, flow and status filters between ports, markets, settlements and facilities." /></a></p>
+<p align="center"><a href="docs/assets/screen-2.0/en/genesis.png"><img src="docs/assets/screen-2.0/en/genesis.png" width="620" alt="Preview of a generated world: regions and roads, places in a region, powers and counts." /></a></p>
 
-<p align="center"><sub>A logistics view of connections between locations. This is an older feature showcase showing a preview of current state.</sub></p>
+### Trade
 
-### Keep the scenery—and spend time with your companions
+In adventures with trade, “Trade and travel” at the start of the suggestions lets you check price, stock, money and carrying room before you deal. Travel and ending the day are there too. These actions send nothing to the GM (AI).
 
-A lantern in an underground corridor. A view from somewhere far from home. Adding scene images gives you another reason to look back through the conversation log. Below is an example created through the existing ComfyUI integration.
+<p align="center"><a href="docs/assets/screen-2.0/en/trade.png"><img src="docs/assets/screen-2.0/en/trade.png" width="620" alt="The Trade and travel window showing the expected total, money and load before buying wheat." /></a></p>
 
-<p align="center"><a href="docs/assets/screenshot-comfyui.png"><img src="docs/assets/screenshot-comfyui.png" width="620" alt="A ComfyUI-generated scene image in the adventure log: a lantern-lit stone corridor." /></a></p>
+World pacing can be **Stable life, Changing world or Demanding management**. Trade, settlements and world simulation include experimental features; what is available depends on the scenario and settings. [Feature status](docs/FEATURE_MATRIX.md)
 
-For companion conversations, you can tune how often people speak and how they relate to one another. Keep character and world information in the lorebook. Add scene art, portraits, BGM / SFX or TTS only if you want them. External image/audio tools and models require their own setup.
+## More to enjoy
 
-| Whose voice do you want to hear more often? | Keep people and world facts close at hand |
-| :---: | :---: |
-| <a href="docs/assets/screenshot-party-director.png"><img src="docs/assets/screenshot-party-director.png" width="390" alt="Party Director companion cards with talk frequency, mute, forced speech and relationship controls." /></a> | <a href="docs/assets/screenshot-lorebook.png"><img src="docs/assets/screenshot-lorebook.png" width="390" alt="Lorebook entries for characters, factions and domains with enable and pin controls." /></a> |
+### From river to sea: choose a route your boat can take
 
-<p align="center"><a href="docs/assets/hero-ui.jpg"><img src="docs/assets/hero-ui.jpg" width="840" alt="Concept illustration of beginning an adventure with an AI GM in a warmly lit tavern." /></a></p>
+Newly made surface worlds get water systems. Zoom in to see tributaries, rivers only small boats can use, large rivers open to shallow drafts, and bridges that limit height. The routes and river crossings section lets you compare a safe detour with a risky shortcut, and shows the change in hull HP before you set out. [How to use it, demo and what was verified](docs/WATER_NAVIGATION.md)
 
-<p align="center"><sub>A mood illustration for the adventure, not an actual gameplay screen. <a href="docs/assets/README.md">Image provenance</a></sub></p>
+### Use your own map as the stage
+
+Import a map made with ChatGPT or another tool, then lay place names, locations and your position over it. Drag pins and names into place. [Illustrated maps](docs/ILLUSTRATED_MAPS.md)
+
+<p align="center"><a href="docs/assets/illustrated-map-v1/map-with-player-marker.png"><img src="docs/assets/illustrated-map-v1/map-with-player-marker.png" width="840" alt="An illustrated map made with ChatGPT, with region names, location pins and a gold hero marker." /></a></p>
+
+<p align="center"><sub>A check image drawn by the map component alone, not the whole game screen.</sub></p>
+
+### Turn a favorite scene into a picture
+
+**Picture**, below a reply, helps you shape what to draw, copy it to ChatGPT, Gemini, Grok or another tool, and bring the image back into LoreRelay. Writing the prompt and importing the image need no extra AI connection or API key; the external service's terms apply. Automatic ComfyUI generation is a separate option, and you can play without images. [Scene illustration guide](docs/VISUAL_COMPOSER_V1.md) · [Bases and vehicles](docs/STRUCTURE_ART.md)
+
+A simple 3D diorama also shows where walls, gates and buildings stand. The image below was drawn from purpose-made samples with the real display data; it is not a record of play. [Scope and limits](docs/THREE_WORLD_DIORAMA_DEMO.md)
+
+![Settlement dioramas of three worlds: walls, entrances, buildings and water](docs/assets/three-world-diorama/overview.png)
 
 <a id="combat"></a>
 
 ### Plan how your party moves (experimental)
 
-The combat simulator and Battle View show ally/enemy HP, gambits, movement orders and combat logs. It is an experimental space for trying combat alongside—rather than inside—the conversation and management loops.
+The combat simulator and Battle View show ally and enemy HP, gambits, movement orders and the combat log. **Combat currently starts from a command.** The GM does not yet move from the story into combat by itself. [Feature status](docs/FEATURE_MATRIX.md) · [Combat design and limits](docs/COMBAT_SYSTEM_DESIGN.md)
 
-<p align="center"><a href="docs/assets/screenshot-battle-view.png"><img src="docs/assets/screenshot-battle-view.png" width="900" alt="Battle View showing ally and enemy HP, gambits, movement orders and the combat log." /></a></p>
-
-**Combat currently starts from a command.** The GM does not yet transition automatically from narrative into combat, and there is no direct-control UI for a single avatar. [Feature status](docs/FEATURE_MATRIX.md) · [Combat design and constraints](docs/COMBAT_SYSTEM_DESIGN.md)
-
-You can also join or spectate over LAN with **Remote Play**. It is not designed around exposing the game directly to the public internet.
+You can also join or watch over your LAN with **Remote Play**. It is not designed for exposing the game to the public internet.
 
 <a id="ai-connections"></a>
 
@@ -178,9 +135,9 @@ LoreRelay can use supported subscription clients, metered APIs or local LLMs as 
 
 The verification snapshot is **1.85.2 as of 2026-09-08**. The first three providers completed three turns plus a stop case in both Campaign and conversation-only play using an isolated real Host/Webview. This does not guarantee every model or environment. [Tested models, client versions and connection steps](docs/AI_CONNECTIONS.md)
 
-In the connection menu, choose “GMとして使う” for Codex / Claude Code, and “Antigravity CLI — GM” / “Grok Build — GM” for Google / Grok. Complete the official login and sharing consent, then choose a model. Connections that expose a model catalog provide a picker; manual entry remains available where needed.
+**Pick the GM with “Choose the GM” on the start screen.** The list is ChatGPT, Claude, Gemini, Grok, DeepSeek, the AI in VS Code, Copy and paste, and Something else. You can change it later under Settings > Connecting the GM. Connections that use an official app need you to log in first.
 
-Existing **VS Code LM, Ollama, KoboldCPP, OpenRouter and clipboard/manual workflows** also remain available. VS Code LM can use only models exposed through the VS Code model API. LoreRelay does not turn an ordinary web-chat subscription into an API key. [Legacy bridge configuration](GM_BRIDGE_PRESETS.md)
+**The AI in VS Code** (VS Code LM) uses only models that VS Code exposes. **Copy and paste** copies the text to send, and you carry it to and from the AI yourself. Ollama, KoboldCPP and OpenRouter are set up through **Something else**. LoreRelay does not turn an ordinary web-chat subscription into an API key. [Legacy bridge configuration](GM_BRIDGE_PRESETS.md)
 
 <details>
 <summary>What gets sent to AI, and how game results are committed</summary>
@@ -250,7 +207,7 @@ AI-connection verification demonstrates real-service behavior in finite test sce
 
 The user has reported completing one real-device round trip for Scene Composer V1: compose the scene prompt → generate an image with an external AI → import it into LoreRelay → adopt it → close and reopen. This is a scoped check of the scene-image workflow, not a claim that long-form Campaign human play has been completed.
 
-The opening demo and 1.85.2 conversation screens use synthetic fixtures created for verification. Waits in the demo were shortened, and the persistence example reopens the panel rather than rebooting the operating system. Earlier showcase images for map, logistics, companions, lorebook and combat are kept distinct from the non-gameplay mood illustration. [Demo / media notes](docs/PUBLIC_LAUNCH_MEDIA.md) · [Image provenance](docs/assets/README.md)
+The 2.0 screens shown here were captured on 2026-12-26 in a VS Code instance isolated from normal settings, using bundled samples and a newly made world. No AI was connected, so the story text is the text that ships with the samples. The images do not verify AI replies or long play. [Image provenance](docs/assets/README.md)
 
 The included `debug-sandbox` scenario is intended for development and verification. `npm run test:console` or `LoreRelay_Test_Console.bat` opens the dashboard that selects related tests from changed files. The project does not rerun the full suite for every small edit.
 

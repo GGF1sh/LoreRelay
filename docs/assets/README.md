@@ -1,6 +1,6 @@
 # README image provenance
 
-The four language READMEs share the same featured screens and full gallery. Current management and completed-trade captures accompany the retained light/dark conversations, generated map artwork, earlier feature screens and illustration. Captions distinguish their provenance. No generated mockup is presented as a functioning game screen.
+The four language READMEs show the same set of screens, each in its own language (see the 2.0 section at the end). Captions distinguish provenance. No generated mockup is presented as a functioning game screen.
 
 ## Gameplay coherence candidate — 1.89.3
 
@@ -45,4 +45,10 @@ Captured on 2026-09-08 at source `8e479d922ddf7990b0ab4a0334c59ed27fd87835`, Lor
 
 The three `readme-*-v1.85.2.png` images are direct screenshots of the real Webview element via the existing local CDP/Playwright fixture tooling. Only UI navigation, the isolated Host's theme setting and scrolling were used for framing; no DOM content was replaced to fabricate controls or results. These captures use English UI text in all four READMEs, with localized alt text and captions. No personal account screens, ordinary campaigns or secrets are included. Earlier screenshots have not been re-certified against the current source; captions identify them as feature showcases.
 
-The illustration and light/dark screens remain in the lower gallery. Existing assets are retained without binary duplication. No new image-generation request was needed.
+These earlier files are kept in the repository. Existing assets are retained without binary duplication. No new image-generation request was needed.
+
+## 2.0 screen — `screen-2.0/`
+
+`screen-2.0/{ja,en,zh-CN,zh-TW}/{start,story,now,book,trade,genesis}.png` are the screens featured in the four READMEs, each in its own language. Captured on 2026-12-26 from source `b7645fc` in an isolated VS Code (temporary user data, extensions and workspace), through the Webview over local CDP. Only the game's buttons were pressed, and the window was sized to 1180 × 860; no content was replaced. No AI was connected: story text is what the bundled samples (`harbor-mist`, `trade-routes`) ship with, and the world preview was generated on the spot. The trade screen shows expected values before a purchase; nothing was confirmed.
+
+The notes above describe earlier images; the READMEs no longer show the pre-2.0 screens.

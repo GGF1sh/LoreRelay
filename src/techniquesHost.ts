@@ -34,6 +34,10 @@ function readStory(workspace: string): Record<string, any> {
     return narrativeEntries(state).length > 0 ? state : { ...state, entries: getGameEntryHistory() };
 }
 
+const spoken = (story: Record<string, any>) => narrativeEntries(story).filter(e => e.role === 'gm' || e.role === 'user');
+/** The player's last words got no reply, or none yet. */
+const unanswered = (story: Record<string, any>): boolean => spoken(story).pop()?.role === 'user';
+
 /** A scene being written. It changes nothing until it is there, so moves go on meanwhile; only one GM call runs at a time. */
 interface RunningScene { workspace: string; fight: string; from: number; to: number; stopped?: true }
 let scene: RunningScene | undefined;
@@ -91,7 +95,7 @@ export async function handleTechniques(message: Record<string, any>, gate: Deter
         if (message.action === 'describe') { await describeMoves(workspace, message, gate, post, authorize, turnRunning); return; }
         if (!ACTIONS.includes(message.action)) return;
         if (!await authorize() || getWorkspacePath() !== workspace) throw new Error(label('failed'));
-        let reserved = false;
+        let reserved = false, done = true;
         const result = await gate.run(workspace, { actionKind: 'techniques', requestId: randomUUID() }, () => {
             if (getWorkspacePath() !== workspace || getAcceptedTurnRestoreRepairLatchOutcome(workspace)) throw new Error(label('failed'));
             if (message.action === 'limits') {
@@ -102,7 +106,9 @@ export async function handleTechniques(message: Record<string, any>, gate: Deter
             if (['move', 'playOut', 'back'].includes(message.action)) {
                 const story = readStory(workspace), at = fightAtHand(reconcileNarrativeFight(story.narrativeFight, narrativeEntries(story)));
                 // Pressed twice, or on a page that has not caught up: the first press counts.
-                if (!at || at.id !== message.fight || fightNow(at).round !== message.round) return;
+                if (!at || at.id !== message.fight || fightNow(at).round !== message.round) { done = false; return; }
+                // A reply may still come for it, by way of a chat elsewhere, and it tells the turn as the fight stood when it was asked.
+                if (unanswered(story)) throw new Error(label('unanswered'));
                 if (scene?.fight === at.id && message.action === 'back' && fightNow(at).round <= scene.to) throw new Error(label('moveInScene'));
                 const next = message.action === 'back' ? takeBackMove(story) : message.action === 'playOut' ? playOut(story, fightContext()) : quickMove(story, message.move ?? {}, fightContext());
                 if ('error' in next) throw new Error(label(next.error));
@@ -123,7 +129,7 @@ export async function handleTechniques(message: Record<string, any>, gate: Deter
             reserved = next.reserved === true;
         });
         if (result.status !== 'completed') throw new Error(result.status === 'failed' && result.error instanceof Error ? result.error.message : label('busy'));
-        if (getWorkspacePath() === workspace) post({ ...techniquesView(workspace), ...(message.action === 'save' ? { saved: true } : {}), ...(reserved ? { notice: label('reserved') } : {}) });
+        if (getWorkspacePath() === workspace) post({ ...techniquesView(workspace), ...(['move', 'playOut', 'back'].includes(message.action) ? { done } : {}), ...(message.action === 'save' ? { saved: true } : {}), ...(reserved ? { notice: label('reserved') } : {}) });
     } catch (error) {
         post({ type: 'techniquesError', action: message.action, error: error instanceof Error ? error.message : String(error) });
         // Show how the fight really stands.
@@ -146,7 +152,7 @@ async function describeMoves(workspace: string, ask: SceneAsk, gate: Determinist
     const story = readStory(workspace), moves = sceneMoves(story, ask.fight, ask.from, ask.to), wish = typeof ask.wish === 'string' ? ask.wish.trim().slice(0, 300) : '';
     if ('error' in moves) throw new Error(label(moves.error));
     // Put after words that got no answer, a scene would pass for the answer, and the words would be there twice when sent again.
-    if (narrativeEntries(story).filter(e => e.role === 'gm' || e.role === 'user').pop()?.role === 'user') throw new Error(label('sceneUnanswered'));
+    if (unanswered(story)) throw new Error(label('unanswered'));
     const own: RunningScene = { workspace, fight: moves.fight.id, from: moves.from, to: moves.to };
     scene = own;
     try {
@@ -182,9 +188,14 @@ export async function rewriteLastScene(gate: DeterministicWorkspaceMutationGate,
     const workspace = getWorkspacePath();
     if (!workspace || !fs.existsSync(path.join(workspace, 'game_state.json'))) return false;
     try {
-        const story = readStory(workspace), entries = narrativeEntries(story), last = entries.filter(e => e.role === 'gm' || e.role === 'user').pop();
+        const story = readStory(workspace), entries = narrativeEntries(story), last = spoken(story).pop();
         if (scene) throw new Error(label('sceneBusy'));
-        if (last?.role !== 'gm') return false;
+        if (last?.role !== 'gm') {
+            // Going back over the unanswered words would take a scene or the moves along, and leave the reply they follow.
+            const reply = spoken(story).filter(e => e.role === 'gm').pop();
+            if (reply && (isFightScene(reply.id) || movesAfter(story, reply.id))) throw new Error(label('unanswered'));
+            return false;
+        }
         if (!isFightScene(last.id)) {
             // The moves that follow the reply would go with it.
             if (movesAfter(story, last.id)) throw new Error(label('movesAfter'));

@@ -2365,7 +2365,7 @@
   "webview.techniques.sceneStop": "描写をやめる",
   "webview.techniques.sceneBusy": "場面を書いているところです。書き終わるか、「描写をやめる」を押してから送れます。",
   "webview.techniques.sceneNoGm": "今のGMでは、場面だけの描写はできません。「続きへ」や文の送信は使えます。",
-  "webview.techniques.sceneUnanswered": "返事のない発言があります。もう一度送るか「戻す」で消してから、場面を頼んでください。",
+  "webview.techniques.unanswered": "返事のない発言があります。もう一度送るか、「戻す」で消してから、やり直してください。",
   "webview.techniques.sceneFailed": "場面を書いてもらえませんでした。もう一度試してください。戦いの記録はそのままです。",
   "webview.techniques.sceneGone": "その間に物語が戻されたため、場面を入れませんでした。",
   "webview.techniques.sceneOf": "戦いの場面（{moves}）",

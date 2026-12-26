@@ -160,6 +160,10 @@ const now = s => F.reconcileNarrativeFight(s.narrativeFight, s.entries).fights.a
     const asked = { ...over, entries: [...over.entries, user(8, '（続きへ）')] };
     assert.equal(F.formatFightPrompt(asked, '書き直してください: （続きへ）', on), F.formatFightPrompt(asked, '（続きへ）', on));
 
+    // A foe still slowed and a companion who is down are part of how things stand.
+    const hurt = go(begin(BOSS), { act: 'harm' }), at = last(hurt).turns[0];
+    at.by = 'レン'; at.after.allies = { [REN.id]: 0 }; at.after.slowed = [0];
+    assert.match(ask(hurt), /Now: 竜: [^;]*, slowed; protagonist: [^;]*; レン: can fight no more\./);
     // A long fight is told short, with its end.
     const long = { ...begin([{ name: '群れ', size: 'horde', count: 200 }], { id: 'long', limitsOff: true }) }; let l = long;
     for (let i = 0; i < 30; i++) l = go({ ...l, narrativeFight: { version: 1, fights: [{ ...last(l), turns: last(l).turns.map(t => ({ ...t, end: undefined, after: { ...t.after, hero: 6, foes: [10] } })) }] } }, { act: 'harm' });
@@ -190,6 +194,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     assert.equal(asks.length, 0, 'no AI call for a move');
     await send({ action: 'move', fight: 'f', round: 0, move: { act: 'harm' } });
     assert.equal(view().fight.round, 1, 'pressed twice counts once');
+    assert.equal(posts[0].done, false, 'and the page keeps the words of the press that did not count');
     await press({ act: 'hinder' });
 
     // While the scene is written: moves go on, no second GM call starts, and what comes back touches neither moves nor anything else.
@@ -231,6 +236,12 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     write('game_state.json', { ...saved, entries: [...saved.entries, user(7, '返事のない言葉')] });
     const before = asks.length;
     assert.equal((await send({ action: 'describe', fight: 'f', from: 3, to: 3 }))[0].type, 'techniquesError'); assert.equal(asks.length, before);
+    // Nor may the fight move on: a reply asked for elsewhere may still come, and it tells the turn as things stood.
+    const waiting = read();
+    for (const m of [{ action: 'move', move: { act: 'harm' } }, { action: 'playOut' }, { action: 'back' }]) assert.equal((await send({ fight: 'f', round: view().fight.round, ...m }))[0].type, 'techniquesError', m.action);
+    // Writing the reply anew would drop the scene and answer an older line again.
+    posts.length = 0; assert.equal(await host.rewriteLastScene(gate, post, async () => true, () => false), true);
+    assert.equal(posts[0].type, 'techniquesError'); assert.deepEqual(read(), waiting);
     write('game_state.json', saved);
 
     // Rewriting the reply under the moves would lose them.
@@ -260,7 +271,7 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     let locked = false, went = 0;
     const page = {
         T: key => key.replace('webview.techniques.', ''), vscode: { postMessage: m => sent.push(m) }, freeInput: input, sendFreeInput() { went++; }, isInputLocked: () => locked, resetUtteranceForm() {}, autoGrowFreeInput() {}, setTimeout, clearTimeout, console, showNarrativeStatus: t => notes.push(t),
-        document: { body: { classList: { toggle: (k, v) => { page[k] = v; } } }, getElementById: id => ids[id], querySelectorAll: () => [] },
+        document: { body: { append: e => { page.live = e; }, classList: { toggle: (k, v) => { page[k] = v; } } }, getElementById: id => ids[id], querySelectorAll: () => [] },
         adventureUi: { node: el, button: (text, click, cls) => Object.assign(el('button', text, cls), { click }), openDialog: () => el() },
         addEventListener: (type, f) => { if (type === 'message') heard.push(f); },
     };
@@ -274,17 +285,20 @@ const read = () => JSON.parse(fs.readFileSync(path.join(ws, 'game_state.json'), 
     input.value = '足を払う'; find('将').click(); find('レン: 一閃').click();
     assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: 'techniques', action: 'move', fight: 'f', round: 0, move: { technique: 'q', by: REN.id, aim: 1, words: '足を払う' } });
     const count = sent.length; find('quick.harm').click(); assert.equal(sent.length, count, 'one move at a time');
-    show(base(1)); assert.equal(input.value, '', 'the words went along');
+    show(base(0)); assert.equal(find('quick.harm').disabled, true, 'a view that crossed the press is no answer');
+    show(base(0, {}, { done: false })); assert.equal(input.value, '足を払う', 'a press that did not count keeps the words');
+    find('quick.harm').click(); show(base(1, {}, { done: true })); assert.equal(input.value, '', 'the words went along');
+    assert.match(page.live.textContent, /moves\.harm/, 'a screen reader hears of the move');
     assert.equal(find('quick.talk').disabled, true);
     input.value = 'あ'.repeat(200); find('quick.harm').click();
-    assert.equal(sent.at(-1).move.words, ''); show(base(2)); assert.equal(input.value.length, 200, 'a long message stays in the field');
+    assert.equal(sent.at(-1).move.words, ''); show(base(2, {}, { done: true })); assert.equal(input.value.length, 200, 'a long message stays in the field');
     show(base(3)); input.value = '短く';
     find('1').click(); find('3').click(); find('describe').click();
     assert.deepEqual([sent.at(-1).action, sent.at(-1).from, sent.at(-1).to, sent.at(-1).wish], ['describe', 1, 3, '短く']);
     show(base(3, {}, { scene: { fight: 'f', from: 1, to: 3 } }));
     assert.equal(input.value, ''); assert.equal(page.sceneWaits(), true); assert.deepEqual(notes, ['sceneBusy']);
     find('quick.harm').click(); assert.equal(sent.at(-1).action, 'move', 'the fight goes on meanwhile');
-    show(base(4, {}, { scene: { fight: 'f', from: 1, to: 3 } }));
+    find('3').click(); show(base(4, {}, { done: true, scene: { fight: 'f', from: 1, to: 3 } })); assert.equal(find('3').attrs['aria-pressed'], 'true', 'moves picked for the next scene stay picked');
     show({ type: 'techniquesError', action: 'describe', error: 'x' }); show(base(4)); assert.equal(input.value, '短く', 'a wish that came to nothing comes back');
     show(base(5, { over: 'won', buttons: [] }));
     assert.equal(page['fight-moved'], true, 'choices from before the moves are put away');

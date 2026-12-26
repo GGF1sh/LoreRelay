@@ -20,8 +20,24 @@
     // Moves are named by their number; `picked` is a run of them to be told as a scene.
     const SCENE_MOVES = 6, SHORT = 80;
     let picked, aim, took, wish;
-    const closed = () => isInputLocked() || sending;
-    let sending = false;
+    const closed = () => isInputLocked() || sending !== '';
+    let sending = '', focus, live;
+    /** Draws anew without moving the log or the keyboard from where they are. */
+    function hold(draw) {
+        const a = document.activeElement, logs = () => [...document.querySelectorAll('.fight-log')], was = new Map(logs().map(e => [e.dataset.fight, [e.children.length, e.scrollTop]]));
+        if (a?.dataset?.fightKey) focus = a.dataset.fightKey; else if (a && a !== document.body) focus = undefined;
+        draw();
+        for (const e of logs()) { const [n, top] = was.get(e.dataset.fight) ?? []; e.scrollTop = n === e.children.length ? top : e.scrollHeight; }
+        // Buttons are off while a move is on its way: the place is kept until they are back.
+        const e = focus && [...document.querySelectorAll('[data-fight-key]')].find(x => x.dataset.fightKey === focus && !x.disabled);
+        if (e) { focus = undefined; e.focus({ preventScroll: true }); }
+    }
+    /** Tells a screen reader of the last move; the log is drawn anew and would stay silent. */
+    function announce(m) {
+        if (!m) return;
+        if (!live) { live = node('div', undefined, 'fight-live'); live.setAttribute('role', 'status'); document.body.append(live); }
+        live.textContent = moveText(m);
+    }
     const say = (text) => window.showNarrativeStatus?.(text);
     /** Only one GM call runs at a time. The words stay in the field. */
     window.sceneWaits = () => { if (view.scene) say(L('sceneBusy')); return Boolean(view.scene); };
@@ -46,12 +62,12 @@
     const range = (s) => s.from === s.to ? L('one', { n: s.from }) : L('several', { from: s.from, to: s.to });
     /** The moves so far, and the button that asks for a scene of those picked. */
     function record(id, moves) {
-        const list = node('div', undefined, 'fight-log');
+        const list = node('div', undefined, 'fight-log'); list.dataset.fight = id;
         for (const m of moves) {
             const row = button('', () => pick(id, m.n), 'fight-move'), on = picked?.fight === id && m.n >= picked.from && m.n <= picked.to;
             row.append(node('span', String(m.n), 'fight-number'), node('span', moveText(m)));
             if (m.told || !m.quick) row.append(node('span', L('told'), 'technique-tag'));
-            row.setAttribute('aria-pressed', String(on));
+            row.setAttribute('aria-pressed', String(on)); row.dataset.fightKey = id + ' ' + m.n;
             row.disabled = view.noScenes === true;
             list.append(row);
         }
@@ -62,9 +78,9 @@
             const tell = button(mine ? L('describe', { moves: range(picked) }) : L('describeNone'), () => {
                 if (closed() || window.sceneWaits()) return;
                 const text = freeInput.value.trim(); took = wish = text.length <= 300 ? text : '';
-                sending = true; send('describe', { fight: id, from: picked.from, to: picked.to, wish: took });
+                sending = 'describe'; send('describe', { fight: id, from: picked.from, to: picked.to, wish: took });
             }, 'small-btn primary');
-            tell.disabled = !mine || Boolean(view.scene) || closed();
+            tell.dataset.fightKey = id + ' tell'; tell.disabled = !mine || Boolean(view.scene) || closed();
             ask.append(tell, node('small', L(mine ? 'describeHint' : 'pickHint')));
         }
         return [list, ask];
@@ -73,11 +89,12 @@
         if (closed()) return;
         const f = view.fight, text = freeInput.value.trim();
         took = extra && text.length <= SHORT ? text : '';
-        sending = true;
+        sending = 'move';
         send(action, { fight: f.id, round: f.round, ...(extra ? { move: { ...extra, ...(aim === undefined ? {} : { aim }), words: took } } : {}) });
         drawFight();
     }
-    function drawFight() {
+    const drawFight = () => hold(drawBar);
+    function drawBar() {
         const root = document.getElementById('fight-bar'), f = view.fight;
         if (!root) return;
         root.hidden = !f;
@@ -91,11 +108,11 @@
             const more = [x.heads ? L('heads', { n: x.heads }) : '', x.held ? L('held') : ''].filter(Boolean).join(' · ');
             if (f.over || up.length < 2 || !up.includes(i)) return chip(x.name, x.look, more);
             const e = chip(x.name, x.look, more, button('', () => { aim = i; drawFight(); }));
-            e.setAttribute('aria-pressed', String((aim ?? up[0]) === i)); e.title = L('aim');
+            e.dataset.fightKey = 'foe ' + i; e.setAttribute('aria-pressed', String((aim ?? up[0]) === i)); e.title = L('aim');
             return e;
         }), node('span', '／'), chip(L('you'), f.hero), ...f.allies.map(a => chip(a.name, a.look)));
         const [list, ask] = record(f.id, f.moves), row = node('div', undefined, 'fight-techniques'), more = node('div', undefined, 'fight-more');
-        const act = (text, run, off, title) => { const e = button(text, run); e.disabled = Boolean(off) || closed(); if (title) e.title = title; return e; };
+        const act = (text, run, off, title) => { const e = button(text, run); e.dataset.fightKey = text; e.disabled = Boolean(off) || closed(); if (title) e.title = title; return e; };
         if (f.over) {
             more.append(node('b', L('ends.' + f.over, { foes: f.foes.map(x => x.name).join('・') })), node('small', L('goOnHint')));
             const on = act(L('goOn'), () => {
@@ -107,14 +124,13 @@
         } else {
             for (const b of f.buttons) {
                 const e = act((b.by ? b.by + ': ' : '') + b.name + (b.left ? ' (' + (b.left < 0 ? L('spent') : L('left', { n: b.left })) + ')' : ''), () => move('move', { technique: b.id, by: b.who }), b.left, b.look);
-                e.className = 'small-btn fight-technique'; row.append(e);
+                e.className = 'small-btn fight-technique'; e.dataset.fightKey = b.id + ' ' + b.who; row.append(e);
             }
             for (const a of ['harm', 'hinder', 'talk', 'flee']) row.append(act(L('quick.' + a), () => move('move', { act: a }), a === 'talk' && !f.talk, a === 'talk' && !f.talk ? L('noTalk') : ''));
             more.append(node('small', L(f.buttons.length ? 'hint' : 'hintNone')), act(L('playOut'), () => move('playOut')), act(L('leave'), () => send('leave')));
         }
         if (f.back) more.append(act(L('back'), () => move('back')));
         root.replaceChildren(sides, list, ask, row, more, ...(view.gmCannot ? [node('p', L('gmCannot'), 'fight-cannot')] : []));
-        list.scrollTop = list.scrollHeight;
     }
     function drawEnds() {
         const log = document.getElementById('chat-log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -233,15 +249,17 @@
         editor = { dialog, fill, say, ask: f.ask };
     }
 
-    const redraw = () => { drawFight(); drawEnds(); drawOffers(); drawList(); };
+    const redraw = () => hold(() => { drawBar(); drawEnds(); drawOffers(); drawList(); });
     window.addEventListener('message', (e) => {
         const msg = e.data || {};
         if (msg.type === 'techniquesView') {
-            const f = view.fight, moved = sending && (f?.round !== msg.fight?.round || msg.scene);
+            // Other views may cross the answer to a press, so only the answer itself counts.
+            const f = view.fight, begun = sending === 'describe' && msg.scene, moved = sending === 'move' && msg.done === true;
             // What went along leaves the field, unless it was changed meanwhile.
-            if (moved && took && freeInput.value.trim() === took) { freeInput.value = ''; autoGrowFreeInput(); }
-            if (moved && msg.scene) picked = undefined;
-            if (sending && !msg.scene || moved) sending = false;
+            if ((begun || moved) && took && freeInput.value.trim() === took) { freeInput.value = ''; autoGrowFreeInput(); }
+            if (begun) picked = undefined;
+            if (begun || sending === 'move' && msg.done !== undefined || f?.id !== msg.fight?.id) sending = '';
+            if (moved) announce(msg.fight?.moves.at(-1));
             if (f?.id !== msg.fight?.id) aim = undefined;
             if (picked && ![msg.fight, ...(msg.records ?? [])].some(x => x?.id === picked.fight && x.moves.some(m => m.n === picked.to))) picked = undefined;
             view = msg; redraw();
@@ -250,7 +268,7 @@
         }
         if (msg.type === 'techniqueDraft' && editor?.dialog.open) { editor.fill(msg.parts); editor.say.textContent = L('drafted'); if (editor.ask) editor.ask.disabled = false; }
         if (msg.type === 'techniquesError') {
-            sending = false;
+            if (msg.action !== 'describe' || sending === 'describe') sending = '';
             // A scene that did not come gives its wish back.
             if (msg.action === 'describe' && wish && !freeInput.value) { freeInput.value = wish; autoGrowFreeInput(); }
             if (msg.action === 'describe') wish = '';

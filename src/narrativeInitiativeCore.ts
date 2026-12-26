@@ -128,7 +128,7 @@ const SPEAKING = /[?？]\s*$|[「『“"]|話[すしそ]|尋ね|聞[くいきこ
 const DANGER = /攻撃|斬|撃[つちっ]|戦[うっい闘]|襲|殴|逃げ|攻击|攻擊|战斗|戰鬥|逃跑|\b(?:attack|fight|shoot|strike|stab|flee|combat|battle)\b/i;
 
 function placeChanged(history: InitiativeContext['history']): boolean {
-    const places = (history ?? []).filter(e => e.role === 'gm').slice(-2).map(e => oneLine(e.status?.location, 200));
+    const places = (history ?? []).filter(e => e.role === 'gm' && !isFightScene((e as { id?: string }).id ?? '')).slice(-2).map(e => oneLine(e.status?.location, 200));
     return places.length === 2 && Boolean(places[0] && places[1]) && places[0] !== places[1];
 }
 

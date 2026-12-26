@@ -454,9 +454,11 @@ const END_WORDS: Record<FightEnd, string> = {
 function describe(f: TalkFight, s: FightState, out?: FightOutcome): string {
     const foes = f.foes.map((foe, i) => {
         const heads = headsLeft(foe, s.foes[i]), look = heads === undefined ? LOOK_WORDS[foeLook(f, s, i)] : heads > 0 ? `about ${heads} still stand` : 'routed';
-        return `${foe.name}: ${look}${out && s.held.includes(i) && s.foes[i] > 0 ? ', could not act this turn' : out && s.slowed.includes(i) && s.foes[i] > 0 ? ', slowed' : ''}`;
+        return `${foe.name}: ${look}${out && s.held.includes(i) && s.foes[i] > 0 ? ', could not act this turn' : s.slowed.includes(i) && s.foes[i] > 0 ? ', slowed' : ''}`;
     });
-    return [...foes, `protagonist: ${LOOK_WORDS[heroLook(s)]}`].join('; ');
+    // A companion is only hit on a move of their own, so that move names them.
+    const down = Object.keys(s.allies).filter(id => s.allies[id] <= 0).map(id => f.turns.find(t => t.after.allies[id] === 0)?.by ?? out?.hit).filter(Boolean);
+    return [...foes, `protagonist: ${LOOK_WORDS[heroLook(s)]}`, ...down.map(name => `${name}: can fight no more`)].join('; ');
 }
 
 /** What one move did, for the page and for the GM alike. Undefined for a turn from before moves were recorded. */
@@ -512,7 +514,7 @@ export function formatFightPrompt(state: State, playerAction: string, ctx: Fight
     const help = out.help ? `${out.help.names.join(', ')} ${out.help.names.length > 1 ? 'help' : 'helps'}, and the help ${out.help.landed ? 'lands a small blow' : 'does not land'}.` : '';
     const told = t ? [`${who} uses ${JSON.stringify(t.name)}: it ${GRADE_WORDS[out.grade]}. ${help ? help + ' ' : ''}${hurt(out.after)} Now: ${describe(fight, out.after, out)}.`, out.end ? END_WORDS[out.end] : '']
             : [`${order.unusable ? `${JSON.stringify(order.unusable)} cannot be used now, so the technique does not happen. ` : ''}The protagonist acts without a technique, and it ${GRADE_WORDS[out.grade]}. ${hurt(out.after)}`,
-                `If the action is an attack, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.`,
+                `If the action is an attack, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.${out.grade === 'miss' ? '' : ` If it is "hinder", ${fight.foes[out.aim].name} is slowed too.`}`,
                 `Add turn_result.fight {"act": "harm" (an attack), "hinder" (gets in a foe's way), "talk" (ends the fight by words), "flee" (gets away) or "none"}: what the action came to.${out.grade === 'miss' ? ' It failed, so nobody flees or settles this turn.' : out.grade === 'partly' ? ' It worked only in part, so words do not settle the fight this turn.' : ''}`,
                 out.end === 'lost' ? END_WORDS.lost : ''];
     return [past && past + '\n', `[Fight, turn ${now.round + 1}]`, 'The program has decided this turn. Tell it as a scene in your own words, without numbers or these terms. Do not change who is hurt, who is beaten or who won, and do not start the next turn.',

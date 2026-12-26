@@ -2365,7 +2365,7 @@
   "webview.techniques.sceneStop": "停止描寫",
   "webview.techniques.sceneBusy": "正在描寫場面。請等描寫完成，或按「停止描寫」後再傳送。",
   "webview.techniques.sceneNoGm": "目前的GM無法只描寫場面。「繼續」和傳送文字仍可使用。",
-  "webview.techniques.sceneUnanswered": "你的上一則發言還沒有回覆。請重新傳送或復原，然後再請求描寫場面。",
+  "webview.techniques.unanswered": "你的上一則發言還沒有回覆。請重新傳送或復原，然後再試。",
   "webview.techniques.sceneFailed": "未能描寫場面。請再試一次。戰鬥記錄沒有變化。",
   "webview.techniques.sceneGone": "故事在此期間被退回，因此沒有加入該場面。",
   "webview.techniques.sceneOf": "戰鬥場面（{moves}）",

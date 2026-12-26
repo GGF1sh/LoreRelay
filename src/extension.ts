@@ -1,5 +1,5 @@
 import { handleWaterNavigation } from './waterNavigationHost';
-import { losesTheReply, onReplyWait, replyWaiting } from './replyWait';
+import { losesTheReply, onReplyWait, replyWaiting, whenReplyIsIn } from './replyWait';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
 import { handleKeepsakes } from './narrativeKeepsakesHost';
@@ -936,13 +936,14 @@ export function activate(context: vscode.ExtensionContext) {
             const st = campaignCombatCoordinator?.getState();
             if (st?.lifecycle === 'receipt_pending') {
                 const ws = getWorkspacePath();
-                if (ws) {
+                // A battle can end by itself while a GM writes. Its outcome is on disk already and is applied once, however often this runs.
+                if (ws) whenReplyIsIn(() => {
                     try {
                         applyAllPendingCombatOutcomes(ws);
                     } catch (e) {
                         console.error('[campaignCombat] apply pending failed', e);
                     }
-                }
+                });
             }
         });
     });

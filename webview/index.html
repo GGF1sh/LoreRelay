@@ -194,6 +194,7 @@
           <button type="button" class="qr-btn" id="qr-genimage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/></svg><span data-i18n="webview.shell.picture">Picture</span></button>
       </div>
       <p id="narrative-status" role="status" hidden></p>
+      <div id="fight-bar" role="group" data-i18n-aria-label="webview.techniques.fight" aria-label="The fight" hidden></div>
       <div id="next-row">
         <button id="primary-action-btn" type="button" class="presentation-action" hidden data-i18n="webview.presentation.actions">Actions</button>
         <div id="options-bar"></div>
@@ -362,6 +363,7 @@
 
       <!-- ページ 2: Character Profile -->
       <div id="pane-character" class="tab-pane">
+        <section id="techniques"></section>
         <div class="char-toolbar">
           <select id="char-select">
             <option value="new" data-i18n="webview.character.newOption">-- New Character --</option>
@@ -1176,6 +1178,10 @@
           <div class="set-row" data-parlor="hide">
             <div class="set-text"><label class="set-name" for="gr-tie-reports" data-i18n="webview.settings.ties">Add ties to the chart</label><small id="gr-tie-reports-help" data-i18n="webview.settings.tiesDesc">Ties the story shows are added to the relationship chart. Each message to the GM grows by about 700 characters.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-tie-reports" aria-describedby="gr-tie-reports-help" data-field="tieReports" /></div>
+          </div>
+          <div class="set-row" data-parlor="hide">
+            <div class="set-text"><label class="set-name" for="gr-talk-fights" data-i18n="webview.settings.talkFights">Fights in the conversation</label><small id="gr-talk-fights-help" data-i18n="webview.settings.talkFightsDesc">When the story comes to blows, the program decides each turn and the GM tells it. You can use techniques of your own.</small></div>
+            <div class="set-control"><input type="checkbox" id="gr-talk-fights" aria-describedby="gr-talk-fights-help" data-field="talkFights" /></div>
           </div>
           <div class="set-row" data-parlor="hide" data-alias="NPC Registry">
             <div class="set-text"><label class="set-name" for="gr-npc-registry" data-i18n="webview.settings.npcMemory">People remember you</label><small id="gr-npc-registry-help" data-i18n="webview.settings.npcMemoryDesc">Gives the GM what people remember and how they feel about you. Works where the adventure keeps records of people.</small></div>

@@ -66,7 +66,9 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
     "npcInitiative": "NPCと仲間が自分から動く頻度。off、subtle（ひかえめ）、normal、frequent。新しい冒険ではsubtleを推奨。",
     "worldMovesOn": "日数とともに噂が広まり、しばらく離れた場所が少し変わる。新しい冒険ではtrueを推奨",
     "keepsakeOffers": "物語の中で意味のある品を手に入れたとき、GMが候補にし、プレイヤーが残すかを選ぶ。新しい冒険ではtrueを推奨",
-    "tieReports": "GMが返事の中で示した人と人の間柄を記録し、人物相関図に出す。新しい冒険ではtrueを推奨"
+    "tieReports": "GMが返事の中で示した人と人の間柄を記録し、人物相関図に出す。新しい冒険ではtrueを推奨",
+    "talkFights": "物語が戦いになったとき、会話の中で1ターンずつ進める。成否と勝敗はプログラムが決め、GMは物語にする。自分で作った技を使える。新しい冒険ではtrueを推奨",
+    "techniqueLimitsOff": "技の制限解除。傷、休み、相手の数、必ず成功を、技ごとに自由に決められる。最初はfalse"
   },
   "settings": {
     "textAdventure.bgm.enabled": "BGMの再生。素材がなければ音は鳴らない。",
@@ -97,7 +99,8 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
         "npcInitiative": "subtle",
         "worldMovesOn": true,
         "keepsakeOffers": true,
-        "tieReports": true
+        "tieReports": true,
+        "talkFights": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "compact",
@@ -126,7 +129,8 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
         "npcInitiative": "subtle",
         "worldMovesOn": true,
         "keepsakeOffers": true,
-        "tieReports": true
+        "tieReports": true,
+        "talkFights": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "balanced"
@@ -151,7 +155,8 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
         "npcInitiative": "subtle",
         "worldMovesOn": true,
         "keepsakeOffers": true,
-        "tieReports": true
+        "tieReports": true,
+        "talkFights": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto",
@@ -177,7 +182,8 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
         "npcInitiative": "subtle",
         "worldMovesOn": true,
         "keepsakeOffers": true,
-        "tieReports": true
+        "tieReports": true,
+        "talkFights": true
       },
       "settings": {
         "textAdventure.promptBudget.mode": "auto"
@@ -782,6 +788,16 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
           "type": "boolean",
           "default": false,
           "description": "GMが返事の中で示した人と人の間柄を記録し、人物相関図に出す。新しい冒険ではtrueを推奨"
+        },
+        "talkFights": {
+          "type": "boolean",
+          "default": false,
+          "description": "物語が戦いになったとき、会話の中で1ターンずつ進める。成否と勝敗はプログラムが決め、GMは物語にする。自分で作った技を使える。新しい冒険ではtrueを推奨"
+        },
+        "techniqueLimitsOff": {
+          "type": "boolean",
+          "default": false,
+          "description": "技の制限解除。傷、休み、相手の数、必ず成功を、技ごとに自由に決められる。最初はfalse"
         }
       },
       "required": []
@@ -910,7 +926,8 @@ LoreRelayの新しい冒険を作ってください。次の希望と基準を�
     "npcInitiative": "subtle",
     "worldMovesOn": true,
     "keepsakeOffers": true,
-    "tieReports": true
+    "tieReports": true,
+    "talkFights": true
   },
   "settings": {
     "textAdventure.promptBudget.mode": "compact",

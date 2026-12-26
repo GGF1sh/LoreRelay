@@ -273,9 +273,9 @@ function clearAuthorsNote() {
 function sendFreeInput() {
   if (isInputLocked() || sendBtn.disabled) return;
   stopListening();
-  const text = freeInput.value.trim();
-  if (!text) return;
   const utterance = readUtteranceForm();
+  const text = window.withTechnique ? window.withTechnique(freeInput.value.trim(), utterance.utteranceScope) : freeInput.value.trim();
+  if (!text) return;
   if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
     addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
     return;

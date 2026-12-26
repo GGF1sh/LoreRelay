@@ -101,6 +101,7 @@ export function buildParlorSafeGameRules(options: Pick<ParlorPromoteOptions, 'en
         worldMovesOn: true,
         keepsakeOffers: true,
         tieReports: true,
+        talkFights: true,
         enableWorldForge: options.enableWorldForge === true,
         enableEmergentSimulation: false,
         simIntervalTurns: 5,

@@ -34,6 +34,8 @@ export const TURN_AUTHORITATIVE_ROOT_KEYS = [
     'narrativeWorld',
     'narrativeKeepsakes',
     'narrativeTies',
+    'narrativeTechniques',
+    'narrativeFight',
     'status',
     'options',
     'theme',

@@ -19,6 +19,10 @@ export interface VscodeLmGmJson {
     initiative?: unknown;
     narrativeKeepsakes?: unknown;
     narrativeTies?: unknown;
+    narrativeTechniques?: unknown;
+    narrativeFight?: unknown;
+    fight?: unknown;
+    technique?: unknown;
     area?: unknown;
     news?: unknown;
     keepsake?: unknown;
@@ -48,6 +52,8 @@ export interface VscodeLmGmJson {
         news?: unknown;
         keepsake?: unknown;
         ties?: unknown;
+        fight?: unknown;
+        technique?: unknown;
         elapsedWorldTurns?: unknown;
         tradeOps?: unknown;
         resolvedQuests?: unknown;
@@ -141,7 +147,8 @@ export function mergeVscodeLmGameState(
             narrativeInitiative: _ignoredInitiative, initiative: _reportedInitiative,
             narrativeWorld: _ignoredWorld, area: _reportedArea, news: _reportedNews,
             narrativeKeepsakes: _ignoredKeepsakes, keepsake: _reportedKeepsake,
-            narrativeTies: _ignoredTies, ties: _reportedTies, encounterOps: _encounterOps,
+            narrativeTies: _ignoredTies, ties: _reportedTies,
+            narrativeTechniques: _ignoredTechniques, technique: _reportedTechnique, narrativeFight: _ignoredFight, fight: _reportedFight, encounterOps: _encounterOps,
             elapsedWorldTurns: _elapsed, tradeOps: _trade, resolvedQuests: _quests,
             reputationOps: _reputation, turn_result: _turnResult, ...rest } = llmJson;
         Object.assign(merged, rest);
@@ -279,5 +286,9 @@ export function buildVscodeLmTurnResult(params: {
     if (keepsake && typeof keepsake === 'object') turnResult.keepsake = keepsake;
     const ties = params.llmJson?.turn_result?.ties ?? params.llmJson?.ties;
     if (Array.isArray(ties)) turnResult.ties = ties;
+    const fight = params.llmJson?.turn_result?.fight ?? params.llmJson?.fight;
+    if (fight && typeof fight === 'object') turnResult.fight = fight;
+    const technique = params.llmJson?.turn_result?.technique ?? params.llmJson?.technique;
+    if (technique && typeof technique === 'object') turnResult.technique = technique;
     return attachTurnResultPromptReceipt(turnResult, params.promptReceipt);
 }

@@ -48,7 +48,8 @@
     "npcInitiative": "subtle",
     "worldMovesOn": true,
     "keepsakeOffers": true,
-    "tieReports": true
+    "tieReports": true,
+    "talkFights": true
   },
   "settings": {
     "textAdventure.promptBudget.mode": "compact",

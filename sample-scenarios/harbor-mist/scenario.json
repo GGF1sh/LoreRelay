@@ -54,5 +54,121 @@
       "遊歩道の桟橋で霧の向こうを眺める"
     ],
     "narrative": "霧が港全体を白い毛布のように包んでいる。波の音だけが規則正しく響き、遠くの灯台がうっすらと赤い光を漏らす。\n\nポケットの手紙はインクの匂いがする。マローの字はいつもより震えていた——「来てくれ。誰にも言うな。灯台の第三段で待つ」。\n\n遊歩道には早朝の漁師が二人、小声で話している。霧の向こう、何かが動いたように見えた。あなたはまだ、それが人影なのか、ただの霧なのか、確かめていない。"
+  },
+  "locales": {
+    "en": {
+      "meta": {
+        "title": "Fog over the Harbor — The Lighthouse Letter",
+        "description": "A quiet mystery: in a fog-bound harbor town, a strange letter from the lighthouse keeper leads you to a small secret."
+      },
+      "director": {
+        "act": "Prologue",
+        "chapter": "A Foggy Morning",
+        "scene": "Gray Harbor, the seaside walk",
+        "objective": "Find out what the lighthouse keeper Marlow really meant by the letter, and uncover the small lies spreading through the town.",
+        "successConditions": [
+          "Talk with Marlow at the lighthouse and solve the mystery of the letter",
+          "Keep the townspeople's trust"
+        ],
+        "failConditions": [
+          "Your ties with a key person break beyond repair",
+          "You give up the investigation"
+        ],
+        "optionalEncounters": [
+          "Gossip at the morning market",
+          "An old sea chart in an abandoned warehouse"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "Gray Harbor / Seaside walk",
+          "time": "Morning 6:40 / Thick fog",
+          "condition": "Fine (HP 16/16)",
+          "funds": "8,500 yen in cash / 1 letter"
+        },
+        "options": [
+          "Head for the lighthouse named in the letter (walk through the fog)",
+          "Ask the locals at the harbor café about Marlow",
+          "Stand on the pier by the walk and look out into the fog"
+        ],
+        "narrative": "Fog wraps the whole harbor like a white blanket. Only the waves keep their steady rhythm, and far off the lighthouse leaks a faint red light.\n\nThe letter in your pocket smells of ink. Marlow's writing was shakier than usual: \"Come. Tell no one. I will wait on the third step of the lighthouse.\"\n\nTwo early fishermen are talking in low voices on the walk. Beyond the fog, something seemed to move. You have not yet found out whether it was a person or only the mist."
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "港町之雾——灯塔的来信",
+        "description": "一则平静的推理故事：在雾气笼罩的港町，以灯塔看守人寄来的神秘信件为线索，解开一个小小的秘密。"
+      },
+      "director": {
+        "act": "序章",
+        "chapter": "雾中清晨",
+        "scene": "灰港・海边步道",
+        "objective": "查明灯塔看守人马洛来信的真正用意，揭开在港町里蔓延的小小谎言。",
+        "successConditions": [
+          "在灯塔与马洛交谈，解开信中的谜团",
+          "不失去镇上居民的信任"
+        ],
+        "failConditions": [
+          "与重要人物的关系彻底恶化",
+          "玩家放弃调查"
+        ],
+        "optionalEncounters": [
+          "早市上的传言",
+          "废弃仓库里的旧航海图"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "灰港 / 海边步道",
+          "time": "早上 6:40 / 浓雾",
+          "condition": "良好（HP 16/16）",
+          "funds": "现金 8,500 日元 / 信 1 封"
+        },
+        "options": [
+          "前往信中提到的灯塔（在雾中步行）",
+          "在港口咖啡馆向当地人打听马洛",
+          "站在步道的栈桥上眺望雾的另一边"
+        ],
+        "narrative": "雾气像一条白色的毯子裹住整个港口。只有浪声规律地回响，远处的灯塔透出淡淡的红光。\n\n口袋里的信带着墨水味。马洛的字比平时抖得厉害——“来吧。不要告诉任何人。我在灯塔的第三级台阶等你。”\n\n步道上两个清早的渔夫正在低声交谈。雾的那一头，似乎有什么动了一下。那究竟是人影，还是只是雾气，你还没有确认。"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "港町之霧——燈塔的來信",
+        "description": "一則平靜的推理故事：在霧氣籠罩的港町，以燈塔看守人寄來的神祕信件為線索，解開一個小小的祕密。"
+      },
+      "director": {
+        "act": "序章",
+        "chapter": "霧中清晨",
+        "scene": "灰港・海邊步道",
+        "objective": "查明燈塔看守人馬洛來信的真正用意，揭開在港町裡蔓延的小小謊言。",
+        "successConditions": [
+          "在燈塔與馬洛交談，解開信中的謎團",
+          "不失去鎮上居民的信任"
+        ],
+        "failConditions": [
+          "與重要人物的關係徹底惡化",
+          "玩家放棄調查"
+        ],
+        "optionalEncounters": [
+          "早市上的傳言",
+          "廢棄倉庫裡的舊航海圖"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "灰港 / 海邊步道",
+          "time": "早上 6:40 / 濃霧",
+          "condition": "良好（HP 16/16）",
+          "funds": "現金 8,500 日圓 / 信 1 封"
+        },
+        "options": [
+          "前往信中提到的燈塔（在霧中步行）",
+          "在港口咖啡館向當地人打聽馬洛",
+          "站在步道的棧橋上眺望霧的另一邊"
+        ],
+        "narrative": "霧氣像一條白色的毯子裹住整個港口。只有浪聲規律地迴響，遠處的燈塔透出淡淡的紅光。\n\n口袋裡的信帶著墨水味。馬洛的字比平時抖得厲害——「來吧。不要告訴任何人。我在燈塔的第三級台階等你。」\n\n步道上兩個清早的漁夫正在低聲交談。霧的那一頭，似乎有什麼動了一下。那究竟是人影，還是只是霧氣，你還沒有確認。"
+      }
+    }
   }
 }

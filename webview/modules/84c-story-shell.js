@@ -28,9 +28,11 @@
   let wasWide = false;
   let ready = false;
   let noteOpen = false;
+  // The four buttons are explained once, until the player answers or uses one of them.
+  let guided = root.dataset.guided === '1';
 
   const isOpen = () => (isWide() ? wideOpen : Boolean(window.LoreRelayResponsive?.isDrawerOpen()));
-  const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '' });
+  const save = () => vscode.postMessage({ type: 'setUiShell', look, side: wideOpen ? groupOf(widePane) : '', guided });
 
   const usablePanes = group => GROUPS[group].filter(pane => tabs().some(tab => tab.dataset.target === pane && allowed(tab)));
 
@@ -95,6 +97,9 @@
       if (held && button.hidden) focusPlace(pane);
       button.setAttribute('aria-expanded', open && button.dataset.group === group ? 'true' : 'false');
     }
+    const guide = el('shell-guide');
+    if (guide) guide.hidden = guided;
+    for (const row of document.querySelectorAll('#shell-guide [data-guide]')) row.hidden = !usable[row.dataset.guide];
     document.body.dataset.look = look;
     const other = look === 'night' ? 'book' : 'night';
     const button = el('shell-look-btn');
@@ -131,6 +136,15 @@
       window.LoreRelayResponsive?.closeDrawer();
       sync();
     }
+  }
+
+  function endGuide() {
+    if (guided) return;
+    const held = el('shell-guide')?.contains(document.activeElement);
+    guided = true;
+    sync();
+    save();
+    if (held) el('free-input')?.focus();
   }
 
   function setLook(value) {
@@ -189,10 +203,18 @@
     el('shell-rail')?.addEventListener('click', event => {
       const button = event.target instanceof Element ? event.target.closest('[data-group]') : null;
       if (!button) return;
+      endGuide();
       if (button.getAttribute('aria-expanded') === 'true') close();
       else open(button.dataset.group);
     });
     el('shell-place')?.addEventListener('click', () => open(document.querySelector('#shell-rail [data-group]:not([hidden])')?.dataset.group || 'now'));
+    el('shell-guide-close')?.addEventListener('click', endGuide);
+    el('shell-guide')?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      endGuide();
+    });
     el('shell-look-btn')?.addEventListener('click', () => setLook(look === 'night' ? 'book' : 'night'));
     el('shell-look-select')?.addEventListener('change', event => setLook(event.target.value));
     el('turn-fork')?.addEventListener('click', () => { if (isInputLocked()) return; const entry = newestReply(); if (entry) window.startWorldLine?.(entry.id); });

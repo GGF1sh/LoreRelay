@@ -22,13 +22,7 @@ body[data-presentation] #start-hub { min-width: 0; width: 100%; max-width: 100%;
 body[data-presentation] .genesis-hero { display: flex; flex-wrap: wrap; gap: 16px; padding: 22px; background: color-mix(in srgb, var(--accent) 12%, var(--ui-raised)); box-shadow: none; border: 1px solid var(--ui-border); border-radius: 12px; }
 body[data-presentation] .genesis-hero-text { flex: 1 1 220px; min-width: 0; }
 body[data-presentation] .genesis-hero-cta { white-space: normal; }
-body[data-presentation] .start-hub-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; width: 100%; }
-body[data-presentation] .start-hub-btn { width: 100%; min-width: 0; min-height: 108px; text-align: left; align-items: flex-start; padding: 18px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-raised); box-shadow: none; }
-body[data-presentation] .start-hub-btn-icon { font-size: 20px; }
-body[data-presentation] .start-hub-btn-desc { color: var(--ui-muted); line-height: 1.6; }
-body[data-presentation] .start-hub-presets-label { text-align: left; margin: 20px 0 10px; color: var(--ui-muted); }
-.start-hub-secondary { border-top: 1px solid var(--ui-border); margin-top: 20px; padding-top: 14px; }
-.start-hub-secondary > summary { cursor: pointer; color: var(--ui-muted); padding: 8px 0; }
+
 .genesis-presentation-preview { margin: 16px 0; padding: 16px; border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-raised); }
 .genesis-presentation-preview label { display: block; margin-bottom: 8px; }
 .genesis-presentation-preview p { margin-top: 10px; font-size: 13px; color: var(--ui-muted); }

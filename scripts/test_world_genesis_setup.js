@@ -263,7 +263,7 @@ async function main() {
     const nlsJa = JSON.parse(fs.readFileSync(path.join(root, 'package.nls.ja.json'), 'utf8'));
     assert(htmlSource.includes('id="world-genesis-setup"') && htmlSource.includes('id="world-genesis-apply-btn"'));
     assert(htmlSource.includes('id="world-genesis-connection-density"') && htmlSource.includes('type="range"'));
-    assert(bootstrapSource.includes('syncWorldGenesisDensityLabel'));
+    assert(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(fs.readFileSync(path.join(root, 'webview/modules/89-world-genesis-experience.js'), 'utf8').replace(/日本語|简体中文|繁體中文/g, '')), 'the page takes its words from the four languages');
     assert(htmlSource.includes('id="start-hub-world-genesis-btn"') && htmlSource.includes('id="genesis-hero-guide-btn"'));
     assert(bootstrapSource.includes("type: 'requestWorldGenesisSetup'") && bootstrapSource.includes("type: 'previewWorldGenesis'"));
     assert(bootstrapSource.includes("worldGenesisBtn.addEventListener('click', openWorldGenesisSetup)"));

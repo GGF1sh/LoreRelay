@@ -50,7 +50,7 @@ async function run(options = {}) {
                 onCancellationRequested: () => ({ dispose() {} }) }),
         },
     };
-    const mocks = { vscode, './codexGmClient': { CodexGmClient: Client },
+    const mocks = { vscode, './i18n': require('./japanese_i18n_mock'), './codexGmClient': { CodexGmClient: Client },
         './experience': { onExperienceProfileChanged: () => ({}) }, './workspacePaths': { getWorkspacePath: () => workspace },
         './checkpointSnapshot': { CHECKPOINT_MUTABLE_LEDGER_FILES: [] }, './acceptedTurnReplayGuard': {} };
     const exported = {};

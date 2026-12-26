@@ -50,7 +50,7 @@ async function run(options = {}) {
             showErrorMessage: async message => errors.push(message),
         },
     };
-    const mocks = { vscode, './grokGmClient': { GrokGmClient: Client },
+    const mocks = { vscode, './i18n': require('./japanese_i18n_mock'), './grokGmClient': { GrokGmClient: Client },
         './experience': { onExperienceProfileChanged: () => ({}) }, './workspacePaths': { getWorkspacePath: () => workspace },
         './checkpointSnapshot': { CHECKPOINT_MUTABLE_LEDGER_FILES: [] }, './acceptedTurnReplayGuard': {} };
     const exported = {};

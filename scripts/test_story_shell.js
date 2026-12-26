@@ -13,9 +13,9 @@ const source = read('webview/modules/84c-story-shell.js');
 const css = read('webview/styles/9e-story-shell.css');
 
 // ----- What is saved -----
-assert.deepEqual(normalizeUiShell(undefined), { look: 'night', side: '' });
-assert.deepEqual(normalizeUiShell({ look: 'book', side: 'map', extra: 1 }), { look: 'book', side: 'map' });
-assert.deepEqual(normalizeUiShell({ look: '"><script>', side: '"><script>' }), { look: 'night', side: '' }, 'both values go into the page');
+assert.deepEqual(normalizeUiShell(undefined), { look: 'night', side: '', guided: false });
+assert.deepEqual(normalizeUiShell({ look: 'book', side: 'map', guided: true, extra: 1 }), { look: 'book', side: 'map', guided: true });
+assert.deepEqual(normalizeUiShell({ look: '"><script>', side: '"><script>', guided: '"><script>' }), { look: 'night', side: '', guided: false }, 'all values go into the page');
 assert(html.includes('data-side="{{shellSide}}"') && html.includes('data-look="{{shellLook}}"'));
 
 // ----- Nothing became unreachable -----
@@ -70,7 +70,7 @@ for (const [name, block] of [['night', css.slice(css.indexOf('--lk-bg: #'))], ['
 }
 
 // ----- Opening, closing, switching -----
-function page({ mode = 'wide', side = '', look = 'night', parlor = false, note = '' } = {}) {
+function page({ mode = 'wide', side = '', look = 'night', parlor = false, note = '', guided = '1' } = {}) {
   const posts = [], ready = [], listeners = {};
   const classes = (...initial) => { const set = new Set(initial); return { contains: c => set.has(c), toggle: (c, on) => { if (on) set.add(c); else set.delete(c); return on; } }; };
   const nodes = {};
@@ -82,15 +82,16 @@ function page({ mode = 'wide', side = '', look = 'night', parlor = false, note =
   const rail = ['now', 'people', 'map', 'memory'].map(group => Object.assign(Object.create(Element.prototype), { ...node(`rail-${group}`), dataset: { group } }));
   rail.forEach(b => { b.closest = () => b; });
   node('status-area').dataset.activePane = 'pane-status';
+  const guide = ['now', 'people', 'map', 'memory'].map(group => ({ dataset: { guide: group }, hidden: false }));
   node('authors-note-input').value = note; node('status-location').textContent = '灯台の麓'; node('status-time').textContent = '夕方';
   let drawer = false;
   const context = {
     Element, posts, T: key => key, experienceProfile: parlor ? 'parlor' : 'campaign', messageHistory: parlor ? [{ id: 'a', role: 'gm', sender: 'ミナ' }] : [], MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} },
     vscode: { postMessage: message => posts.push(JSON.parse(JSON.stringify(message))) },
     activateStatusPane: pane => { node('status-area').dataset.activePane = pane; context.window.LoreRelayShell.sync(); },
-    document: { documentElement: { dataset: { side } }, body: { dataset: { look } }, addEventListener() {},
+    document: { documentElement: { dataset: { side, guided } }, body: { dataset: { look } }, addEventListener() {},
       getElementById: node, querySelector: q => rail.find(b => q.includes(`"${b.dataset.group}"`)) || (q.includes(':not([hidden])') ? rail.find(b => !b.hidden) : null),
-      querySelectorAll: q => (q.includes('.tab-btn') ? tabs : rail) },
+      querySelectorAll: q => (q.includes('.tab-btn') ? tabs : q.includes('data-guide') ? guide : rail) },
     window: { addEventListener: (type, run) => ready.push(run),
       LoreRelayResponsive: { getMode: () => mode, isDrawerOpen: () => drawer, openDrawer: () => { drawer = true; }, closeDrawer: () => { drawer = false; } } },
   };
@@ -98,7 +99,7 @@ function page({ mode = 'wide', side = '', look = 'night', parlor = false, note =
   vm.runInNewContext(source, context);
   context.window.LoreRelayShell.sync(); // the responsive shell does this before the page is ready
   ready.forEach(run => run());
-  return { posts, node, rail, tabs, context, root: context.document.documentElement, body: context.document.body,
+  return { posts, node, rail, tabs, guide, context, root: context.document.documentElement, body: context.document.body,
     click: group => listeners['shell-rail'].click({ target: rail.find(b => b.dataset.group === group) }),
     fire: (id, type, event = {}) => listeners[id][type](event), pane: () => node('status-area').dataset.activePane, resize: next => { mode = next; drawer = false; context.window.LoreRelayShell.sync(); }, drawer: () => drawer };
 }
@@ -109,7 +110,7 @@ assert.equal(p.root.dataset.side, '', 'the story starts alone');
 assert.equal(p.posts.length, 0, 'opening the page saves nothing');
 p.click('map');
 assert.equal(p.root.dataset.side, 'map'); assert.equal(p.pane(), 'pane-world');
-assert.deepEqual(p.posts.at(-1), { type: 'setUiShell', look: 'night', side: 'map' });
+assert.deepEqual(p.posts.at(-1), { type: 'setUiShell', look: 'night', side: 'map', guided: true });
 assert.equal(p.rail[2].attributes['aria-expanded'], 'true');
 p.context.activateStatusPane('pane-vehicles');
 p.click('people'); p.click('map');
@@ -117,9 +118,27 @@ assert.equal(p.pane(), 'pane-vehicles', 'a place remembers the pane used last');
 p.click('map');
 assert.equal(p.root.dataset.side, '', 'the same button closes it'); assert.equal(p.posts.at(-1).side, '');
 p.fire('shell-look-btn', 'click');
-assert.equal(p.body.dataset.look, 'book'); assert.deepEqual(p.posts.at(-1), { type: 'setUiShell', look: 'book', side: '' });
+assert.equal(p.body.dataset.look, 'book'); assert.deepEqual(p.posts.at(-1), { type: 'setUiShell', look: 'book', side: '', guided: true });
 p.fire('shell-look-select', 'change', { target: { value: 'night' } });
 assert.equal(p.body.dataset.look, 'night');
+
+// ----- The four buttons are explained once -----
+p = page();
+assert.equal(p.node('shell-guide').hidden, true, 'not again after it was answered');
+p = page({ guided: '' });
+assert.equal(p.node('shell-guide').hidden, false); assert.equal(p.posts.length, 0);
+p.fire('shell-look-btn', 'click');
+assert.equal(p.node('shell-guide').hidden, false, 'another button does not answer it'); assert.equal(p.posts.at(-1).guided, false);
+p.fire('shell-guide-close', 'click');
+assert.equal(p.node('shell-guide').hidden, true); assert.equal(p.posts.at(-1).guided, true);
+p = page({ guided: '', mode: 'drawer-narrow' });
+p.click('map');
+assert.equal(p.node('shell-guide').hidden, true, 'using a button answers it'); assert.equal(p.posts.at(-1).guided, true); assert.equal(p.drawer(), true);
+p = page({ guided: '' });
+{ let stopped = 0; p.fire('shell-guide', 'keydown', { key: 'Escape', preventDefault() {}, stopPropagation() { stopped++; } }); assert.equal(stopped, 1); assert.equal(p.posts.at(-1).guided, true); }
+p = page({ guided: '', parlor: true });
+assert.deepEqual(p.guide.filter(row => !row.hidden).map(row => row.dataset.guide), ['people', 'memory'], 'only buttons that are there');
+assert(html.includes('data-guided="{{shellGuided}}"'));
 
 p = page({ side: 'memory', look: 'book' });
 assert.equal(p.root.dataset.side, 'memory', 'the saved panel is open again'); assert.equal(p.pane(), 'pane-memory'); assert.equal(p.body.dataset.look, 'book');

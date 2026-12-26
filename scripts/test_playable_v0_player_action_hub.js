@@ -51,7 +51,7 @@ check('single 暮らす entry point opens the hub', () => {
     const commerce = fnBody(ui, 'renderPlayerCommerce');
     const entryButtons = (commerce.match(/id="player-action-hub-open"/g) || []).length;
     assert.strictEqual(entryButtons, 1, `expected exactly one hub entry button, found ${entryButtons}`);
-    assert(/id="player-action-hub-open"[^>]*>暮らす<\/button>/.test(commerce), 'hub entry button must be labelled 暮らす');
+    assert(/id="player-action-hub-open"[^>]*>\$\{escapeHtml\(T\('webview\.world\.actionHubOpen'\)\)\}<\/button>/.test(commerce), 'hub entry button must use the trading label');
     assert(commerce.includes('openPlayerActionHub('), 'entry button must open the hub via openPlayerActionHub');
 });
 
@@ -69,15 +69,15 @@ check('hub is a modal dialog', () => {
     const open = fnBody(ui, 'openPlayerActionHub');
     assert(open.includes("setAttribute('role', 'dialog')"), 'hub must be role=dialog');
     assert(open.includes("setAttribute('aria-modal', 'true')"), 'hub must be aria-modal');
-    assert(open.includes("setAttribute('aria-label', '暮らす')"), 'hub must be aria-labelled 暮らす');
+    assert(open.includes("setAttribute('aria-label', T('webview.world.actionHubTitle'))"), 'hub must be aria-labelled with its title');
 });
 
 check('sections 取引 / 旅 / 一日を終える exist as keyboard tablist', () => {
     const open = fnBody(ui, 'openPlayerActionHub');
     assert(open.includes('role="tablist"'), 'nav must be a tablist');
-    assert(/role="tab"[^>]*data-section="trade"[^>]*>取引<\/button>/.test(open), 'trade tab 取引 missing');
-    assert(/role="tab"[^>]*data-section="travel"[^>]*>旅<\/button>/.test(open), 'travel tab 旅 missing');
-    assert(/role="tab"[^>]*data-section="endday"[^>]*>一日を終える<\/button>/.test(open), 'end-day tab 一日を終える missing');
+    assert(/role="tab"[^>]*data-section="trade"[^>]*>\$\{escapeHtml\(T\('webview\.world\.actionHubTrade'\)\)\}<\/button>/.test(open), 'trade tab 取引 missing');
+    assert(/role="tab"[^>]*data-section="travel"[^>]*>\$\{escapeHtml\(T\('webview\.world\.actionHubTravel'\)\)\}<\/button>/.test(open), 'travel tab 旅 missing');
+    assert(/role="tab"[^>]*data-section="endday"[^>]*>\$\{escapeHtml\(T\('webview\.world\.actionHubEndDay'\)\)\}<\/button>/.test(open), 'end-day tab 一日を終える missing');
     assert(fnBody(ui, 'wireHubNavigation').includes("event.key === 'ArrowRight'"), 'tab navigation must be keyboard accessible');
 });
 
@@ -88,8 +88,9 @@ check('default section is 取引 with a usable market, else 旅', () => {
 
 check('travel section keeps the correct Japanese 旅に出る text', () => {
     const travel = fnBody(ui, 'renderHubTravelSection');
-    assert(travel.includes('旅に出る'), 'travel section must contain 旅に出る');
-    assert(travel.includes('移動では日付や世界ターンは進みません'), 'zero-turn contract must be communicated');
+    assert(travel.includes('webview.world.actionHubTravel'), 'travel section must be titled');
+    assert(travel.includes('webview.world.actionHubTravelDescription'), 'zero-turn contract must be communicated');
+    assert(require('../locales/ja.json')['webview.world.actionHubTravelDescription'].includes('日付も世界の日数も進みません'), 'zero-turn wording');
 });
 
 // ---- 3. No mojibake ----
@@ -149,19 +150,19 @@ check('BUSY and WORLD_MUTATION_IN_PROGRESS never look like success', () => {
     assert(okIdx >= 0 && busyIdx >= 0 && busyIdx > okIdx, 'trade busy branch must be separate from the success branch');
     const busyBlock = trade.slice(busyIdx, trade.length);
     assert(busyBlock.includes("'busy'"), 'trade busy branch must set the busy state');
-    assert(!busyBlock.includes('購入しました') && !busyBlock.includes('売却しました'), 'trade busy branch must not use success wording');
+    assert(!busyBlock.includes('webview.hub.bought') && !busyBlock.includes('webview.hub.sold'), 'trade busy branch must not use success wording');
 
     const travel = fnBody(ui, 'finishMarketTravel');
     assert(travel.includes("failure.code === 'WORLD_MUTATION_IN_PROGRESS' || failure.code === 'BUSY'"), 'travel must treat BUSY/WORLD_MUTATION_IN_PROGRESS as a failure');
     const travelBusyIdx = travel.indexOf("failure.code === 'WORLD_MUTATION_IN_PROGRESS'");
     const travelBusyBlock = travel.slice(travelBusyIdx, travel.indexOf('const r = msg.receipt'));
-    assert(travelBusyBlock.includes("'busy'") && !travelBusyBlock.includes('移動しました'), 'travel busy branch must not look like success');
+    assert(travelBusyBlock.includes("'busy'") && !travelBusyBlock.includes('webview.hub.travelDone'), 'travel busy branch must not look like success');
 
     const endday = fnBody(ui, 'finishEndDay');
     const enddayBusyIdx = endday.indexOf("failure.code === 'WORLD_MUTATION_IN_PROGRESS'");
     assert(enddayBusyIdx >= 0, 'end-day must handle WORLD_MUTATION_IN_PROGRESS');
     const enddayBusyBlock = endday.slice(enddayBusyIdx, endday.indexOf('const r = msg.receipt'));
-    assert(enddayBusyBlock.includes("'busy'") && !enddayBusyBlock.includes('一日が終わりました'), 'end-day busy branch must not look like success');
+    assert(enddayBusyBlock.includes("'busy'") && !enddayBusyBlock.includes('webview.hub.endDayDone'), 'end-day busy branch must not look like success');
 
     // Success wording exists, gated by ok.
     assert(trade.slice(okIdx, busyIdx).includes("'success'"), 'trade success branch must set the success state');
@@ -174,7 +175,7 @@ check('persisted success with refresh failure remains successful yet flagged', (
         const body = fnBody(ui, name);
         assert(body.includes('refreshFailed'), `${name} must handle refreshFailed`);
         assert(body.includes("'success-stale'"), `${name} must keep a distinct success-stale state`);
-        assert(/再読込/.test(body), `${name} must tell the player the display may need reloading`);
+        assert(/webview\.hub\.(savedNotShown|endDayNotShown)/.test(body), `${name} must tell the player the display may need reloading`);
     }
     // success-stale must be styled as a success variant (kept visually successful).
     assert(/\[data-state="success"\][\s\S]*?\[data-state="success-stale"\][\s\S]*?border-left/.test(css)
@@ -246,7 +247,7 @@ check('semantic hub CSS classes exist and inline dialog styles are gone', () => 
 
 // ---- 14. Built bundle contains the hub implementation ----
 check('built webview bundle contains the hub implementation', () => {
-    for (const needle of ['function openPlayerActionHub', 'player-action-hub', '暮らす', '取引', '旅', '一日を終える', 'function finishShopkeeperTrade', 'function finishMarketTravel', 'function finishEndDay']) {
+    for (const needle of ['function openPlayerActionHub', 'player-action-hub', 'webview.world.actionHubTitle', 'webview.world.actionHubTrade', 'webview.world.actionHubTravel', 'webview.world.actionHubEndDay', 'function finishShopkeeperTrade', 'function finishMarketTravel', 'function finishEndDay']) {
         assert(bundle.includes(needle), `bundle missing hub marker: ${needle}`);
     }
 });
@@ -265,7 +266,7 @@ check('delayed selected travel quotes cannot replace the destination catalog', (
     const context = { _playerActionHub: { querySelector: id => elements[id] },
         _marketTravelPreviewDestinationId: null, _marketTravelPreviewReady: false,
         _marketTravelConfirmationToken: null, _hubMutationInFlight: null, _playerActionHubSection: 'trade',
-        _worldViewMsg: {}, escapeHtml: String, hubLocationName: () => 'origin' };
+        _worldViewMsg: {}, escapeHtml: String, T: key => key, hubLocationName: () => 'origin' };
     vm.createContext(context);
     vm.runInContext(fnBody(ui, 'finishMarketTravelPreview'), context);
     const before = JSON.stringify(elements);

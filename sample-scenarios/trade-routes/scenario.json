@@ -66,5 +66,124 @@
       "Ask Elda why South Port is paying more for grain."
     ],
     "narrative": "The bell above Elda's shop door gives a tired little ring as you step inside. Three price slates hang behind the counter: wheat, steel, spice. The numbers are close enough to understand, but far enough apart to make a profit if you move goods before the road changes.\n\nElda taps the slate with a piece of chalk. \"Start simple. Wheat is light, the farm is safe, and South Port is hungry. Buy low, travel, sell high. If you wait too long, the world will keep moving without you.\"\n\nOutside, Marcus the smith studies a shipment manifest and mutters about steel stock. This tiny route is not a grand adventure yet, but it is alive."
+  },
+  "locales": {
+    "ja": {
+      "meta": {
+        "title": "交易路: 小麦と鋼",
+        "description": "生きた世界の商いを試す小さな見本。農場で小麦を買い、港へ運んで高く売り、人々の動きを見届けます。"
+      },
+      "director": {
+        "act": "体験版",
+        "chapter": "小麦の値段",
+        "scene": "中央の辻にあるエルダの店",
+        "objective": "値段を調べて安い小麦を買い、南の港へ運んで売り、人々の動きに気づく。",
+        "successConditions": [
+          "北の農場かエルダの店で小麦を買う。",
+          "南の港へ行き、より高い値段で売る。",
+          "地図の欄で市場と人の居場所の変化を見る。"
+        ],
+        "failConditions": [
+          "GMが取引の手順を使わず、市場の数字を直接書き換える。",
+          "世界の変化を見せずに道中を描く。"
+        ],
+        "optionalEncounters": [
+          "壊れた荷車が中央の道をふさいでいる。",
+          "マーカスが港で鋼の値が上がったかを尋ねる。"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "エルダの店",
+          "time": "朝 / 市の立つ日",
+          "condition": "HP 20/20、準備万端",
+          "funds": "500 クレジット、荷車は空"
+        },
+        "options": [
+          "今日の小麦と鋼の値段を調べる。",
+          "北の農場へ行って小麦を買う。",
+          "南の港が穀物を高く買う理由をエルダに聞く。"
+        ],
+        "narrative": "扉の上の鈴が、くたびれた音を小さく鳴らす。エルダの店に入ると、カウンターの奥に小麦・鋼・香辛料の値段を書いた板が三枚かかっている。見比べられるほど近く、けれど道の様子が変わる前に運べば儲けが出るほどには開いている。\n\nエルダはチョークで板をこつこつ叩いた。「まずは簡単なところからだよ。小麦は軽いし、農場は安全、南の港は腹を空かせてる。安く買って、運んで、高く売る。ぐずぐずしてると、世界はあんたを置いて動いていくよ」\n\n外では鍛冶屋のマーカスが積み荷の目録をにらみ、鋼の在庫のことをぼやいている。この小さな交易路はまだ大冒険ではない。けれど、確かに生きている。"
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "商路：小麦与钢铁",
+        "description": "体验活生生世界中买卖的小型示例：在农场买小麦，运到港口高价卖出，并观察人们的动向。"
+      },
+      "director": {
+        "act": "试玩",
+        "chapter": "小麦的价格",
+        "scene": "中央路口的埃尔达商店",
+        "objective": "查看价格，买进便宜的小麦，运到南港卖掉，并注意到人们的动向。",
+        "successConditions": [
+          "在北方农场或埃尔达商店买小麦。",
+          "前往南港并以更好的价格卖出。",
+          "在地图面板中看到市场与人物行踪的变化。"
+        ],
+        "failConditions": [
+          "GM 不按交易步骤，直接改写市场数值。",
+          "描写路程时没有呈现世界的变化。"
+        ],
+        "optionalEncounters": [
+          "一辆坏掉的货车堵住了中央道路。",
+          "铁匠马库斯问港口的钢价是否上涨了。"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "埃尔达商店",
+          "time": "早晨 / 赶集日",
+          "condition": "HP 20/20，准备就绪",
+          "funds": "500 点数，货车是空的"
+        },
+        "options": [
+          "查看今天的小麦和钢铁价格。",
+          "向北前往北方农场买小麦。",
+          "问埃尔达为什么南港的粮食价格更高。"
+        ],
+        "narrative": "你推门走进埃尔达的店，门上的铃疲惫地响了一声。柜台后挂着三块价格板：小麦、钢铁、香料。数字相近得容易看懂，但只要在路况改变之前把货运出去，差价足够赚一笔。\n\n埃尔达用粉笔敲了敲价格板。“从简单的开始。小麦轻，农场安全，南港正缺粮。低价买，运过去，高价卖。要是磨蹭太久，世界可不会等你。”\n\n门外，铁匠马库斯正盯着货运清单，嘟囔着钢材库存。这条小小的商路还算不上大冒险，但它是活的。"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "商路：小麥與鋼鐵",
+        "description": "體驗活生生世界中買賣的小型範例：在農場買小麥，運到港口高價賣出，並觀察人們的動向。"
+      },
+      "director": {
+        "act": "試玩",
+        "chapter": "小麥的價格",
+        "scene": "中央路口的艾爾達商店",
+        "objective": "查看價格，買進便宜的小麥，運到南港賣掉，並注意到人們的動向。",
+        "successConditions": [
+          "在北方農場或艾爾達商店買小麥。",
+          "前往南港並以更好的價格賣出。",
+          "在地圖面板中看到市場與人物行蹤的變化。"
+        ],
+        "failConditions": [
+          "GM 不按交易步驟，直接改寫市場數值。",
+          "描寫路程時沒有呈現世界的變化。"
+        ],
+        "optionalEncounters": [
+          "一輛壞掉的貨車堵住了中央道路。",
+          "鐵匠馬庫斯問港口的鋼價是否上漲了。"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "艾爾達商店",
+          "time": "早晨 / 趕集日",
+          "condition": "HP 20/20，準備就緒",
+          "funds": "500 點數，貨車是空的"
+        },
+        "options": [
+          "查看今天的小麥和鋼鐵價格。",
+          "向北前往北方農場買小麥。",
+          "問艾爾達為什麼南港的糧食價格更高。"
+        ],
+        "narrative": "你推門走進艾爾達的店，門上的鈴疲憊地響了一聲。櫃台後掛著三塊價格板：小麥、鋼鐵、香料。數字相近得容易看懂，但只要在路況改變之前把貨運出去，價差足夠賺一筆。\n\n艾爾達用粉筆敲了敲價格板。「從簡單的開始。小麥輕，農場安全，南港正缺糧。低價買，運過去，高價賣。要是磨蹭太久，世界可不會等你。」\n\n門外，鐵匠馬庫斯正盯著貨運清單，嘟囔著鋼材庫存。這條小小的商路還算不上大冒險，但它是活的。"
+      }
+    }
   }
 }

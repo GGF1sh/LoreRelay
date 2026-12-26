@@ -12,51 +12,53 @@ export interface GmConnectionAdapter {
     dispose(): void;
 }
 
+/** Words of the recovery guidance, by failure code. The host translates; this file stays free of VS Code. */
+export const GM_CONNECTION_ERROR_KEYS: Readonly<Record<string, string>> = {
+    deepseek_key_required: 'gm.error.deepseek_key_required',
+    deepseek_balance_required: 'gm.error.deepseek_balance_required',
+    deepseek_rate_limit: 'gm.error.deepseek_rate_limit',
+    deepseek_model_mismatch: 'gm.error.deepseek_model_mismatch',
+    deepseek_invalid_candidate: 'gm.error.deepseek_invalid_candidate',
+    deepseek_timeout: 'gm.error.deepseek_timeout',
+    deepseek_start_failed: 'gm.error.deepseek_start_failed',
+    grok_start_failed: 'gm.error.grok_start_failed',
+    grok_login_required: 'gm.error.grok_login_required',
+    grok_model_unverified: 'gm.error.grok_model_unverified',
+    grok_request_timeout: 'gm.error.grok_request_timeout',
+    grok_invalid_candidate: 'gm.error.grok_invalid_candidate',
+    antigravity_start_failed: 'gm.error.antigravity_start_failed',
+    antigravity_login_required: 'gm.error.antigravity_login_required',
+    antigravity_auth_unverified: 'gm.error.antigravity_auth_unverified',
+    antigravity_identity_or_tools: 'gm.error.antigravity_identity_or_tools',
+    antigravity_version_unsupported: 'gm.error.antigravity_version_unsupported',
+    antigravity_timeout: 'gm.error.antigravity_timeout',
+    antigravity_invalid_candidate: 'gm.error.antigravity_invalid_candidate',
+    claude_start_failed: 'gm.error.claude_start_failed',
+    claude_version_unsupported: 'gm.error.claude_version_unsupported',
+    claude_login_required: 'gm.error.claude_login_required',
+    claude_subscription_auth_required: 'gm.error.claude_subscription_auth_required',
+    claude_timeout: 'gm.error.claude_timeout',
+    claude_usage_limit: 'gm.error.claude_usage_limit',
+    claude_turn_failed: 'gm.error.claude_turn_failed',
+    codex_start_failed: 'gm.error.codex_start_failed',
+    codex_login_required: 'gm.error.codex_login_required',
+    codex_login_timeout: 'gm.error.codex_login_timeout',
+    codex_login_browser_failed: 'gm.error.codex_login_browser_failed',
+    codex_subscription_auth_required: 'gm.error.codex_subscription_auth_required',
+    codex_usage_limit: 'gm.error.codex_usage_limit',
+    codex_context_limit: 'gm.error.codex_context_limit',
+    codex_turn_timeout: 'gm.error.codex_turn_timeout',
+    codex_request_timeout: 'gm.error.codex_request_timeout',
+    codex_thread_or_model_mismatch: 'gm.error.codex_thread_or_model_mismatch',
+    WORLD_MUTATION_IN_PROGRESS: 'gm.error.world_busy',
+    'GM turn accepted; partial persistence requires inspection. Do not replay.': 'gm.error.accepted_partial',
+    'GM turn accepted; profile persistence incomplete. Do not replay.': 'gm.error.accepted_profile',
+};
+
 /** User-facing recovery guidance; never forward provider payloads or internal witnesses. */
-export function formatGmConnectionError(error: unknown): string {
+export function formatGmConnectionError(error: unknown, translate: (key: string) => string): string {
     const code = error instanceof Error ? error.message : '';
-    const messages: Record<string, string> = {
-        deepseek_key_required: 'DeepSeek APIキーの認証が必要です。「LoreRelay: AI接続」からキーを確認してください。',
-        deepseek_balance_required: 'DeepSeek APIの残高が不足しています。自動再送や他サービスへの切替は行いません。',
-        deepseek_rate_limit: 'DeepSeek APIの受付上限に達しました。自動再送はしていません。時間を置いて状態を確認してください。',
-        deepseek_model_mismatch: 'DeepSeekの指定モデルを確認できません。接続設定とAPIの対応モデルを確認してください。',
-        deepseek_invalid_candidate: 'DeepSeekの応答は未完了、または検証できませんでした。ゲームには適用していません。API利用料が発生する場合があります。',
-        deepseek_timeout: 'DeepSeek APIの待機時間を超えました。結果と費用は未確認です。入力を保持し、自動再送はしていません。',
-        deepseek_start_failed: 'DeepSeek API bridgeを起動できません。Pythonの導入と設定を確認してください。',
-        grok_start_failed: 'Grok Buildを起動できません。公式CLIの導入と実行パスを確認してください。',
-        grok_login_required: 'Grokの公式ログインが必要です。「LoreRelay: AI接続」から接続してください。',
-        grok_model_unverified: 'Grokの指定モデルを確認できませんでした。モデルIDとCLIの対応状況を確認してください。',
-        grok_request_timeout: 'Grokの応答待ちが終了しました。入力を保持し、自動再送は行いません。',
-        grok_invalid_candidate: 'Grokの応答が未完了、または検証できませんでした。ゲームには適用していません。',
-        antigravity_start_failed: 'Antigravity CLIを起動できません。公式CLIの導入と実行パスを確認してください。',
-        antigravity_login_required: 'Google公式ログインが必要です。「LoreRelay: AI接続」から接続してください。',
-        antigravity_auth_unverified: 'Antigravityの認証を確認できません。公式ログインを再確認してください。',
-        antigravity_identity_or_tools: 'Antigravityのモデル一致またはツール無効化を確認できません。接続を中止し、ゲームには適用していません。',
-        antigravity_version_unsupported: 'Antigravityの必要な機能を確認できません。公式CLIを更新してください。',
-        antigravity_timeout: 'Antigravityの応答待ちが終了しました。入力を保持し、自動再送は行いません。',
-        antigravity_invalid_candidate: 'Antigravityの応答を検証できませんでした。ゲームには適用していません。',
-        claude_start_failed: 'Claude Codeを起動できません。公式CLIの導入と実行パスを確認してください。',
-        claude_version_unsupported: 'Claude Codeの必要な隔離機能を確認できません。公式CLIを更新してください。',
-        claude_login_required: 'Claudeのログインが必要です。「LoreRelay: AI接続」から接続してください。',
-        claude_subscription_auth_required: 'Claudeのサブスク認証を確認できません。API課金へは切り替えません。',
-        claude_timeout: 'Claudeの応答待ちが終了しました。接続状態を確認してください。自動再送はしません。',
-        claude_usage_limit: 'Claudeの利用枠に達しました。利用枠の回復後に再開してください。APIへ切り替えず、自動再送もしません。',
-        claude_turn_failed: 'Claudeの応答を完了できませんでした。利用枠と接続状態を確認してください。自動再送はしません。',
-        codex_start_failed: 'Codexを起動できません。公式Codex CLIの導入と実行パスを確認してください。',
-        codex_login_required: 'ログインが必要です。「LoreRelay: AI接続」から公式ログインを確認してください。',
-        codex_login_timeout: 'ログイン待ちが終了しました。「LoreRelay: AI接続」から新しいログインを開始してください。',
-        codex_login_browser_failed: '公式ログイン画面を開けませんでした。既定ブラウザーを確認してください。',
-        codex_subscription_auth_required: 'ChatGPT利用枠の認証を確認できません。API課金へは切り替えません。',
-        codex_usage_limit: 'ChatGPT利用枠に達しました。利用枠の回復後、入力を確認して再開してください。自動再送はしません。',
-        codex_context_limit: 'GM文脈がモデルの上限を超えました。接続モデルと文脈設定を確認してください。',
-        codex_turn_timeout: '応答待ちがタイムアウトしました。接続状態を確認してください。自動再送はしません。',
-        codex_request_timeout: 'Codexとの通信がタイムアウトしました。「LoreRelay: AI接続」で接続を確認してください。',
-        codex_thread_or_model_mismatch: '指定したモデルを確認できないため停止しました。接続設定を確認してください。',
-        WORLD_MUTATION_IN_PROGRESS: '別のゲーム処理が進行中のため確定できませんでした。完了後に状態を確認してください。',
-        'GM turn accepted; partial persistence requires inspection. Do not replay.': 'ターンは確定しましたが、一部の保存に失敗しました。再送せず、保存状態の確認が必要です。',
-        'GM turn accepted; profile persistence incomplete. Do not replay.': 'ターンは確定しましたが、プロフィールの保存に失敗しました。再送せず、保存状態の確認が必要です。',
-    };
-    return messages[code] ?? 'GM応答を正常に完了できませんでした。自動再送はしていません。ゲーム状態と接続設定を確認してください。';
+    return translate(Object.prototype.hasOwnProperty.call(GM_CONNECTION_ERROR_KEYS, code) ? GM_CONNECTION_ERROR_KEYS[code] : 'gm.error.unknown');
 }
 
 /** Host-owned identity. Never accept these fields from a model response. */

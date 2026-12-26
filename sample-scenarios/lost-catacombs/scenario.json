@@ -56,5 +56,141 @@
       "壁の古い碑文を読もうと近づく"
     ],
     "narrative": "苔と埃の匂いが鼻をつく。崩れた前室の天井からは細い月光が一筋だけ差し込み、割れた石床に銀色の線を引いていた。松明の炎が、壁に並ぶ無数の浅浮き彫り――祈る人々の像――を揺らめかせる。\n\n奥には闇に沈む回廊が口を開け、どこか遠くで水滴が一定の間隔で落ちている。ぴち……ぴち……。その音以外、聖堂は完全な静寂に包まれている。\n\n『静寂の聖印』は、この最奥にあるという。だが、ここまで誰も生きて戻った者はいない。"
+  },
+  "locales": {
+    "ja": {
+      "director": {
+        "act": "第1幕 — 降下",
+        "chapter": "第1章",
+        "scene": "崩れた前室",
+        "objective": "暗闇で命を落とすことなく最奥の聖域にたどり着き、『静寂の聖印』を回収する。",
+        "successConditions": [
+          "『静寂の聖印』を手に入れる",
+          "生きて地下聖堂を出る"
+        ],
+        "failConditions": [
+          "HPが0になる",
+          "聖印を持たずに探索を放棄する"
+        ],
+        "optionalEncounters": [
+          "ささやく石棺",
+          "罠の仕掛けられたモザイクの床"
+        ]
+      }
+    },
+    "en": {
+      "meta": {
+        "title": "The Forgotten Underground Temple",
+        "description": "A classic solo fantasy crawl: seek the Seal of Silence sleeping in a crumbling underground temple, where traps and the undead wait."
+      },
+      "director": {
+        "act": "Act I — Descent",
+        "chapter": "Chapter 1",
+        "scene": "Collapsed Antechamber",
+        "objective": "Reach the inner sanctum and recover the Seal of Silence without dying in the dark.",
+        "successConditions": [
+          "Obtain the Seal of Silence",
+          "Exit the catacombs alive"
+        ],
+        "failConditions": [
+          "HP reaches 0",
+          "Abandon the expedition without the seal"
+        ],
+        "optionalEncounters": [
+          "Whispering sarcophagus",
+          "Trapped mosaic floor"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "Underground temple, collapsed antechamber",
+          "time": "Night above, endless dark inside",
+          "condition": "Fine (HP 20/20)",
+          "funds": "12 silver / 2 healing potions"
+        },
+        "options": [
+          "Raise your torch and go carefully down the passage ahead",
+          "Examine the broken stone coffin in the antechamber",
+          "Step closer to read the old inscription on the wall"
+        ],
+        "narrative": "The smell of moss and dust stings your nose. A single thread of moonlight falls through the collapsed ceiling and draws a silver line across the cracked floor. Your torch sets the countless reliefs on the walls, figures at prayer, trembling.\n\nAhead, a passage opens into darkness, and somewhere far off water drips at an even pace. Plip... plip... Apart from that, the temple is completely silent.\n\nThe Seal of Silence is said to lie at the very end. No one who came this far has returned alive."
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "被遗忘的地下圣堂",
+        "description": "正统奇幻单人探索：寻找沉睡在崩塌的地下圣堂中的“寂静圣印”。陷阱与不死者在等着你。"
+      },
+      "director": {
+        "act": "第一幕——深入",
+        "chapter": "第一章",
+        "scene": "崩塌的前厅",
+        "objective": "不在黑暗中丧命，抵达最深处的圣所，取回“寂静圣印”。",
+        "successConditions": [
+          "取得“寂静圣印”",
+          "活着离开地下圣堂"
+        ],
+        "failConditions": [
+          "HP 归零",
+          "没拿到圣印就放弃探索"
+        ],
+        "optionalEncounters": [
+          "低语的石棺",
+          "设有机关的马赛克地板"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "地下圣堂・崩塌的前厅",
+          "time": "地上是夜晚・圣堂内永远黑暗",
+          "condition": "良好（HP 20/20）",
+          "funds": "银币 12 / 治疗药水 2"
+        },
+        "options": [
+          "举起火把，小心走向通往深处的回廊",
+          "查看前厅里崩裂的石棺",
+          "靠近墙边，试着读古老的碑文"
+        ],
+        "narrative": "青苔与尘土的气味扑鼻而来。崩塌的前厅顶上只漏下一缕细细的月光，在裂开的石地上划出一道银线。火把的火焰让墙上无数浅浮雕——祈祷的人像——摇曳不定。\n\n深处一条没入黑暗的回廊张着口，远处某个地方水滴以固定的间隔落下。滴……滴……除此之外，圣堂完全寂静。\n\n据说“寂静圣印”就在最深处。可是走到这里的人，还没有一个活着回去过。"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "被遺忘的地下聖堂",
+        "description": "正統奇幻單人探索：尋找沉睡在崩塌的地下聖堂中的「寂靜聖印」。陷阱與不死者在等著你。"
+      },
+      "director": {
+        "act": "第一幕——深入",
+        "chapter": "第一章",
+        "scene": "崩塌的前廳",
+        "objective": "不在黑暗中喪命，抵達最深處的聖所，取回「寂靜聖印」。",
+        "successConditions": [
+          "取得「寂靜聖印」",
+          "活著離開地下聖堂"
+        ],
+        "failConditions": [
+          "HP 歸零",
+          "沒拿到聖印就放棄探索"
+        ],
+        "optionalEncounters": [
+          "低語的石棺",
+          "設有機關的馬賽克地板"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "地下聖堂・崩塌的前廳",
+          "time": "地上是夜晚・聖堂內永遠黑暗",
+          "condition": "良好（HP 20/20）",
+          "funds": "銀幣 12 / 治療藥水 2"
+        },
+        "options": [
+          "舉起火把，小心走向通往深處的迴廊",
+          "查看前廳裡崩裂的石棺",
+          "靠近牆邊，試著讀古老的碑文"
+        ],
+        "narrative": "青苔與塵土的氣味撲鼻而來。崩塌的前廳頂上只漏下一縷細細的月光，在裂開的石地上劃出一道銀線。火把的火焰讓牆上無數淺浮雕——祈禱的人像——搖曳不定。\n\n深處一條沒入黑暗的迴廊張著口，遠處某個地方水滴以固定的間隔落下。滴……滴……除此之外，聖堂完全寂靜。\n\n據說「寂靜聖印」就在最深處。可是走到這裡的人，還沒有一個活著回去過。"
+      }
+    }
   }
 }

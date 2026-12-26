@@ -55,5 +55,141 @@
       "屋上の監視カメラの死角からロータスクラブを観察する"
     ],
     "narrative": "雨はネオンを刃のように切り裂く。ロータスクラブの看板が水たまりに滲み、赤と青が脈打つ。\n\n依頼人は震える声で言った——「Synapse-7 は三日前、記憶を消された。最後のログはこの路地だ」。義眼が熱を帯び、古いバッジが胸を刺す。企業の清掃部隊が来る前に、何かを掴まなければならない。\n\n裏路地は静かすぎる。クラブの扉の向こうで、笑い声が一瞬だけ途切れた。"
+  },
+  "locales": {
+    "ja": {
+      "director": {
+        "act": "第1幕 — 濡れたネオン",
+        "chapter": "事件ファイル47",
+        "scene": "ロータスクラブ裏の雨の路地",
+        "objective": "企業の清掃部隊に痕跡を消される前に、Synapse-7を見つけるか、記憶ログを消した者を突き止める。",
+        "successConditions": [
+          "Synapse-7か、その中核メモリの欠片を取り戻す",
+          "失踪を命じた依頼主を暴く"
+        ],
+        "failConditions": [
+          "HPが0になる",
+          "企業の追跡で街のネットワークから締め出される"
+        ],
+        "optionalEncounters": [
+          "闇市場の記憶ブローカー",
+          "あとをつけてくる商売敵のフィクサー"
+        ]
+      }
+    },
+    "en": {
+      "meta": {
+        "title": "Neon Rain — Missing Synapse",
+        "description": "Cyberpunk noir: track a missing service android through rain-soaked neon streets. Evidence and contacts are the key."
+      },
+      "director": {
+        "act": "Act I — Wet Neon",
+        "chapter": "Case File 47",
+        "scene": "Rain-Slick Alley behind the Lotus Club",
+        "objective": "Locate Synapse-7 or prove who erased her memory logs before corporate cleaners bury the trail.",
+        "successConditions": [
+          "Recover Synapse-7 or her core memory shard",
+          "Expose the client who ordered the disappearance"
+        ],
+        "failConditions": [
+          "HP reaches 0",
+          "Corporate trace locks you out of the city grid"
+        ],
+        "optionalEncounters": [
+          "Black-market memory broker",
+          "Rival fixer tailing you"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "Neon Bay / Alley behind the Lotus Club",
+          "time": "02:14 at night / Acid rain",
+          "condition": "Slightly tired (HP 18/18)",
+          "funds": "240 credits / 1 data chip"
+        },
+        "options": [
+          "Force the club's back door and look into the heat inside",
+          "Pick up the data chip that fell into the alley drain",
+          "Watch the Lotus Club from a blind spot of the rooftop cameras"
+        ],
+        "narrative": "The rain slices the neon like a blade. The Lotus Club's sign bleeds into the puddles, pulsing red and blue.\n\nYour client said it in a shaking voice: \"Three days ago Synapse-7 had her memory wiped. Her last log is from this alley.\" Your optic eye runs warm, and the old badge digs into your chest. You have to grab something before the corporate cleaners arrive.\n\nThe alley is too quiet. Behind the club door, the laughter cuts off for a moment."
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "霓虹雨——失踪的 Synapse",
+        "description": "赛博朋克黑色故事：在雨中的霓虹街区追查失踪的服务型仿生人。证据与人脉是关键。"
+      },
+      "director": {
+        "act": "第一幕——湿漉漉的霓虹",
+        "chapter": "案件档案 47",
+        "scene": "莲花俱乐部后面的雨巷",
+        "objective": "在企业清理队抹掉痕迹之前找到 Synapse-7，或查明是谁删除了她的记忆日志。",
+        "successConditions": [
+          "取回 Synapse-7 或她的核心记忆碎片",
+          "揭露下令让她失踪的委托人"
+        ],
+        "failConditions": [
+          "HP 归零",
+          "企业追踪把你挡在城市网络之外"
+        ],
+        "optionalEncounters": [
+          "黑市记忆掮客",
+          "一路跟踪你的竞争对手"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "霓虹湾 / 莲花俱乐部后巷",
+          "time": "深夜 02:14 / 酸雨",
+          "condition": "轻微疲劳（HP 18/18）",
+          "funds": "点数 240 / 数据芯片 1"
+        },
+        "options": [
+          "撬开俱乐部后门，窥视里面的热气",
+          "捡起掉进巷子排水沟的数据芯片",
+          "从屋顶监控的死角观察莲花俱乐部"
+        ],
+        "narrative": "雨像刀刃一样切开霓虹。莲花俱乐部的招牌在积水里晕开，红与蓝不断跳动。\n\n委托人用颤抖的声音说过——“Synapse-7 三天前被清除了记忆。最后的日志就在这条巷子。”义眼发烫，旧警徽硌着胸口。必须赶在企业清理队到来之前抓住点什么。\n\n后巷安静得过分。俱乐部门后的笑声忽然断了一下。"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "霓虹雨——失蹤的 Synapse",
+        "description": "賽博龐克黑色故事：在雨中的霓虹街區追查失蹤的服務型仿生人。證據與人脈是關鍵。"
+      },
+      "director": {
+        "act": "第一幕——濕漉漉的霓虹",
+        "chapter": "案件檔案 47",
+        "scene": "蓮花俱樂部後面的雨巷",
+        "objective": "在企業清理隊抹掉痕跡之前找到 Synapse-7，或查明是誰刪除了她的記憶紀錄。",
+        "successConditions": [
+          "取回 Synapse-7 或她的核心記憶碎片",
+          "揭露下令讓她失蹤的委託人"
+        ],
+        "failConditions": [
+          "HP 歸零",
+          "企業追蹤把你擋在城市網路之外"
+        ],
+        "optionalEncounters": [
+          "黑市記憶掮客",
+          "一路跟蹤你的競爭對手"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "霓虹灣 / 蓮花俱樂部後巷",
+          "time": "深夜 02:14 / 酸雨",
+          "condition": "輕微疲勞（HP 18/18）",
+          "funds": "點數 240 / 資料晶片 1"
+        },
+        "options": [
+          "撬開俱樂部後門，窺視裡面的熱氣",
+          "撿起掉進巷子排水溝的資料晶片",
+          "從屋頂監視器的死角觀察蓮花俱樂部"
+        ],
+        "narrative": "雨像刀刃一樣切開霓虹。蓮花俱樂部的招牌在積水裡暈開，紅與藍不斷跳動。\n\n委託人用顫抖的聲音說過——「Synapse-7 三天前被清除了記憶。最後的紀錄就在這條巷子。」義眼發燙，舊警徽硌著胸口。必須趕在企業清理隊到來之前抓住點什麼。\n\n後巷安靜得過分。俱樂部門後的笑聲忽然斷了一下。"
+      }
+    }
   }
 }

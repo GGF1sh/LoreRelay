@@ -61,7 +61,7 @@ export function createCommerceActionWebviewAdapter(
             const parameters = actionId === 'commerce:trade' ? { op: value.op, marketLocationId: value.marketLocationId,
                 commodityId: value.commodityId, qty: value.qty } : actionId === 'commerce:travel' ? { destinationId: value.destinationId } : {};
             const result = runtime.service.preview(context, { actionId, parameters });
-            post({ type, ...correlation, ...result, ...(result.ok ? result.quote : { ...failure(), ...('code' in result && result.code ? shopkeeperRejectionText(result.code) : {}) }) });
+            post({ type, ...correlation, ...result, ...(result.ok ? result.quote : { ...failure(), ...('code' in result && result.code ? { ...shopkeeperRejectionText(result.code), reasonCode: result.code } : {}) }) });
         } catch { post({ type, ...correlation, ok: false, ...failure() }); }
     }
     async function execute(actionId: GameActionId, raw: unknown) {

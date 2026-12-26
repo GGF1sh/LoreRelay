@@ -5,7 +5,13 @@
     "author": "LoreRelay (sample)",
     "version": "1.0.0",
     "description": "Post-apocalyptic scavenger loop demo: notice board rumors, ruin runs, unidentified salvage, appraisal, and market trade.",
-    "tags": ["campaign-kit", "postapocalypse", "scavenger", "commerce", "demo"]
+    "tags": [
+      "campaign-kit",
+      "postapocalypse",
+      "scavenger",
+      "commerce",
+      "demo"
+    ]
   },
   "setup": {
     "world": "Ash years after the collapse. Scrapbound is a walled settlement of traders, fixers, and ruin-runners. Old metro tunnels and dead factories still hide salvage and worse.",
@@ -48,7 +54,11 @@
       "Ruins are described without hazard or preparation choices."
     ],
     "guidanceMode": "guided",
-    "endingFlags": ["first_haul", "appraised_item", "market_reaction"],
+    "endingFlags": [
+      "first_haul",
+      "appraised_item",
+      "market_reaction"
+    ],
     "optionalEncounters": [
       "A fixer offers to fence goods at a suspicious markup.",
       "Raiders shadow the road to the metro entrance."
@@ -126,6 +136,114 @@
           "町を出る前に食料とフィルターマスクを買う。"
         ],
         "narrative": "スクラップバウンドには、焼けた金属と揚げ油、それから古いコンクリートに落ちた雨の匂いが混ざっている。発電機の唸りをかき消すように商人たちが声を張り上げ、黒板には依頼が並ぶ。死んだ工場の配線、診療バンカーの医療パック、北地下鉄の「まだ起動する何か」。\n\nフィクサーのミラは、未鑑定スクラップの盆を脇に置き、カウンターにもたれている。『あんた、新顔だね。ひとつ、怪しい缶詰は食べるな。ふたつ、売れるガラクタか、売れる話を持って帰れ。みっつ、地下鉄はたまにまだ灯りがつく。あれはだいたい、ろくでもない知らせだ』\n\n荷袋は空で、クレジットは心細い。けれど廃墟は、もう待っている。"
+      }
+    },
+    "zh-CN": {
+      "meta": {
+        "title": "废土拾荒镇",
+        "description": "末日后的拾荒体验示例：告示板传闻、废墟探索、未鉴定的回收品、鉴定、出售与市场反应。"
+      },
+      "setup": {
+        "protagonist": "一个只有轻便行囊和少量点数的新手拾荒者。",
+        "playerCharacter": {
+          "name": "雷恩・韦尔",
+          "description": "穿着打满补丁的防尘大衣、背着轻便回收包的精瘦拾荒者。刚到这座聚落，却很会分辨哪些废墟值得冒险。",
+          "personality": "对陌生人谨慎，气氛放松时会不动声色地幽默，固执地要带着有用的东西活着回来。",
+          "scenario": "你正在这里接下第一批真正的回收工作，必须在更强的人抢走你的路线之前，把微薄的点数变成名声。",
+          "arrivalReason": "你循着传闻和饥饿来到这里，希望废墟探索能在荒原夺走一切之前为你换来未来。",
+          "equipment": {
+            "weapon": "废铁长矛",
+            "armor": "打补丁的防尘大衣",
+            "accessory": "过滤面罩"
+          }
+        }
+      },
+      "director": {
+        "act": "试玩",
+        "chapter": "第一笔收获",
+        "scene": "聚落市场街",
+        "objective": "体验从告示板或传闻接下工作、进入废墟、带回战利品、鉴定或出售，再到世界反应的流程。",
+        "successConditions": [
+          "玩家接下告示板上的委托或一条传闻。",
+          "玩家进入废墟，至少带回一件发现物。",
+          "未鉴定的物品在聚落里被鉴定或出售。"
+        ],
+        "failConditions": [
+          "不经过交易和鉴定流程就凭空给回收品定价。",
+          "描写废墟时没有危险或准备方面的选择。"
+        ],
+        "optionalEncounters": [
+          "一个掮客提出以可疑的加价替你销赃。",
+          "强盗一路尾随到地铁入口。"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "聚落市场街",
+          "time": "傍晚 / 扬尘",
+          "condition": "HP 18/18，有点饿但很稳",
+          "funds": "120 点数，空背包"
+        },
+        "options": [
+          "看告示板，找有报酬的回收工作。",
+          "向掮客打听北地铁的传闻。",
+          "出镇之前买食物和过滤面罩。"
+        ],
+        "narrative": "聚落里弥漫着热金属、炸油和旧水泥上雨水的气味。摊贩在发电机的合奏声中高声叫卖，黑板上列着工作：死去工厂里的电线、诊所地堡的医疗包、北地铁里“还能开机的任何东西”。\n\n掮客米拉靠在柜台上，身旁放着一盘未鉴定的废料。“看你是新来的。第一条：别吃来历不明的罐头。第二条：给我带能卖的破烂，或者能卖的故事。第三条：地铁有时还会亮灯。那从来不是好消息。”\n\n你的背包是空的，点数少得可怜，而废墟正在等着。"
+      }
+    },
+    "zh-TW": {
+      "meta": {
+        "title": "廢土拾荒鎮",
+        "description": "末日後的拾荒體驗範例：告示板傳聞、廢墟探索、未鑑定的回收品、鑑定、出售與市場反應。"
+      },
+      "setup": {
+        "protagonist": "一個只有輕便行囊和少量點數的新手拾荒者。",
+        "playerCharacter": {
+          "name": "雷恩・韋爾",
+          "description": "穿著打滿補丁的防塵大衣、背著輕便回收包的精瘦拾荒者。剛到這座聚落，卻很會分辨哪些廢墟值得冒險。",
+          "personality": "對陌生人謹慎，氣氛放鬆時會不動聲色地幽默，固執地要帶著有用的東西活著回來。",
+          "scenario": "你正在這裡接下第一批真正的回收工作，必須在更強的人搶走你的路線之前，把微薄的點數變成名聲。",
+          "arrivalReason": "你循著傳聞和飢餓來到這裡，希望廢墟探索能在荒原奪走一切之前為你換來未來。",
+          "equipment": {
+            "weapon": "廢鐵長矛",
+            "armor": "打補丁的防塵大衣",
+            "accessory": "過濾面罩"
+          }
+        }
+      },
+      "director": {
+        "act": "試玩",
+        "chapter": "第一筆收穫",
+        "scene": "聚落市場街",
+        "objective": "體驗從告示板或傳聞接下工作、進入廢墟、帶回戰利品、鑑定或出售，再到世界反應的流程。",
+        "successConditions": [
+          "玩家接下告示板上的委託或一條傳聞。",
+          "玩家進入廢墟，至少帶回一件發現物。",
+          "未鑑定的物品在聚落裡被鑑定或出售。"
+        ],
+        "failConditions": [
+          "不經過交易和鑑定流程就憑空給回收品定價。",
+          "描寫廢墟時沒有危險或準備方面的選擇。"
+        ],
+        "optionalEncounters": [
+          "一個掮客提出以可疑的加價替你銷贓。",
+          "強盜一路尾隨到地鐵入口。"
+        ]
+      },
+      "opening": {
+        "status": {
+          "location": "聚落市場街",
+          "time": "傍晚 / 揚塵",
+          "condition": "HP 18/18，有點餓但很穩",
+          "funds": "120 點數，空背包"
+        },
+        "options": [
+          "看告示板，找有報酬的回收工作。",
+          "向掮客打聽北地鐵的傳聞。",
+          "出鎮之前買食物和過濾面罩。"
+        ],
+        "narrative": "聚落裡瀰漫著熱金屬、炸油和舊水泥上雨水的氣味。攤販在發電機的合奏聲中高聲叫賣，黑板上列著工作：死去工廠裡的電線、診所地堡的醫療包、北地鐵裡「還能開機的任何東西」。\n\n掮客米拉靠在櫃台上，身旁放著一盤未鑑定的廢料。「看你是新來的。第一條：別吃來歷不明的罐頭。第二條：給我帶能賣的破爛，或者能賣的故事。第三條：地鐵有時還會亮燈。那從來不是好消息。」\n\n你的背包是空的，點數少得可憐，而廢墟正在等著。"
       }
     }
   }

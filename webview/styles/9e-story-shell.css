@@ -3,7 +3,7 @@
 
 /* ----- Colours. Maps and pictures drawn on dark stay on the night colours inside the book look. ----- */
 body[data-look="night"]:not(.vscode-high-contrast),
-body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
   --lk-bg: #0f141c; --lk-page: #131a24; --lk-panel: #182130; --lk-line: #2a3546;
   --lk-ink: #e3e7ee; --lk-soft: #9aa7ba; --lk-say: #f3d9a4; --lk-me: #1d2a3c; --lk-keyink: #1a1204;
   --lk-green: #8fcf9f; --lk-red: #f08a80; --lk-yellow: #e6bd62; --lk-blue: #86b6ee; --lk-purple: #c3a6ee;
@@ -25,14 +25,14 @@ body.vscode-high-contrast {
 }
 /* Themes with a strong colour of their own keep it; the plain ones take the accent of the look. */
 body[data-look="night"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])),
-body[data-look="book"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+body[data-look="book"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])) :is(#pane-world, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
   --vr-accent-rgb: 224, 164, 88; --vr-accent2-rgb: 196, 128, 60; --vr-gm-rgb: 243, 217, 164; --vr-accent-bright: #f0c283;
 }
 body[data-look="book"]:not(.vscode-high-contrast):is([data-ui-theme="fantasy"], [data-ui-theme="ff14"], [data-ui-theme="modern"], :not([data-ui-theme])) {
   --vr-accent-rgb: 123, 47, 31; --vr-accent2-rgb: 150, 84, 40; --vr-gm-rgb: 123, 47, 31; --vr-accent-bright: #97402d;
 }
 body[data-look="night"]:not(.vscode-high-contrast),
-body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) { --lk-key: rgb(var(--vr-accent-rgb, 224, 164, 88)); --accent: var(--lk-key); }
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) { --lk-key: rgb(var(--vr-accent-rgb, 224, 164, 88)); --accent: var(--lk-key); }
 body[data-look="book"]:not(.vscode-high-contrast) {
   --lk-key: color-mix(in srgb, rgb(var(--vr-accent-rgb, 123, 47, 31)) 62%, #2d1c10);
   --accent: var(--lk-key); --vr-accent-bright: var(--lk-key); --gm-color: var(--lk-key);
@@ -49,7 +49,7 @@ body[data-look="book"] { --lk-read: "Yu Mincho", "YuMincho", "Hiragino Mincho Pr
 
 /* Every older panel reads one of these, so they all follow the look. */
 body[data-look]:not(.vscode-high-contrast),
-body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .world-genesis-setup, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
+body[data-look="book"]:not(.vscode-high-contrast) :is(#pane-world, .genesis-modal, #char-creator-modal, #visual-composer, #gallery, .visual-lightbox) {
   --text: var(--lk-ink); --text-main: var(--lk-ink); --text-dim: var(--lk-soft);
   --ui-surface: var(--lk-page); --ui-raised: var(--lk-panel); --ui-fg: var(--lk-ink); --ui-muted: var(--lk-soft); --ui-border: var(--lk-line); --ui-focus: var(--lk-key);
   --glass-bg: var(--lk-panel); --glass-border: var(--lk-line); --border-color: var(--lk-line); --vr-hairline: var(--lk-line);

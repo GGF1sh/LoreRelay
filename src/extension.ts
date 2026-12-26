@@ -3,7 +3,7 @@ import { losesTheReply, onReplyWait, replyWaiting } from './replyWait';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
 import { handleKeepsakes } from './narrativeKeepsakesHost';
-import { handleTechniques } from './techniquesHost';
+import { handleTechniques, rewriteLastScene, sceneRunning, stopScene } from './techniquesHost';
 import { noteFightAsked } from './talkFightHost';
 import { handleChart } from './narrativeChartHost';
 import { handleNarrativeMemory } from './narrativeMemoryHost';
@@ -1446,6 +1446,10 @@ async function handlePlayerInput(
         return;
     }
 
+    if (sceneRunning()) {
+        panel?.webview.postMessage({ type: 'gmEnd', success: false, failure: { kind: 'busy' } });
+        return;
+    }
     const workspaceKey = getWorkspacePath() ?? '__no_workspace__';
     const playerRequestId = entryId && isValidEntryId(entryId)
         ? entryId
@@ -2997,6 +3001,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         },
         handlePlayerInput,
         cancelGmTurn: () => {
+            stopScene();
             cancelGmBridgeRun(activeGameplayRequestCount > 0);
         },
         runImageGeneration,
@@ -3140,7 +3145,10 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         handleRestoreCheckpoint: async id => { await restoreCheckpointInItsLine(id); },
         checkpointFromOtherLine,
         handleDeleteCheckpoint,
-        handleRegenerateLastTurn,
+        handleRegenerateLastTurn: async () => {
+            if (!await rewriteLastScene(deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed,
+                () => quickstartRunning || activeGameplayRequestCount > 0)) await handleRegenerateLastTurn();
+        },
         updateSummary,
         handleEditEntry,
         handleToggleExcludeEntry,

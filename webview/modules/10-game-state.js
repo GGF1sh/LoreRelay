@@ -810,17 +810,15 @@ function renderOptions(options) {
     const displayText = `${i + 1}. ${opt}`;
     btn.textContent = displayText;
     btn.addEventListener('click', () => {
-      if (isInputLocked() || btn.disabled) return;
+      if (isInputLocked() || btn.disabled || window.sceneWaits?.()) return;
       window.speechSynthesis?.cancel();
 
-      // A technique pressed before goes with the choice.
-      const text = window.withTechnique ? window.withTechnique(opt, 'public') : opt;
-      const entryId = pushOptimisticPlayerEntry(text === opt ? displayText : text);
+      const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
       window.gmLastSend = {
         type: 'selectOption',
-        text,
+        text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
         utteranceScope: 'public',

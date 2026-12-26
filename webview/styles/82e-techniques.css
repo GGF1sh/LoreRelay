@@ -1,4 +1,4 @@
-#fight-bar { display: grid; gap: 6px; margin-block: 6px; padding-block: 8px; border-top: 1px solid var(--vscode-panel-border, #7777); max-height: 30vh; overflow-y: auto; }
+#fight-bar { display: grid; gap: 6px; margin-block: 6px; padding-block: 8px; border-top: 1px solid var(--vscode-panel-border, #7777); max-height: 48vh; overflow-y: auto; }
 #fight-bar[hidden] { display: none; }
 .fight-sides, .fight-techniques, .fight-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fight-more small { flex: 1 1 16em; opacity: 0.8; }
@@ -7,7 +7,19 @@
 .fight-chip[data-look="hurt"] { border-color: #d9a441; }
 .fight-chip[data-look="reeling"] { border-color: #e06c4f; }
 .fight-chip[data-look="down"] { opacity: 0.6; text-decoration: line-through; }
-.fight-technique[aria-pressed="true"] { outline: 2px solid var(--vscode-focusBorder, #4a9eff); font-weight: 600; }
+button.fight-chip { color: inherit; background: none; font: inherit; font-size: 0.9em; cursor: pointer; }
+.fight-technique { border-color: #d9a441; }
+.fight-chip[aria-pressed="true"], .fight-move[aria-pressed="true"] { outline: 2px solid var(--vscode-focusBorder, #4a9eff); outline-offset: -1px; }
+.fight-log { display: grid; gap: 2px; max-height: 18vh; overflow-y: auto; }
+.fight-log:empty, .fight-more:empty { display: none; }
+.fight-move { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px; background: #8881; color: inherit; font: inherit; font-size: 0.9em; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.fight-move:hover:enabled { background: #8883; }
+.fight-move:disabled { cursor: default; }
+.fight-move > span:nth-child(2) { flex: 1 1 14em; }
+.fight-number { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.fight-scene { margin-bottom: 4px; font-size: 0.85em; opacity: 0.8; }
+.fight-record { margin-top: 8px; padding: 4px 10px; border-left: 3px solid #d9a441; font-size: 0.95em; }
+.fight-record .fight-log { margin-block: 6px; }
 .fight-end { margin-top: 8px; padding: 4px 10px; border-left: 3px solid #d9a441; font-size: 0.9em; }
 #techniques { display: grid; gap: 8px; margin-bottom: 20px; justify-items: start; }
 #techniques h3, #techniques h4, #techniques p { margin: 0; }

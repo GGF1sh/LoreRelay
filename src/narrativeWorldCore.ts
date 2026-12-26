@@ -1,6 +1,6 @@
 // Days, towns and what they carry (1.94): word of public events travels with the days, and a place left for a while
 // has changed a little. The host counts and offers, the GM writes one or none, the host records. No vscode/fs, no dice.
-import { correctedSourceIds, narrativeDigest, narrativeEntries, type NarrativeRecord } from './narrativeMemoryCore';
+import { correctedSourceIds, isFightScene, narrativeDigest, narrativeEntries, type NarrativeRecord } from './narrativeMemoryCore';
 import { evidenceText, exchangeUtterance, reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import {
     INITIATIVE_SPACING,
@@ -307,7 +307,7 @@ function returned(world: NarrativeWorld, state: State, events: InitiativeEvent[]
     const before = [...all.slice(0, -1).filter(s => same(s.area, stay.area)).map(s => s.to),
         ...Object.entries(world.archive?.seen ?? {}).filter(([a]) => same(a, stay.area)).map(([, d]) => d)];
     if (before.length === 0) return undefined;
-    const left = Math.max(...before), replies = narrativeEntries(state).filter(e => e.role === 'gm').map(e => e.id);
+    const left = Math.max(...before), replies = narrativeEntries(state).filter(e => e.role === 'gm' && !isFightScene(e.id)).map(e => e.id);
     const since = replies.slice(replies.indexOf(stay.turnId));
     if (stay.from - left < MIN_DAYS_AWAY || since.length > maxReplies || events.some(e => e.kind === 'change' && since.includes(e.turnId))) return undefined;
     return { area: stay.area, away: stay.from - left, left };

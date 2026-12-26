@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { reconcileNarrativeMemory } from './narrativeMemoryCore';
+import { isFightScene, reconcileNarrativeMemory } from './narrativeMemoryCore';
 import { reconcileNarrativeKnowledge } from './narrativeKnowledgeCore';
 import { reconcileNarrativeInitiative } from './narrativeInitiativeCore';
 import { reconcileNarrativeWorld } from './narrativeWorldCore';
@@ -404,8 +404,10 @@ export async function handleUndoLastTurn(): Promise<void> {
     await runTimelineRestore(ws, 'undo-last-turn', async () => {
         // An unanswered line is undone by itself. An answered turn includes the player's lines, or a cancelled whisper would stay.
         const kept = [...history];
-        if (kept[kept.length - 1]?.role === 'gm') kept.pop();
-        while (kept[kept.length - 1]?.role === 'user') kept.pop();
+        // Nobody spoke to get a scene of a fight, so it goes alone.
+        const last = kept[kept.length - 1], scene = last?.role === 'gm' && isFightScene(last.id);
+        if (last?.role === 'gm') kept.pop();
+        while (!scene && kept[kept.length - 1]?.role === 'user') kept.pop();
         setGameEntryHistoryWithSeenIds(kept);
         if (!saveHistoryToDisk()) return false;
         resetGmBridgeSessions();

@@ -28,7 +28,8 @@ export function isComfyUiConfigured(comfyuiUrl: string, workspaceConfig?: ImageG
 
 export function countGmTurns(entries: unknown): number {
     if (!Array.isArray(entries)) { return 0; }
-    return entries.filter((e) => typeof e === 'object' && e !== null && (e as { role?: string }).role === 'gm').length;
+    return entries.filter((e) => typeof e === 'object' && e !== null && (e as { role?: string }).role === 'gm'
+        && !String((e as { id?: unknown }).id).startsWith('scene-')).length;
 }
 
 export function normalizeAutoImageCooldownTurns(value: unknown): number {

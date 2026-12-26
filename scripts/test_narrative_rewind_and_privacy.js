@@ -106,6 +106,16 @@ async function main() {
         assert.deepEqual(beliefs(state), [SECRET]);
         h.done();
     }
+    // A scene of a fight goes alone, also after a line nobody answered.
+    {
+        const before = threeTurns(), scene = { id: 'scene-1', role: 'gm', sender: 'GM', content: '剣が鳴った。' };
+        for (const more of [[], [user(9, '待って')]]) {
+            const h = harness({ ...before, entries: [...before.entries, ...more, scene] });
+            await h.handlers.handleUndoLastTurn();
+            assert.deepEqual(h.read().entries.map(e => e.id), [...before.entries, ...more].map(e => e.id));
+            h.done();
+        }
+    }
     // 1-. Undo after old messages became a chapter keeps what they hold, down to an empty log.
     {
         const h = harness(threeTurns(), 4);

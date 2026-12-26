@@ -30,6 +30,8 @@ const object = (v: unknown): Record<string, any> => v && typeof v === 'object' &
 export function narrativeDigest(v: unknown): string { return createHash('sha256').update(JSON.stringify(v) ?? '').digest('hex'); }
 /** Hash of what was really said. A non-public line keeps its words on the envelope, not in content. */
 export function narrativeEvidenceDigest(entry: Entry): string { return narrativeDigest(evidenceText(entry)); }
+/** A scene of a fight shows moves again that were already made. It is no turn of the story, so nothing counts it as one. */
+export const isFightScene = (id: string): boolean => id.startsWith('scene-');
 export function narrativeEntries(state: Record<string, any>): Entry[] {
     return Array.isArray(state.entries) ? state.entries.filter((e: any) => e && typeof e.id === 'string' && typeof e.content === 'string') : [];
 }

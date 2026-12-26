@@ -1799,17 +1799,15 @@ function renderOptions(options) {
     const displayText = `${i + 1}. ${opt}`;
     btn.textContent = displayText;
     btn.addEventListener('click', () => {
-      if (isInputLocked() || btn.disabled) return;
+      if (isInputLocked() || btn.disabled || window.sceneWaits?.()) return;
       window.speechSynthesis?.cancel();
 
-      // A technique pressed before goes with the choice.
-      const text = window.withTechnique ? window.withTechnique(opt, 'public') : opt;
-      const entryId = pushOptimisticPlayerEntry(text === opt ? displayText : text);
+      const entryId = pushOptimisticPlayerEntry(displayText);
       // Share this id with the extension so the persisted entry it later sends back
       // in gameStateUpdate matches this optimistic one instead of rendering a duplicate.
       window.gmLastSend = {
         type: 'selectOption',
-        text,
+        text: opt,
         optionIndex: i,
         authorsNote: getAuthorsNote(),
         utteranceScope: 'public',
@@ -2281,10 +2279,10 @@ function clearAuthorsNote() {
 }
 
 function sendFreeInput() {
-  if (isInputLocked() || sendBtn.disabled) return;
+  if (isInputLocked() || sendBtn.disabled || window.sceneWaits?.()) return;
   stopListening();
   const utterance = readUtteranceForm();
-  const text = window.withTechnique ? window.withTechnique(freeInput.value.trim(), utterance.utteranceScope) : freeInput.value.trim();
+  const text = freeInput.value.trim();
   if (!text) return;
   if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
     addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
@@ -8149,30 +8147,15 @@ function escapeHtml(str) {
 })();
 
 /* --- 82e-techniques.js --- */
-/* global T, vscode, freeInput, sendFreeInput, isInputLocked, resetUtteranceForm */
+/* global T, vscode, freeInput, sendFreeInput, isInputLocked, resetUtteranceForm, autoGrowFreeInput */
 // Techniques the player makes, and the fight under the last reply (2.2). Everything shown here is put in as text, never as markup.
 (() => {
     const ACTS = ['harm', 'stop', 'weaken', 'guard', 'heal', 'move'], REACHES = ['one', 'group', 'self', 'ally'];
     const SIZES = ['small', 'medium', 'large', 'ultimate'], KINDS = ['body', 'arcane', 'machine', 'mind', 'venom'];
     const { node, button, openDialog } = window.adventureUi;
-    let view = { items: [], offers: [], people: [], ended: [] }, chosen = '', lit = '', timer, editor;
+    let view = { items: [], offers: [], people: [], ended: [] }, timer, editor;
     const L = (key, args) => T(['webview', 'techniques', key].join('.'), args);
     const send = (action, extra = {}) => vscode.postMessage({ type: 'techniques', action, ...extra });
-    const loose = (text) => text.replace(/[\s「」『』"“”'‘’]/g, '');
-    const SCRIPTS = [/[ァ-ヺー]/, /[A-Za-z0-9\u00C0-\u024F]/], KANJI = /[\u3400-\u9fff々]/;
-    /** The same rule as saysTechnique in techniquesCore.ts, so the button lit is the one used. */
-    function says(words, name) {
-        const chars = [...loose(name)].map(c => c.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&'));
-        if (!chars.length) return false;
-        const scripts = document.documentElement.lang === 'ja' || /[ぁ-ん]/.test(words) ? [...SCRIPTS, KANJI] : SCRIPTS;
-        const joined = (a = '', b = '') => scripts.some(s => s.test(a) && s.test(b));
-        return [...words.matchAll(new RegExp(chars.join('[\\s「」『』"“”\'‘’]*'), 'gu'))].some((m) => {
-            const before = words[m.index - 1], after = words[m.index + m[0].length];
-            return chars.length === 1 ? /[「『"“'‘]/.test(before ?? '') && /[」』"”'’]/.test(after ?? '') : !joined(before, m[0][0]) && !joined(m[0][m[0].length - 1], after);
-        });
-    }
-    const markOf = (b) => (b.by ? b.by + ': ' : '') + b.name;
-
     // ── The fight ──
     function forceText(item) {
         const f = item.force, parts = [];
@@ -8183,43 +8166,113 @@ function escapeHtml(str) {
         if (f.sure) parts.push(L('sure'));
         return parts.join(' · ');
     }
-    /** A technique whose button was pressed goes out as 〔name〕 in front of the player's own words. One only named in them does not: the host reads who uses it. */
-    window.withTechnique = (text, scope) => {
-        const b = view.fight?.buttons.find(x => markOf(x) === chosen);
-        return b && b.left === 0 && (scope === 'public' || scope === 'covert') && !/^〔/.test(text) ? `〔${markOf(b)}〕${text ? ' ' + text : ''}` : text;
-    };
-    function named() {
-        const found = (view.fight?.buttons ?? []).filter(b => b.left === 0 && says(freeInput.value, b.name));
-        const longest = (key) => (a, b) => b[key].length - a[key].length, name = found.sort(longest('name'))[0]?.name;
-        // Whoever is named with it uses it, レン太郎 before the レン in it; else the protagonist.
-        const text = loose(freeInput.value), who = found.filter(b => b.name === name && text.includes(loose(b.by))).sort(longest('by'))[0];
-        return who ? markOf(who) : '';
+    // Moves are named by their number; `picked` is a run of them to be told as a scene.
+    const SCENE_MOVES = 6, SHORT = 80;
+    let picked, aim, took, wish;
+    const closed = () => isInputLocked() || sending;
+    let sending = false;
+    const say = (text) => window.showNarrativeStatus?.(text);
+    /** Only one GM call runs at a time. The words stay in the field. */
+    window.sceneWaits = () => { if (view.scene) say(L('sceneBusy')); return Boolean(view.scene); };
+    function moveText(m) {
+        const who = m.who || L('you'), parts = [m.technique ? L('moves.technique', { who, name: m.technique }) : L('moves.' + (m.act || 'none'), { who }), L('grades.' + m.grade)];
+        if (m.words) parts.splice(1, 0, L('moves.words', { words: m.words }));
+        if (m.help) parts.push(L(m.help.landed ? 'moves.helped' : 'moves.helpMissed', { names: m.help.names.join('・') }));
+        for (const f of m.foes) {
+            if (f.harmed) parts.push(f.look === 'down' ? L('moves.fell', { name: f.name }) : f.heads ? L('moves.heads', { name: f.name, n: f.heads }) : L('moves.harmed', { name: f.name, look: L('looks.' + f.look) }));
+            if (f.held) parts.push(L('moves.held', { name: f.name })); else if (f.slowed) parts.push(L('moves.slowed', { name: f.name }));
+        }
+        if (m.hit !== undefined) parts.push(L('moves.hit', { name: m.hit || L('you') }));
+        return parts.join('');
+    }
+    function pick(fight, n) {
+        const p = picked?.fight === fight ? picked : undefined;
+        if (p && p.from === n && p.to === n) picked = undefined;
+        else if (p && p.from === p.to && Math.abs(p.from - n) < SCENE_MOVES) picked = { fight, from: Math.min(p.from, n), to: Math.max(p.from, n) };
+        else picked = { fight, from: n, to: n };
+        redraw();
+    }
+    const range = (s) => s.from === s.to ? L('one', { n: s.from }) : L('several', { from: s.from, to: s.to });
+    /** The moves so far, and the button that asks for a scene of those picked. */
+    function record(id, moves) {
+        const list = node('div', undefined, 'fight-log');
+        for (const m of moves) {
+            const row = button('', () => pick(id, m.n), 'fight-move'), on = picked?.fight === id && m.n >= picked.from && m.n <= picked.to;
+            row.append(node('span', String(m.n), 'fight-number'), node('span', moveText(m)));
+            if (m.told || !m.quick) row.append(node('span', L('told'), 'technique-tag'));
+            row.setAttribute('aria-pressed', String(on));
+            row.disabled = view.noScenes === true;
+            list.append(row);
+        }
+        const ask = node('div', undefined, 'fight-more'), mine = picked?.fight === id;
+        if (view.scene?.fight === id) ask.append(node('small', L('sceneWait', { moves: range(view.scene) })), button(L('sceneStop'), () => send('stopScene')));
+        else if (view.noScenes) ask.append(node('small', L('sceneNoGm')));
+        else if (moves.length) {
+            const tell = button(mine ? L('describe', { moves: range(picked) }) : L('describeNone'), () => {
+                if (closed() || window.sceneWaits()) return;
+                const text = freeInput.value.trim(); took = wish = text.length <= 300 ? text : '';
+                sending = true; send('describe', { fight: id, from: picked.from, to: picked.to, wish: took });
+            }, 'small-btn primary');
+            tell.disabled = !mine || Boolean(view.scene) || closed();
+            ask.append(tell, node('small', L(mine ? 'describeHint' : 'pickHint')));
+        }
+        return [list, ask];
+    }
+    function move(action, extra) {
+        if (closed()) return;
+        const f = view.fight, text = freeInput.value.trim();
+        took = extra && text.length <= SHORT ? text : '';
+        sending = true;
+        send(action, { fight: f.id, round: f.round, ...(extra ? { move: { ...extra, ...(aim === undefined ? {} : { aim }), words: took } } : {}) });
+        drawFight();
     }
     function drawFight() {
         const root = document.getElementById('fight-bar'), f = view.fight;
         if (!root) return;
         root.hidden = !f;
         if (!f) { root.replaceChildren(); return; }
-        const chip = (name, look, more = '') => { const e = node('span', undefined, 'fight-chip'); e.dataset.look = look; e.append(node('b', name), ' ' + [L('looks.' + look), more].filter(Boolean).join(' · ')); return e; };
-        const sides = node('div', undefined, 'fight-sides');
-        sides.append(...f.foes.map(x => chip(x.name, x.look, [x.heads ? L('heads', { n: x.heads }) : '', x.held ? L('held') : ''].filter(Boolean).join(' · '))), node('span', '／'), chip(L('you'), f.hero), ...f.allies.map(a => chip(a.name, a.look)));
-        const row = node('div', undefined, 'fight-techniques');
-        for (const b of f.buttons) {
-            const mark = markOf(b), e = button(mark + (b.left ? ' (' + (b.left < 0 ? L('spent') : L('left', { n: b.left })) + ')' : ''), () => {
-                chosen = chosen === mark ? '' : mark; lit = ''; drawFight(); freeInput.focus();
-            }, 'small-btn fight-technique');
-            e.disabled = b.left !== 0; e.title = b.look; e.setAttribute('aria-pressed', String((chosen || lit) === mark));
-            row.append(e);
+        const chip = (name, look, more, e = node('span')) => { e.className = 'fight-chip'; e.dataset.look = look; e.append(node('b', name), ' ' + [L('looks.' + look), more].filter(Boolean).join(' · ')); return e; };
+        const sides = node('div', undefined, 'fight-sides'), up = f.foes.flatMap((x, i) => x.look === 'down' ? [] : [i]);
+        if (!up.includes(aim)) aim = undefined;
+        sides.append(...f.foes.map((x, i) => {
+            const more = [x.heads ? L('heads', { n: x.heads }) : '', x.held ? L('held') : ''].filter(Boolean).join(' · ');
+            if (f.over || up.length < 2 || !up.includes(i)) return chip(x.name, x.look, more);
+            const e = chip(x.name, x.look, more, button('', () => { aim = i; drawFight(); }));
+            e.setAttribute('aria-pressed', String((aim ?? up[0]) === i)); e.title = L('aim');
+            return e;
+        }), node('span', '／'), chip(L('you'), f.hero), ...f.allies.map(a => chip(a.name, a.look)));
+        const [list, ask] = record(f.id, f.moves), row = node('div', undefined, 'fight-techniques'), more = node('div', undefined, 'fight-more');
+        const act = (text, run, off, title) => { const e = button(text, run); e.disabled = Boolean(off) || closed(); if (title) e.title = title; return e; };
+        if (f.over) {
+            more.append(node('b', L('ends.' + f.over, { foes: f.foes.map(x => x.name).join('・') })), node('small', L('goOnHint')));
+            const on = act(L('goOn'), () => {
+                if (closed() || window.sceneWaits()) return;
+                if (!freeInput.value.trim()) { resetUtteranceForm(); freeInput.value = L('goOnWords'); }
+                sendFreeInput();
+            }, view.scene); on.className = 'small-btn primary';
+            more.append(on);
+        } else {
+            for (const b of f.buttons) {
+                const e = act((b.by ? b.by + ': ' : '') + b.name + (b.left ? ' (' + (b.left < 0 ? L('spent') : L('left', { n: b.left })) + ')' : ''), () => move('move', { technique: b.id, by: b.who }), b.left, b.look);
+                e.className = 'small-btn fight-technique'; row.append(e);
+            }
+            for (const a of ['harm', 'hinder', 'talk', 'flee']) row.append(act(L('quick.' + a), () => move('move', { act: a }), a === 'talk' && !f.talk, a === 'talk' && !f.talk ? L('noTalk') : ''));
+            more.append(node('small', L(f.buttons.length ? 'hint' : 'hintNone')), act(L('playOut'), () => move('playOut')), act(L('leave'), () => send('leave')));
         }
-        const more = node('div', undefined, 'fight-more');
-        more.append(node('small', f.buttons.length ? L('hint') : L('hintNone')),
-            button(L('skip'), () => { if (isInputLocked()) return; chosen = ''; resetUtteranceForm(); const words = freeInput.value.trim(); freeInput.value = `〔⏩ ${L('skip')}〕${words ? ' ' + words : ''}`; sendFreeInput(); }),
-            button(L('leave'), () => send('leave')));
-        root.replaceChildren(sides, row, more, ...(view.gmCannot ? [node('p', L('gmCannot'), 'fight-cannot')] : []));
+        if (f.back) more.append(act(L('back'), () => move('back')));
+        root.replaceChildren(sides, list, ask, row, more, ...(view.gmCannot ? [node('p', L('gmCannot'), 'fight-cannot')] : []));
+        list.scrollTop = list.scrollHeight;
     }
     function drawEnds() {
         const log = document.getElementById('chat-log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-        document.querySelectorAll('#chat-log .fight-end').forEach(e => e.remove());
+        const open = new Set([...document.querySelectorAll('#chat-log .fight-record')].filter(e => e.open).map(e => e.dataset.fight));
+        document.querySelectorAll('#chat-log .fight-end, #chat-log .fight-record, #chat-log .fight-scene').forEach(e => e.remove());
+        for (const x of view.scenes ?? []) document.getElementById('msg-' + x.turnId)?.prepend(node('div', L('sceneOf', { moves: range(x) }), 'fight-scene'));
+        for (const f of view.records ?? []) {
+            const box = node('details', undefined, 'fight-record'); box.dataset.fight = f.id; box.open = open.has(f.id);
+            box.append(node('summary', L('record', { foes: f.foes.join('・') })), ...record(f.id, f.moves));
+            document.getElementById('msg-' + f.turnId)?.append(box);
+        }
         for (const f of view.ended) document.getElementById('msg-' + f.turnId)?.append(node('div', L('ends.' + f.end, { foes: f.foes.join('・') }) + ' ' + L('rounds', { n: f.rounds }), 'fight-end'));
         if (low) log.scrollTop = log.scrollHeight;
     }
@@ -8327,30 +8380,33 @@ function escapeHtml(str) {
         editor = { dialog, fill, say, ask: f.ask };
     }
 
-    freeInput.addEventListener('input', () => {
-        if (!view.fight) return;
-        // Naming a technique uses it, so the button shows it. Naming another one lets go of the button pressed before.
-        const found = named(), own = mark => view.fight.buttons.find(b => markOf(b) === mark)?.name;
-        if (found === lit) return;
-        if (found && chosen && own(found) !== own(chosen)) chosen = '';
-        lit = found; drawFight();
-    });
     const redraw = () => { drawFight(); drawEnds(); drawOffers(); drawList(); };
     window.addEventListener('message', (e) => {
         const msg = e.data || {};
         if (msg.type === 'techniquesView') {
-            if (view.fight?.id !== msg.fight?.id || view.fight?.round !== msg.fight?.round) chosen = lit = '';
+            const f = view.fight, moved = sending && (f?.round !== msg.fight?.round || msg.scene);
+            // What went along leaves the field, unless it was changed meanwhile.
+            if (moved && took && freeInput.value.trim() === took) { freeInput.value = ''; autoGrowFreeInput(); }
+            if (moved && msg.scene) picked = undefined;
+            if (sending && !msg.scene || moved) sending = false;
+            if (f?.id !== msg.fight?.id) aim = undefined;
+            if (picked && ![msg.fight, ...(msg.records ?? [])].some(x => x?.id === picked.fight && x.moves.some(m => m.n === picked.to))) picked = undefined;
             view = msg; redraw();
             if (msg.saved && editor?.dialog.open) editor.dialog.close();
             if (msg.notice) { const s = document.getElementById('technique-status'); if (s) s.textContent = msg.notice; window.showNarrativeStatus?.(msg.notice); }
         }
         if (msg.type === 'techniqueDraft' && editor?.dialog.open) { editor.fill(msg.parts); editor.say.textContent = L('drafted'); if (editor.ask) editor.ask.disabled = false; }
         if (msg.type === 'techniquesError') {
+            sending = false;
+            // A scene that did not come gives its wish back.
+            if (msg.action === 'describe' && wish && !freeInput.value) { freeInput.value = wish; autoGrowFreeInput(); }
+            if (msg.action === 'describe') wish = '';
             if (editor?.dialog.open) { editor.say.textContent = msg.error; if (editor.ask) editor.ask.disabled = false; }
             else { const s = document.getElementById('technique-status'); if (s) s.textContent = msg.error; window.showNarrativeStatus?.(msg.error); }
             if (msg.action === 'limits') drawList();
         }
         if (msg.type === 'gameStateUpdate' || msg.type === 'gameRules' || msg.type === 'gmStatus') { clearTimeout(timer); timer = setTimeout(() => send('view'), 150); }
+        if (['gmStart', 'grokStart', 'gmEnd', 'grokEnd'].includes(msg.type)) setTimeout(redraw, 0);
         if (msg.type === 'localeBundle') setTimeout(redraw, 0);
     });
     window.addEventListener('DOMContentLoaded', () => send('view'));

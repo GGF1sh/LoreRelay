@@ -271,10 +271,10 @@ function clearAuthorsNote() {
 }
 
 function sendFreeInput() {
-  if (isInputLocked() || sendBtn.disabled) return;
+  if (isInputLocked() || sendBtn.disabled || window.sceneWaits?.()) return;
   stopListening();
   const utterance = readUtteranceForm();
-  const text = window.withTechnique ? window.withTechnique(freeInput.value.trim(), utterance.utteranceScope) : freeInput.value.trim();
+  const text = freeInput.value.trim();
   if (!text) return;
   if (utterance.utteranceScope === 'whisper' && !utterance.utteranceTarget) {
     addSystemMessage(T('webview.utterance.whisperNeedsTarget'));

@@ -77,14 +77,18 @@ for (const type of ['inn', 'market', 'shrine', 'workshop', 'warehouse', 'tower']
 const before = prompt();
 assert.deepEqual([look('hill').townView, last.settlementDiorama.settlementId, last.settlementDisplayContext.mode], [{ source: 'map' }, 'hill', 'preview']);
 assert.equal(prompt(), before);
-for (const id of ['rumor', 'far', 'nowhere']) {
-    const hidden = look(id);
-    assert.deepEqual(hidden.townView, { source: null, reason: 'undiscovered' }, id);
-    assert.equal(hidden.settlementDiorama, null, id);
-}
-write('settlements/far/settlement_state.json', { version: 1, settlementId: 'own_far', name: 'Farthest', locationId: 'far', morale: 50, safety: 50, stocks: [], structures: [], residents: [], visitors: [], merchants: [], incidents: [] });
-const kept = look('far');
-assert.deepEqual([kept.townView, kept.settlementDiorama], [{ source: null, reason: 'undiscovered' }, null], 'files of an undiscovered town stay unseen');
+const own = { version: 1, settlementId: 'own_far', name: 'Farthest', locationId: 'far', morale: 50, safety: 50, stocks: [], structures: [], residents: [], visitors: [], merchants: [], incidents: [] };
+write('settlements/far/settlement_state.json', own);
+const seesOnlyHome = (message, why) => {
+    assert.deepEqual([message.settlementDisplayContext.mode, message.settlementDiorama.settlementId], ['current', 'port'], why);
+    assert.doesNotMatch(JSON.stringify([message.settlementDisplayContext, message.settlementDiorama]), /Whisper|Farthest|Nowhere|rumor|own_far/, why);
+};
+for (const id of ['rumor', 'far', 'nowhere']) { seesOnlyHome(look(id), `${id}: neither town, files nor name`); }
+// Looking at a town, then going back to a time before it was discovered.
+at('port', { discoveredRegionIds: ['a', 'b'] });
+assert.deepEqual([look('rumor').settlementDiorama.settlementId, last.settlementDisplayContext.mode], ['rumor', 'preview']);
+at('port');
+seesOnlyHome(push('port'), 'undone discovery');
 assert.deepEqual(look('cave').townView, { source: null, reason: 'not_town' });
 wv.clearWorldSettlementFocus();
 assert.equal(last.settlementDiorama.settlementId, 'port');

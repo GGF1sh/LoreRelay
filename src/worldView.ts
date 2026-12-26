@@ -764,7 +764,9 @@ export function pushWorldViewToWebview(currentLocationId?: string): void {
         focusWorkspaceRoot: settlementFocusWorkspaceRoot,
         focusLocationId: settlementFocusLocationId,
         activeWorkspaceRoot: wsPath,
-        forgeLocationIds,
+        // A place that is no longer discovered (undo, another world line) is let go of, name and all.
+        forgeLocationIds: gameRules.enableSettlementMode === true ? forgeLocationIds : new Set(forge.geography.locations
+            .filter((loc) => loc.regionId && fog.discoveredRegionIds.includes(loc.regionId)).map((loc) => loc.id)),
         currentLocationId: actualCurrentLocationId,
     });
     if (retainedFocus !== settlementFocusLocationId) {

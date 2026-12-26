@@ -23531,7 +23531,9 @@ function renderSettlementDiorama() {
     }
 
     // Nothing to turn or zoom when there is no picture.
-    document.getElementById('world-diorama')?.classList.toggle('is-empty', !flagOn || !snapshot);
+    const nothing = !flagOn || !snapshot;
+    if (nothing && document.activeElement?.closest?.('#world-diorama-toolbar')) { document.getElementById('world-map-mode-diorama')?.focus(); }
+    document.getElementById('world-diorama')?.classList.toggle('is-empty', nothing);
     if (!flagOn || !snapshot) {
         setDioramaExpanded(false);
         stage.classList.add('hidden');

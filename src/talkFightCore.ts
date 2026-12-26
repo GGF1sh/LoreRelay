@@ -5,7 +5,7 @@ import { narrativeDigest, narrativeEntries } from './narrativeMemoryCore';
 import { evidenceText } from './narrativeKnowledgeCore';
 import { looseText } from './narrativeInitiativeCore';
 import { speaksOf, type PersonRef } from './narrativePeopleCore';
-import { formatTechniques, HERO, reconcileNarrativeTechniques, TECHNIQUE_REPORT_INSTRUCTION, techniqueForce, techniquesOf, type Technique } from './techniquesCore';
+import { formatTechniques, HERO, reconcileNarrativeTechniques, saysTechnique, TECHNIQUE_REPORT_INSTRUCTION, techniqueForce, techniquesOf, type Technique } from './techniquesCore';
 
 export const FOE_SIZES = ['weak', 'tough', 'strong', 'boss', 'horde'] as const;
 export type FoeSize = typeof FOE_SIZES[number];
@@ -141,8 +141,9 @@ export function readFightOrder(state: State, playerAction: string, fight: TalkFi
     if (mark?.startsWith('⏩')) return { words, skip: true };
     const doc = reconcileNarrativeTechniques(state.narrativeTechniques, narrativeEntries(state));
     if (!mark) {
-        const text = looseText(words), said = doc.items.filter(t => text.includes(looseText(t.name))).sort((a, b) => b.name.length - a.name.length)[0];
-        const user = said && (fightHelpers(state, '', said.by, ctx).find(p => text.includes(looseText(p.name))) ?? said.by.find(p => p.id === HERO.id));
+        const said = doc.items.filter(t => saysTechnique(words, t.name)).sort((a, b) => b.name.length - a.name.length)[0];
+        const text = looseText(words), names = [...Object.values(ctx.companions ?? {}), ...Object.values(ctx.npcNames ?? {}), ...(said?.by ?? []).map(p => p.name)].map(looseText);
+        const user = said && (fightHelpers(state, '', said.by, ctx).find(p => speaksOf(text, looseText(p.name), names)) ?? said.by.find(p => p.id === HERO.id));
         return user ? readMark(user.id === HERO.id ? said.name : `${user.name}: ${said.name}`, words, state, doc, fight, ctx) : { words };
     }
     return readMark(mark, words, state, doc, fight, ctx);
@@ -193,7 +194,8 @@ function oneTurn(fight: TalkFight, order: FightOrder, before: FightState, party:
     if (force?.sure && at > 1) at = 1;
     const grade = GRADES[at], well = grade === 'great' || grade === 'good', up = standing(now);
     delete now.edge;
-    const named = up.find(i => order.words.includes(fight.foes[i].name)), aim = named ?? up[0];
+    // 城門の兵 is meant, not the 兵 in it.
+    const named = up.filter(i => order.words.includes(fight.foes[i].name)).sort((a, b) => fight.foes[b].name.length - fight.foes[a].name.length)[0], aim = named ?? up[0];
     const reached = [aim, ...up.filter(i => i !== aim)].slice(0, force?.targets ?? 1);
     const lasting = new Set(now.slowed), stopped = new Set<number>(), slowed = new Set<number>();
     let guard = 1, blow = 0;

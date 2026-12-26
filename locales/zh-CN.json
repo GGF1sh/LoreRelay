@@ -2276,6 +2276,7 @@
   "webview.techniques.title": "招式",
   "webview.techniques.about": "用自己的话创作招式。战斗时，它们会以按钮形式出现在正文下方。",
   "webview.techniques.fightsOff": "这场冒险关闭了“对话中的战斗”。在设置中开启后即可使用招式。",
+  "webview.techniques.gmCannot": "无法把战斗规则交给当前的GM，因此不能使用“对话中的战斗”。如需使用，请在设置中选择其他GM。",
   "webview.techniques.make": "创作招式",
   "webview.techniques.edit": "修改",
   "webview.techniques.save": "保存",

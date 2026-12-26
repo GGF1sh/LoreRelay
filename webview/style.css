@@ -3303,6 +3303,7 @@ body.vscode-high-contrast #status-drawer-scrim {
 #fight-bar[hidden] { display: none; }
 .fight-sides, .fight-techniques, .fight-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .fight-more small { flex: 1 1 16em; opacity: 0.8; }
+.fight-cannot { margin: 0; padding: 4px 10px; border-left: 3px solid #d9a441; font-size: 0.9em; }
 .fight-chip { padding: 2px 10px; border: 1px solid #8886; border-radius: 999px; font-size: 0.9em; overflow-wrap: anywhere; }
 .fight-chip[data-look="hurt"] { border-color: #d9a441; }
 .fight-chip[data-look="reeling"] { border-color: #e06c4f; }

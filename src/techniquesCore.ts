@@ -155,6 +155,21 @@ export function recordTechniqueReport(before: State, after: State, report: unkno
     return before.narrativeTechniques === undefined && doc.offers.length === 0 ? undefined : doc;
 }
 
+const SCRIPTS = [/[ァ-ヺー]/, /[A-Za-z0-9\u00C0-\u024F]/], KANJI = /[\u3400-\u9fff々]/;
+/** Whether the words name this technique, not a longer word around it: 火球 is not in 大火球. A name of one character counts only in
+ *  quotes, as 火 is a word of its own. The page has the same rule in 82e-techniques.js. */
+export function saysTechnique(words: string, name: string): boolean {
+    const chars = [...looseText(name)].map(c => c.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&'));
+    if (chars.length === 0) return false;
+    // Chinese has no kana between words, so there kanji beside a name say nothing.
+    const scripts = /[ぁ-ん]/.test(words) ? [...SCRIPTS, KANJI] : SCRIPTS;
+    const joined = (a = '', b = ''): boolean => scripts.some(s => s.test(a) && s.test(b));
+    return [...words.matchAll(new RegExp(chars.join('[\\s「」『』"“”\'‘’]*'), 'gu'))].some((m) => {
+        const before = words[m.index - 1], after = words[m.index + m[0].length];
+        return chars.length === 1 ? /[「『"“'‘]/.test(before ?? '') && /[」』"”'’]/.test(after ?? '') : !joined(before, m[0][0]) && !joined(m[0][m[0].length - 1], after);
+    });
+}
+
 /** Techniques a person can use now, in the order they were made. */
 export const techniquesOf = (doc: NarrativeTechniques, personId: string): Technique[] =>
     doc.items.filter(t => t.by.some(p => p.id === personId) && !t.away?.includes(personId));

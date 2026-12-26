@@ -33,7 +33,7 @@ import { recordKeepsakeReport } from './narrativeKeepsakesCore';
 import { recordTieReport, type TieContext } from './narrativeTiesCore';
 import { recordTechniqueReport } from './techniquesCore';
 import { recordFightReport, type FightContext } from './talkFightCore';
-import { fightContext } from './talkFightHost';
+import { fightAsAsked } from './talkFightHost';
 import { peopleContext } from './narrativePeopleHost';
 import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
@@ -147,11 +147,11 @@ function tieContextForTurn(report: unknown): TieContext {
 }
 
 /** Read before the turn changes anything, as the GM was told the outcome under these conditions. */
-function fightContextForTurn(): FightContext {
-    try { return fightContext(); }
+function fightForTurn(before: Record<string, any>): { state: Record<string, any>; ctx: FightContext } {
+    try { return fightAsAsked(before); }
     catch (e) {
         console.error('[statePatch] Fight skipped', e);
-        return { on: false };
+        return { state: before, ctx: { on: false } };
     }
 }
 
@@ -816,7 +816,7 @@ export function processTurnResult(
         const beforeInitiative = { narrativeInitiative: state.narrativeInitiative, narrativeWorld: state.narrativeWorld, narrativeKeepsakes: state.narrativeKeepsakes, narrativeTies: state.narrativeTies, narrativeTechniques: state.narrativeTechniques, narrativeFight: state.narrativeFight, mood: state.mood, gameOver: state.gameOver, narrativeMemory: state.narrativeMemory,
             narrativeKnowledge: state.narrativeKnowledge, world: state.world,
             entries: Array.isArray(state.entries) ? [...state.entries] : [] };
-        const initiativeContext = initiativeContextForTurn(), fights = fightContextForTurn();
+        const initiativeContext = initiativeContextForTurn(), fights = fightForTurn(beforeInitiative);
         const worldTime = worldTimeContextForTurn(initiativeContext);
         const baseRevision = readStateRevision(state);
         const beforeHash = hashGameState(state);
@@ -968,10 +968,10 @@ export function processTurnResult(
         const ties = recordTieReport(beforeInitiative, commitState, turnResult.ties, turnResult.turnId, tieContextForTurn(turnResult.ties));
         if (ties) commitState.narrativeTies = ties;
         else delete commitState.narrativeTies;
-        const techniques = recordTechniqueReport(beforeInitiative, commitState, turnResult.technique, turnResult.turnId, techniqueContextForTurn(turnResult.technique, fights.on));
+        const techniques = recordTechniqueReport(beforeInitiative, commitState, turnResult.technique, turnResult.turnId, techniqueContextForTurn(turnResult.technique, fights.ctx.on));
         if (techniques) commitState.narrativeTechniques = techniques;
         else delete commitState.narrativeTechniques;
-        const fight = recordFightReport(beforeInitiative, commitState, turnResult.fight, turnResult.turnId, playerAction, fights);
+        const fight = recordFightReport(fights.state, commitState, turnResult.fight, turnResult.turnId, playerAction, fights.ctx);
         if (fight) commitState.narrativeFight = fight;
         else delete commitState.narrativeFight;
         const schemaErrors = validateGameState(commitState);

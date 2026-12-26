@@ -3,6 +3,7 @@ import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
 import { handleKeepsakes } from './narrativeKeepsakesHost';
 import { handleTechniques } from './techniquesHost';
+import { noteFightAsked } from './talkFightHost';
 import { handleChart } from './narrativeChartHost';
 import { handleNarrativeMemory } from './narrativeMemoryHost';
 import { handleWorldMapAsset } from './cartographyAssetHost';
@@ -1582,6 +1583,7 @@ async function handleAcceptedPlayerInput(
                         authorsNote: processedAuthorsNote,
                     });
                 const breakdown = buildGmPromptBreakdown(relayAction);
+                noteFightAsked(getCachedGameState() ?? {});
                 const history = getGameEntryHistory();
                 const createdAt = new Date().toISOString();
                 const turnIndex = history.filter(e => e.role === 'gm').length + 1;

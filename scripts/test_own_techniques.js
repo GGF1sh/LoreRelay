@@ -8,8 +8,9 @@ const Module = require('node:module');
 
 const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'lr-tech-'));
 const anything = () => new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => '' : anything()), apply: () => anything(), construct: () => anything() });
+const settings = {};
 const known = {
-    workspace: { workspaceFolders: [{ uri: { fsPath: ws, toString: () => `file://${ws}` }, name: 'w', index: 0 }], isTrusted: true, getConfiguration: () => ({ get: (_k, d) => d, inspect: () => undefined, update: async () => {} }) },
+    workspace: { workspaceFolders: [{ uri: { fsPath: ws, toString: () => `file://${ws}` }, name: 'w', index: 0 }], isTrusted: true, getConfiguration: () => ({ get: (k, d) => settings[k] ?? d, inspect: () => undefined, update: async () => {} }) },
     env: { language: 'ja' }, extensions: { getExtension: () => undefined },
 };
 const vscode = new Proxy(known, { get: (t, k) => (k in t ? t[k] : anything()) });
@@ -100,6 +101,8 @@ const empty = { entries: [] };
     assert.deepEqual(T.reconcileNarrativeTechniques(s.narrativeTechniques, []).items.map(i => i.name), ['自作'], 'what was made on the screen stays');
 }
 
+// What a message names when it has no brackets. The host and the page must agree.
+const NAMED = [['松明の火を消す', undefined], ['火で攻める', undefined], ['「火」を使う', '火'], ['〔火〕 投げる', '火'], ['火球を投げる', '火球'], ['2. 火球で攻める', '火球'], ['火 球を投げる', '火球'], ['大火球を避ける', undefined], ['使用火球攻击', '火球'], ['(A-1)*で撃つ', '(A-1)*']];
 // ── Fights ──
 const on = { on: true, npcNames: { ren: 'レン', mina: 'ミナ' }, companions: {} };
 const QUOTE = '影の獣が牙をむいた', START = { foes: [{ name: '影の獣', size: 'strong' }], quote: QUOTE };
@@ -186,6 +189,24 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert(JSON.stringify(many.narrativeFight).length < 20000);
 }
 {
+    // A name inside another word, or inside a longer name, is not that name.
+    const LONG = { id: 'npc:rent', name: 'レン太郎' }, both = { ...on, npcNames: { ren: 'レン', rent: 'レン太郎' }, companions: { [REN.id]: 'レン', [LONG.id]: 'レン太郎' } };
+    let s = make(make(make(make(empty, '火'), '火球'), '(A-1)*'), '星読み', {}, false, { owner: REN });
+    s = { ...s, narrativeTechniques: T.applyTechniqueAction(s, { action: 'teach', id: 'tq-星読み', person: LONG }, false).doc };
+    s = turn(s, 1, 'x', START);
+    const used = (words) => { const o = F.readFightOrder(s, words, live(s), both); return [o.technique?.name, o.by?.name]; };
+    for (const [words, name] of NAMED) assert.equal(used(words)[0], name, words);
+    assert.deepEqual(used('レン太郎が星読みを放つ'), ['星読み', 'レン太郎']);
+    assert.deepEqual(used('レンが星読みを放つ'), ['星読み', 'レン']);
+    s.narrativeTechniques.items.find(i => i.name === '星読み').by.reverse();
+    assert.deepEqual(used('レンが星読みを放つ'), ['星読み', 'レン']);
+    assert.deepEqual(used('レン太郎が星読みを放つ'), ['星読み', 'レン太郎']);
+    for (const names of [['兵', '城門の兵'], ['城門の兵', '兵']]) {
+        const f = { id: 'f', turnId: 't-1', foes: names.map(name => ({ name, size: 'tough' })), turns: [] }, aim = words => names[F.resolveFightTurn(s, f, { words }, on).aim];
+        assert.deepEqual([aim('城門の兵を斬る'), aim('兵を斬る')], ['城門の兵', '兵']);
+    }
+}
+{
     // Lifted: one sweep fells everyone, and a horde is counted, not listed.
     const lifted = { ...on, limitsOff: true }, foes = [{ name: '兵の群れ', size: 'horde', count: 200 }, { name: '将', size: 'boss' }];
     let s = make(empty, '星落とし', { reach: 'group', free: { harm: 'fell', rest: 0, everyone: true, sure: true } }, true);
@@ -215,6 +236,53 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     const [weak, weakLen] = run('weak'), [boss, bossLen] = run('boss');
     assert(weak > .97 && weakLen < 2.5, `${weak} ${weakLen}`);
     assert(boss > .4 && boss < .7 && bossLen > 4 && bossLen < 9, `${boss} ${bossLen}`);
+}
+
+// ── The page: the button pressed goes out with a choice too, names are read as the host reads them, and a GM that cannot play fights is named ──
+{
+    const file = name => fs.readFileSync(path.join(__dirname, '../webview/modules', name), 'utf8');
+    const el = (tag = 'div', text = '', cls = '') => ({ tag, text, cls, kids: [], dataset: {}, attrs: {}, on: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...k) { this.kids.push(...k); }, appendChild(k) { this.kids.push(k); }, replaceChildren(...k) { this.kids = k; }, addEventListener(t, f) { this.on[t] = f; }, focus() {} });
+    const all = (e) => typeof e === 'string' ? [e] : [e.text, ...e.kids.flatMap(all)].filter(Boolean);
+    const ids = { 'chat-log': el(), 'fight-bar': el(), techniques: el() }, heard = [], sent = [], input = Object.assign(el(), { value: '' });
+    const page = {
+        T: key => key, vscode: { postMessage: m => sent.push(m) }, freeInput: input, sendFreeInput() {}, isInputLocked: () => false, resetUtteranceForm() {}, setTimeout, clearTimeout, console,
+        document: { getElementById: id => ids[id], querySelectorAll: () => [], createElement: tag => { const e = el(tag); Object.defineProperty(e, 'textContent', { set(v) { e.text = v; }, get: () => e.text }); return e; } },
+        optionsBar: Object.assign(el(), { innerHTML: '' }), pushOptimisticPlayerEntry: text => { page.shown = text; return 'user-1'; }, getAuthorsNote: () => '', clearAuthorsNote() {}, scrollToBottom() {}, saveState() {}, showGmLoading() {},
+        adventureUi: { node: (tag, text, cls) => el(tag, text, cls), button: (text, click) => Object.assign(el('button', text), { click }), openDialog: () => el() },
+        addEventListener: (type, f) => { if (type === 'message') heard.push(f); },
+    };
+    page.window = page;
+    require('node:vm').createContext(page);
+    require('node:vm').runInContext(file('82e-techniques.js'), page);
+    const start = file('10-game-state.js').indexOf('let lastOptions = [];'), code = file('10-game-state.js').slice(start), stop = code.search(/\r?\n}\r?\n/);
+    require('node:vm').runInContext(code.slice(0, stop + 3), page);
+    const button = (name, by = '') => ({ id: name, name, by, look: '', left: 0 });
+    const view = { type: 'techniquesView', on: true, items: [], offers: [], people: [], ended: [], fight: { id: 'f', round: 0, hero: 'fresh', foes: [], allies: [], buttons: [button('火'), button('火球'), button('一閃'), button('(A-1)*')] } };
+    const show = v => heard.forEach(f => f({ data: v })), press = name => ids['fight-bar'].kids[1].kids.find(b => b.text === name).click(), choose = () => page.optionsBar.kids.at(-1).on.click();
+    show(view);
+    page.renderOptions(['踏み込む']);
+    choose();
+    assert.deepEqual([sent.at(-1).text, page.shown], ['踏み込む', '1. 踏み込む']);
+    press('一閃');
+    page.renderOptions(['踏み込む']);
+    choose();
+    assert.deepEqual([sent.at(-1).type, sent.at(-1).text, page.shown], ['selectOption', '〔一閃〕 踏み込む', '〔一閃〕 踏み込む']);
+
+    let round = 0;
+    for (const [words, name] of NAMED.filter(([w]) => !w.startsWith('〔'))) {
+        show({ ...view, fight: { ...view.fight, round: ++round } });
+        input.value = words;
+        input.on.input();
+        assert.equal(/^〔(.*?)〕/.exec(page.withTechnique('x', 'public'))?.[1], name, `page: ${words}`);
+    }
+
+    const notice = 'webview.techniques.gmCannot', told = root => all(ids[root]).includes(notice);
+    show(view);
+    assert.deepEqual([told('techniques'), told('fight-bar')], [false, false]);
+    show({ ...view, gmCannot: true });
+    assert.deepEqual([told('techniques'), told('fight-bar')], [true, true]);
+    show({ ...view, on: false, fight: undefined, gmCannot: true });
+    assert.equal(told('techniques'), false, 'with the rule off, only that is said');
 }
 
 // ── Every ordinary technique is a legal ability for the battle engine ──
@@ -270,6 +338,45 @@ const answer = (turnId, playerAction, narration, extra = {}) => {
     assert.deepEqual(read().narrativeFight.fights[0].turns[0].after, expected);
     if (live(read())) { await press({ action: 'leave' }); assert.equal(live(read()), undefined); }
     assert.equal(techniquesView(ws).ended.length, 1);
+    // The reply is stored under the words and rules the GM was told, whatever is changed while it is written.
+    const change = (f) => { const now = read(); f(now); write('game_state.json', now); };
+    const begin = (n) => { ask('森へ'); answer(`t-b${n}`, '森へ', `${QUOTE}。`, { fight: START }); assert.ok(live(read()), 'a fight is open'); };
+    begin(1);
+    for (let i = 0; i < 6 && live(read()); i++) {
+        ask(`踏み込む${i}`);
+        const now = read(), told = F.resolveFightTurn(now, live(now), F.readFightOrder(now, '', live(now), on), on).after;
+        change(st => { st.entries.at(-1).content = `逃げる${i}`; });
+        rules({ talkFights: i % 2 === 0, techniqueLimitsOff: true });
+        answer(`t-e${i}`, `踏み込む${i}`, '刃が走る。');
+        assert.deepEqual(read().narrativeFight.fights.at(-1).turns.at(-1).after, told, `turn ${i}`);
+        assert.equal(read().entries.at(-2).content, `逃げる${i}`, 'the edit itself stays');
+        rules({ talkFights: true });
+    }
+    if (live(read())) await press({ action: 'leave' });
+    const HORDE = { ...START, foes: [{ name: '影の獣', size: 'horde', count: 200 }] };
+    ask('進む'); rules({ talkFights: true, techniqueLimitsOff: true });
+    answer('t-h', '進む', `${QUOTE}。`, { fight: HORDE });
+    assert.equal(live(read()).foes[0].size, 'strong', 'no horde: the GM was not told of any');
+    await press({ action: 'leave' });
+    // The next turn goes by the rules of its own time, and so does a turn whose prompt was not made here.
+    ask('進む'); answer('t-h2', '進む', `${QUOTE}。`, { fight: HORDE });
+    assert.equal(live(read()).foes[0].size, 'horde');
+    await press({ action: 'leave' });
+    rules({ talkFights: false });
+    change(st => st.entries.push({ id: 'u-hand', role: 'user', sender: 'P', content: '進む' }));
+    const count = read().narrativeFight.fights.length;
+    answer('t-h3', '進む', `${QUOTE}。`, { fight: START });
+    assert.equal(read().narrativeFight.fights.length, count);
+    rules({ talkFights: true });
+
+    // Which GMs are never told of a fight.
+    const { fightsReachGm } = require(path.join(out, 'talkFightHost.js'));
+    for (const p of ['ollama', 'koboldcpp', 'openrouter', 'command', 'clipboard']) assert.deepEqual([fightsReachGm(p, false), fightsReachGm(p, true)], [false, true], p);
+    for (const p of ['grok', 'grok-acp', 'vscode-lm', 'codex-app-server', 'claude-code-subscription', 'antigravity-cli', 'deepseek-api']) assert.equal(fightsReachGm(p, false), true, p);
+    settings['gmBridge.provider'] = 'ollama';
+    assert.equal(techniquesView(ws).gmCannot, true);
+    delete settings['gmBridge.provider'];
+    assert.equal(techniquesView(ws).gmCannot, undefined);
     fs.writeFileSync(path.join(ws, 'game_history.json'), '{broken');
     assert.ok(processTurnResult({ turnId: 't-9', playerAction: 'y', narration: '波返しを覚えた。', statePatch: [], technique: { name: '波返し', quote: '波返しを覚えた' } }));
     assert.equal(read().narrativeTechniques.offers.length, 0, 'an unreadable log costs the offer, not the turn');

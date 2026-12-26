@@ -2276,6 +2276,7 @@
   "webview.techniques.title": "Techniques",
   "webview.techniques.about": "Make techniques from your own words. In a fight they appear as buttons under the story.",
   "webview.techniques.fightsOff": "Fights in the conversation are off for this adventure. Turn them on in the settings to use techniques.",
+  "webview.techniques.gmCannot": "The current GM cannot be given the rules of a fight, so fights in the conversation do not work with it. To use them, choose another GM in the settings.",
   "webview.techniques.make": "Make a technique",
   "webview.techniques.edit": "Edit",
   "webview.techniques.save": "Save",

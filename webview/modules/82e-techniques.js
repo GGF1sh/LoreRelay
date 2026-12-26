@@ -8,6 +8,18 @@
     const L = (key, args) => T(['webview', 'techniques', key].join('.'), args);
     const send = (action, extra = {}) => vscode.postMessage({ type: 'techniques', action, ...extra });
     const loose = (text) => text.replace(/[\s「」『』"“”'‘’]/g, '');
+    const SCRIPTS = [/[ァ-ヺー]/, /[A-Za-z0-9\u00C0-\u024F]/], KANJI = /[\u3400-\u9fff々]/;
+    /** The same rule as saysTechnique in techniquesCore.ts, so the button lit is the one used. */
+    function says(words, name) {
+        const chars = [...loose(name)].map(c => c.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&'));
+        if (!chars.length) return false;
+        const scripts = /[ぁ-ん]/.test(words) ? [...SCRIPTS, KANJI] : SCRIPTS;
+        const joined = (a = '', b = '') => scripts.some(s => s.test(a) && s.test(b));
+        return [...words.matchAll(new RegExp(chars.join('[\\s「」『』"“”\'‘’]*'), 'gu'))].some((m) => {
+            const before = words[m.index - 1], after = words[m.index + m[0].length];
+            return chars.length === 1 ? /[「『"“'‘]/.test(before ?? '') && /[」』"”'’]/.test(after ?? '') : !joined(before, m[0][0]) && !joined(m[0][m[0].length - 1], after);
+        });
+    }
     const markOf = (b) => (b.by ? b.by + ': ' : '') + b.name;
 
     // ── The fight ──
@@ -26,7 +38,7 @@
         return b && b.left === 0 && (scope === 'public' || scope === 'covert') && !/^〔/.test(text) ? `〔${markOf(b)}〕${text ? ' ' + text : ''}` : text;
     };
     function named() {
-        const text = loose(freeInput.value), found = (view.fight?.buttons ?? []).filter(b => b.left === 0 && text.includes(loose(b.name)));
+        const found = (view.fight?.buttons ?? []).filter(b => b.left === 0 && says(freeInput.value, b.name));
         const best = found.sort((a, b) => b.name.length - a.name.length)[0];
         return best ? markOf(best) : '';
     }
@@ -50,7 +62,7 @@
         more.append(node('small', f.buttons.length ? L('hint') : L('hintNone')),
             button(L('skip'), () => { if (isInputLocked()) return; chosen = ''; resetUtteranceForm(); const words = freeInput.value.trim(); freeInput.value = `〔⏩ ${L('skip')}〕${words ? ' ' + words : ''}`; sendFreeInput(); }),
             button(L('leave'), () => send('leave')));
-        root.replaceChildren(sides, row, more);
+        root.replaceChildren(sides, row, more, ...(view.gmCannot ? [node('p', L('gmCannot'), 'fight-cannot')] : []));
     }
     function drawEnds() {
         const log = document.getElementById('chat-log'), low = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -98,7 +110,7 @@
         box.type = 'checkbox'; box.checked = view.limitsOff === true; box.id = 'technique-limits-off'; box.onchange = () => send('limits', { off: box.checked });
         limits.append(box, node('span', L('limitsOff')), node('small', L('limitsOffDesc')));
         const status = node('p', '', 'technique-status'); status.id = 'technique-status'; status.setAttribute('role', 'status');
-        root.replaceChildren(title, view.on ? '' : node('p', L('fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
+        root.replaceChildren(title, view.on ? view.gmCannot ? node('p', L('gmCannot'), 'inline-help') : '' : node('p', L('fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
         const mine = view.items.filter(known), others = view.items.filter(i => !known(i));
         if (!view.items.length) root.append(node('p', L('empty'), 'empty-text'));
         root.append(...mine.map(card));
@@ -183,7 +195,7 @@
             else { const s = document.getElementById('technique-status'); if (s) s.textContent = msg.error; window.showNarrativeStatus?.(msg.error); }
             if (msg.action === 'limits') drawList();
         }
-        if (msg.type === 'gameStateUpdate' || msg.type === 'gameRules') { clearTimeout(timer); timer = setTimeout(() => send('view'), 150); }
+        if (msg.type === 'gameStateUpdate' || msg.type === 'gameRules' || msg.type === 'gmStatus') { clearTimeout(timer); timer = setTimeout(() => send('view'), 150); }
         if (msg.type === 'localeBundle') setTimeout(redraw, 0);
     });
     window.addEventListener('DOMContentLoaded', () => send('view'));

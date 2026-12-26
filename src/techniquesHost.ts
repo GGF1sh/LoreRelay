@@ -1,7 +1,8 @@
+import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { getWorkspacePath } from './workspacePaths';
+import { getGmProvider, getWorkspacePath } from './workspacePaths';
 import { commitGameState } from './stateManager';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { saveGameRules } from './gameRules';
@@ -10,7 +11,7 @@ import { getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGu
 import { narrativeEntries } from './narrativeMemoryCore';
 import { knownPeople, type PersonRef } from './narrativePeopleCore';
 import { peopleContext } from './narrativePeopleHost';
-import { fightContext } from './talkFightHost';
+import { fightContext, fightsReachGm } from './talkFightHost';
 import { askGmOnce, LANGUAGE_NAMES } from './gmOneShot';
 import { takeGmFailure } from './gmStatus';
 import { getConfiguredLocale, t } from './i18n';
@@ -33,7 +34,7 @@ export function techniquesView(workspace: string): Record<string, unknown> {
     const fight = ctx.on ? openFight({ version: 1, fights }) : undefined, now = fight && fightNow(fight);
     const button = (item: Technique, by: PersonRef) => ({ id: item.id, name: item.name, by: by.id === HERO.id ? '' : by.name, look: item.look, left: restLeft(now!, item, by.id) });
     return {
-        type: 'techniquesView', on: ctx.on, limitsOff, people, offers: doc.offers.filter(o => !o.declined),
+        type: 'techniquesView', on: ctx.on, limitsOff, ...(fightsReachGm(getGmProvider(), vscode.workspace.getConfiguration('textAdventure').get<boolean>('antigravityRelay.enabled', false)) ? {} : { gmCannot: true }), people, offers: doc.offers.filter(o => !o.declined),
         items: doc.items.map((i) => {
             const force = techniqueForce(i, fight ? fight.limitsOff === true : limitsOff);
             // Infinity does not survive a message.

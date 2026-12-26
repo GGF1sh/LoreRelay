@@ -2276,6 +2276,7 @@
   "webview.techniques.title": "技",
   "webview.techniques.about": "言葉で技を作れます。戦いになると、本文の下にボタンで並びます。",
   "webview.techniques.fightsOff": "この冒険では「会話の中の戦い」が切れています。設定で入れると、戦いで技を使えます。",
+  "webview.techniques.gmCannot": "今のGMには戦いの決まりを渡せないので、「会話の中の戦い」は使えません。使うには、設定で別のGMを選んでください。",
   "webview.techniques.make": "技を作る",
   "webview.techniques.edit": "直す",
   "webview.techniques.save": "保存",

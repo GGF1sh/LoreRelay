@@ -9736,13 +9736,17 @@ function renderWorldView(msg) {
     const genImageBtn = document.getElementById('world-gen-image-btn');
 
     if (titleEl) { titleEl.textContent = msg.worldName || ''; }
-    if (themeEl) { themeEl.textContent = msg.theme ? `[${msg.theme}]` : ''; }
+    if (themeEl) {
+        const themeKey = `webview.theme.${msg.theme}`;
+        const themeName = T(themeKey) === themeKey ? msg.theme : T(themeKey);
+        themeEl.textContent = msg.theme && msg.theme !== 'default' ? `[${themeName}]` : '';
+    }
     window.currentWorldTheme = msg.theme || undefined;
     if (statsEl) {
         const turnStr = msg.simEnabled && msg.worldTurn !== null
-            ? ` · Turn ${msg.worldTurn}`
+            ? ` · ${T('webview.world.turn', { turn: msg.worldTurn })}`
             : '';
-        statsEl.textContent = `${msg.regionCount ?? 0} regions · ${msg.locationCount ?? 0} locations${turnStr}`;
+        statsEl.textContent = T('webview.world.stats', { regions: msg.regionCount ?? 0, places: msg.locationCount ?? 0 }) + turnStr;
     }
 
     currentWorldLocationId = msg.currentLocationId;
@@ -11569,21 +11573,21 @@ function renderNpcsAtLocation(npcs, currentLocationId) {
 
         const moodEl = document.createElement('div');
         moodEl.className = 'world-npc-mood';
-        moodEl.textContent = npc.mood;
+        moodEl.textContent = npc.mood ? T(`webview.world.npcMood.${npc.mood}`) : '';
         info.appendChild(moodEl);
 
         if (npc.urgentNeedCount > 0) {
             const needEl = document.createElement('div');
             needEl.className = 'world-npc-needs';
-            needEl.textContent = `⚠ ${npc.urgentNeedCount} urgent`;
+            needEl.textContent = T('webview.world.npcUrgent', { count: npc.urgentNeedCount });
             info.appendChild(needEl);
         }
 
         // "Set Portrait" — picks image via extension QuickPick
         const setBtn = document.createElement('button');
         setBtn.className = 'world-npc-portrait-btn';
-        setBtn.textContent = npc.hasPortrait ? '🖼 Change' : '🖼 Set Portrait';
-        setBtn.title = 'Choose a gallery image to use as this NPC\'s portrait';
+        setBtn.textContent = T(npc.hasPortrait ? 'webview.world.npcPortraitChange' : 'webview.world.npcPortraitSet');
+        setBtn.title = T('webview.world.npcPortraitTitle');
         setBtn.addEventListener('click', () => {
             vscode.postMessage({ type: 'requestNpcPortraitLink', npcId: npc.id });
         });
@@ -11652,8 +11656,8 @@ function renderGlobalEvents(events, simEnabled) {
             border-radius: 2px;
             font-size: 0.82em;
         `;
-        const remaining = ev.turnsRemaining !== undefined ? ` (${ev.turnsRemaining} turns)` : '';
-        badge.innerHTML = `<span style="opacity:0.6;font-size:0.85em;">[${escapeHtml(ev.severity)}]</span> ${escapeHtml(ev.description)}<span style="opacity:0.5;">${escapeHtml(remaining)}</span>`;
+        const remaining = ev.turnsRemaining !== undefined ? ` ${T('webview.world.eventTurnsLeft', { count: ev.turnsRemaining })}` : '';
+        badge.innerHTML = `<span style="opacity:0.6;font-size:0.85em;">[${escapeHtml(SEVERITY_COLOR[ev.severity] ? T(`webview.world.eventSeverity.${ev.severity}`) : ev.severity)}]</span> ${escapeHtml(ev.description)}<span style="opacity:0.5;">${escapeHtml(remaining)}</span>`;
         section.appendChild(badge);
     }
 }

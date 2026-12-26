@@ -171,7 +171,9 @@ const payload = {
 };
 if (resultFile) {
   fs.mkdirSync(path.dirname(resultFile), { recursive: true });
-  fs.writeFileSync(resultFile, JSON.stringify(payload), 'utf8');
+  // The parent reads this as soon as it exists, so it must appear complete.
+  fs.writeFileSync(resultFile + '.tmp', JSON.stringify(payload), 'utf8');
+  fs.renameSync(resultFile + '.tmp', resultFile);
 }
 if (!result && releaseFile) {
   const deadline = Date.now() + 15000;

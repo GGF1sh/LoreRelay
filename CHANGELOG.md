@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-26
+
+Fixes for the world map. Saves and settings are read as they are.
+
 ### Fixed
 - The roads of a newly made world no longer form a large ring around an empty middle. The number of roads is the same, and every region can still be reached. Worlds already made are not changed; a world number may give some different roads than in 2.0.0.
 - The sample 地下の聖堂 opens with its map again: the pack now turns the world map on.
@@ -17,7 +21,7 @@
 - An adventure in a newly made world begins at a place on its map. Before, the GM could invent a town that was not there, and the map stayed black. The samples 地下の聖堂 and Scrapbound Settlement also begin on their maps.
 - Before the first place is known, the map says so in one line.
 - The diagram no longer gives away which faction holds a place you have not found, or how many live there.
-- The scene picture button on the map is in the language of the screen.
+- Words left in English on the map panel (the scene picture button, the count of regions and places, the turn, the mood and portrait of the people here, events) are in the language of the screen.
 
 ## [2.0.0] - 2026-12-26
 

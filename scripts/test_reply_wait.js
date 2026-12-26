@@ -87,6 +87,8 @@ for (const type of read('src/replyWait.ts').match(/LOSES_THE_REPLY = new Set\(\[
     const host = read('src/extension.ts');
     assert.match(host, /async function dispatchGateCheckedWebviewMessage\(message: WebviewMessage\): Promise<void> \{\s*if \(losesTheReply\(message\.type\)\) \{ refuseWhileWriting\(message\.type\); return; \}/);
     assert.match(host, /type: 'replyWait', waiting: replyWaiting\(\)/);
+    // A battle that ends by itself writes the save too. Only the command, turned down during a wait, may do so directly.
+    assert.match(host, /lifecycle === 'receipt_pending'\) \{[^}]*?whenReplyIsIn\(\(\) => \{\s*try \{\s*applyAllPendingCombatOutcomes\(ws\)/);
 
     // ── The page ──
     const node = () => ({ classList: { set: new Set(), toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } }, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, append() {}, textContent: '', hidden: true });

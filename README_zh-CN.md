@@ -9,156 +9,113 @@
 
 这是一个运行在 VS Code 中、仍在开发的开源作品。你可以选择支持的 AI 来担任 GM，同时把角色、世界设定和冒险记录保存在自己的电脑上。
 
-[能怎么玩？](#onboarding) · [开始第一场冒险](#how-to-play) · [看看更多画面](#screenshots) · [可用 AI 与费用](#ai-connections) · [安装](#setup)
+[开始第一场冒险](#how-to-play) · [画面怎么看](#screenshots) · [能怎么玩？](#onboarding) · [可用 AI 与费用](#ai-connections) · [安装](#setup)
 
-<p align="center"><a href="docs/assets/gameplay-v1.89.3/south-map.png"><img src="docs/assets/gameplay-v1.89.3/south-map.png" width="840" alt="交易世界中的南港，画面显示地图、当前位置与交易状态。" /></a></p>
+<p align="center"><a href="docs/assets/screen-2.0/zh-CN/story.png"><img src="docs/assets/screen-2.0/zh-CN/story.png" width="840" alt="故事画面：中间是正文，下面是对回复的操作、行动建议和输入框，右侧是“现在”“人物”“地图”“回忆”按钮。" /></a></p>
 
-<p align="center"><sub>在地图上选择目的地，前往港口交易，保存世界，下次再从同一段旅程继续。</sub></p>
+<p align="center"><sub>打开后，主角就是故事。点一条建议，或写下自己的话发送。（内置样例“港口之谜”的开头）</sub></p>
 
-**对话会继续，世界状态也会留下。** LoreRelay 把 AI GM 的故事与地图、交易、任务、物品和存档连接起来。AI 可以自由描写和提出可能性，而当前位置、资金等游戏事实由 LoreRelay 管理。遇到不合适的描写，可以编辑消息或向 GM 补充指示；需要长期保留的设定可以固定到 Lorebook。Undo 用于回退对话，需要恢复整个游戏时则使用 checkpoint。
-
-| 结束交易，迎接下一天 | 留下旅途中的风景 |
-| :---: | :---: |
-| <a href="docs/assets/gameplay-v1.89.3/trade-return.png"><img src="docs/assets/gameplay-v1.89.3/trade-return.png" width="390" alt="完成交易并返回后的游戏画面，可继续进行交易或结束一天。" /></a> | <a href="docs/assets/gameplay-v1.89.3/south-port.png"><img src="docs/assets/gameplay-v1.89.3/south-port.png" width="390" alt="同一段旅程中，用 ComfyUI 绘制的南港参考插图。" /></a> |
-
-<p align="center"><sub>左图是交易后的游戏画面，右图是同一旅途中可选的 ComfyUI 地点图片。图像生成不是必需功能，不生成图片也可以完整游玩。</sub></p>
-
-**[▶ 用 75 秒看一段冒险](docs/PUBLIC_LAUNCH_MEDIA.md)** — 和 GM 对话 → 在市场购买 → 重新打开面板继续游玩。视频在示例世界中录制，并缩短了等待时间。
-
-<a id="onboarding"></a>
-
-## 下一步，用你自己的话说出来
-
-“去港口打听消息。”“调查遗迹。”“今天先回城。”你可以选择系统给出的行动，也可以直接写下自己真正想做的事。
-
-**阅读场景 → 行动 → 看 GM 的描写与已经确定的结果 → 决定下一步。**
-
-想聊天时，就把注意力放在人物之间的交流上。想冒险时，就打开地图或追踪任务。世界启用了交易时，可以看着资金和载重决定要买什么。阅读故事和做游戏里的判断，可以按自己的节奏来回切换。
-
-### 可以追查谜团，也可以靠从废墟带回来的东西生活
-
-不必一开始就把整个世界设定写完。内置场景提供了几种不同的入口。
-
-| 今晚想玩什么？ | 场景 |
-| --- | --- |
-| **雾港里的谜团。** 从人物对话与调查开始，一步步追进故事深处。 | `harbor-mist` |
-| **地下迷宫探索。** 看着地图，踏进还没有去过的地方。 | `lost-catacombs` |
-| **末日后的拾荒生活。** 探索废墟，把找到的物资带回去，再在据点与交易网络中生活。 | `scrapbound-settlement` |
-| **赛博朋克故事。** 在霓虹照亮的世界里进行角色扮演。 | `neon-rain` |
-| **以经商为主轴的旅程。** 走访市场，在价格、库存和载重之间做交易选择。 | `trade-routes` |
-
-想自己搭舞台，可以在 Start Hub 选择“开始建立世界”，设置世界类型、规模和连接密度，预览后选择“使用此世界”。也可以带入已有的角色和世界设定。也支持 SillyTavern 角色卡与 Lorebook。
-
-### 想和一个角色慢慢聊，还是走进整个世界？
-
-| 你想怎么玩 | 模式 |
-| --- | --- |
-| **和喜欢的角色好好聊。** 从一对一对话和角色扮演开始。 | **Parlor** |
-| **以这个世界居民的身份交谈。** 让世界设定成为背景，与其中的人物互动。 | **In-World** |
-| **和伙伴旅行，在探索中经营生活。** 使用任务、资源、交易，以及你启用的其他系统。 | **Campaign** |
-
-不需要一开始就把所有系统都打开。世界推进方式也可以从**安稳生活、持续变化的世界、具有挑战性的经营**开始，再分别调整经济、食物需求、冲突和关系推进。交易、据点与世界模拟中包含实验性功能，可用范围会随场景与设置而变化。[各功能状态](docs/FEATURE_MATRIX.md)
-
-### 把喜欢的场景留成旅途中的一张图
-
-如果读到的风景、或某段让你想记住的对话值得画下来，就打开 **“Illustrate this scene / 将这个场景画出来”**。编辑画面指示，把提示词复制到 ChatGPT、Gemini、Grok 或其他图像工具，再把生成结果带回 LoreRelay。喜欢的图片可以设为该回合的插图或当前背景。
-
-提示词生成与图片导入不需要额外的 AI 连接或 API Key。实际生成条件与使用额度取决于你使用的外部服务。ComfyUI 自动生成仍是另一项可选功能。[场景图像化指南](docs/VISUAL_COMPOSER_V1.md)
-
-下一次继续冒险时，从保存下来的世界接着玩。也可以回看对话记录、Lorebook 与 Chronicle，或者把旅程导出为 Markdown / HTML 回放。
+**对话会继续，世界状态也会留下。** LoreRelay 把 AI GM 的故事与地图、交易、任务、物品和存档连接起来。AI 可以自由描写和提出建议，而资金、当前位置等游戏事实由 LoreRelay 管理。
 
 <a id="how-to-play"></a>
 
 ## 开始第一场冒险
 
-1. **准备游玩环境。** 完成[安装](#setup)，然后打开一个专门用于游玩的文件夹。要体验最新功能，请从当前源码启动。
-2. **选择 GM。** 从命令面板打开 `LoreRelay: AI Connections`（日文 UI 为 `LoreRelay: AI接続`），完成所需连接的登录和设置。[不同连接与费用](#ai-connections)
-3. **选择舞台和角色。** 运行 `LoreRelay: Open Game UI` → Start Hub →“开始建立世界”，进入世界生成设置，预览后选择“使用此世界”。采用世界后，通过“创建主角”建立主角，或选择已有角色。也可以使用“其他开始方式”→“新建主角”。演示列表或 `LoreRelay: Load Scenario Pack` 提供内置场景。已有存档则选择 Continue。
-4. **发出第一句话。** 选择行动或直接输入自己的做法，然后确认 GM 的描写和已经确定的结果。启用 Commerce 的世界里，可以从统一的 Actions 入口进行交易、市场移动和结束一天。
+1. **[安装](#setup)后，在 VS Code 中打开一个用来游玩的空文件夹。**
+2. **在命令面板（`Ctrl+Shift+P`）运行 `LoreRelay: Open Game UI`。** 会出现起始画面。
+3. **点起始画面下方的“选择 GM”**，决定由哪个 AI 主持游戏。部分选项需要先装好该 AI 的官方应用并登录。[不同连接与费用](#ai-connections)
+4. **点“试玩样例”。** 一段港口小镇的小谜团就开始了。点一条建议，或在下方输入框里写好后发送。
 
-即使还没有连接 AI，也可以先显示场景的开场界面。要让 GM 继续推动故事，则需要先完成连接准备。不清楚设置方式时，请参阅 [AI Connections](docs/AI_CONNECTIONS.md)。
+开场文字随样例附带，连接 AI 之前也能阅读。要让故事继续，需要先连接 GM。下次打开时，点起始画面的“继续读”即可回到之前的冒险。
 
-### 之前在 1.89.2 中验证的图片与航线
-
-使用同一个航线演示世界和主角 Haruka，在隔离的 1.89.2 扩展 Host 与实际 Webview 中确认。场景、角色和地图由本地 ComfyUI 生成。开场文字是固定的验证素材，并非与 AI GM 的真实对话或人类游玩录像。 [设置、实测和验证范围](docs/COMFYUI_LOCAL_PLAYCHECK.md)
-
-| 场景插图 | 角色立绘 |
-| :---: | :---: |
-| ![真实Webview中的场景图](docs/assets/connection-playcheck-v1.89.2/scene.png) | ![真实Webview中的Haruka立绘](docs/assets/connection-playcheck-v1.89.2/character.png) |
-
-![同一世界的地图、地点与航线](docs/assets/connection-playcheck-v1.89.2/map.png)
-
-这张地图用于确认生成、导入和显示流程。河流与海岸的描绘仍不充分，不能作为准确还原地形的验证案例。地点和航线以叠加的游戏数据为准。
+<p align="center"><a href="docs/assets/screen-2.0/zh-CN/start.png"><img src="docs/assets/screen-2.0/zh-CN/start.png" width="620" alt="起始画面：试玩样例、开始新的冒险、和角色聊天、查看更多样例，以及选择 GM。" /></a></p>
 
 <a id="screenshots"></a>
 
-## 冒险继续下去，还会看到这些
+## 画面怎么看
 
-下面是一些能够扩展玩法的功能画廊。地图 UI、物流、场景图片、伙伴、Lorebook 和战斗部分使用了较早的展示截图，因此布局可能与当前版本不同。点击图片可放大。
+| 位置 | 能做什么 |
+| --- | --- |
+| 最上面一行 | 现在的地点和时间 |
+| 右侧**现在** | 物品、身体状况、目标。也可以在这里保存 |
+| 右侧**人物** | 见过的人、主角和伙伴 |
+| 右侧**地图** | 世界地图。用到交易或势力的冒险才会显示相应内容 |
+| 右侧**回忆** | 陈列架、故事梗概、世界线、回到保存处 |
+| 最新回复下方 | **撤回**·**重写**·**从这里开始另一个故事**·**留存**·**画成图** |
+| 输入框 | 左边选择说给谁（对大家说／内心／耳语）。**＋**里有作者备注、骰子与计算器等 |
+| 右下的**外观**和**设置** | 切换配色与字体，以及各项设置 |
 
-### 有时沉浸于故事，有时俯瞰整个世界
+这场冒险用不到的内容不会显示。画面宽度小于 720px 时，右侧按钮会移到下方。
 
-想读故事时用**故事显示**，想看资源与地图时用**管理显示**，想欣赏背景和立绘时用**演出显示**。这些只改变呈现方式，不改变玩法模式与世界规则。即使完全不用图片也能玩。
-
-| 在明亮界面中跟进对话 | 在沉静界面中阅读故事 |
+| 打开“现在”时 | 换成“书页”外观时 |
 | :---: | :---: |
-| <a href="docs/assets/readme-light-v1.85.2.png"><img src="docs/assets/readme-light-v1.85.2.png" width="390" alt="浅色主题的实际 Webview：显示市场对话、行动建议和自由输入。" /></a> | <a href="docs/assets/readme-story-v1.85.2.png"><img src="docs/assets/readme-story-v1.85.2.png" width="390" alt="深色故事显示：同时展示市场对话和下一步行动。" /></a> |
+| <a href="docs/assets/screen-2.0/zh-CN/now.png"><img src="docs/assets/screen-2.0/zh-CN/now.png" width="390" alt="右侧打开“现在”栏，显示地点、时间、资金、状态和目标。" /></a> | <a href="docs/assets/screen-2.0/zh-CN/book.png"><img src="docs/assets/screen-2.0/zh-CN/book.png" width="390" alt="以纸张般的浅色和衬线字体显示同一段故事。" /></a> |
 
-<p align="center"><sub>1.85.2 中显示同一段已保存的示例对话。更换主题不会改变对话内容。</sub></p>
+<p align="center"><sub>外观有两种：“夜之港”（深色）和“书页”（纸色与衬线字体）。随时可以切换，下次打开也会记住。</sub></p>
 
-### 打开地图，就会有想去的地方
+<a id="onboarding"></a>
 
-平原尽头的城镇、穿过森林的道路、还没调查过的遗迹。生成的地图背景上可以叠加地点与未探索区域，让你打开目的地信息，再决定下一趟旅程去哪里。
+## 下一步，用你自己的话说出来
 
-<p align="center"><a href="docs/assets/worldmap-showcase-fixture/world_map.png"><img src="docs/assets/worldmap-showcase-fixture/world_map.png" width="760" alt="根据 World Forge 区域布局生成的地图背景：绿色平原、森林、道路和中央城镇。" /></a></p>
+“去港口打听消息。”“调查遗迹。”“今天先回城。”你可以选择建议的行动，也可以直接写下自己想做的事。
 
-<p align="center"><sub>内置的 ComfyUI 地图背景示例。地点、迷雾与交易路线会在游戏画面中作为独立图层叠加。</sub></p>
+**阅读场景 → 行动 → 看 GM 的描写与结果 → 决定下一步。**
 
-| 在地图上寻找下一站 | 打开遗迹信息，考虑出发前的准备 |
-| :---: | :---: |
-| <a href="docs/assets/screenshot-world-map.png"><img src="docs/assets/screenshot-world-map.png" width="390" alt="World Map：在生成地图上显示区域名、地点、势力范围和未探索区域。" /></a> | <a href="docs/assets/screenshot-world-map-detail.png"><img src="docs/assets/screenshot-world-map-detail.png" width="390" alt="在地图中选中遗迹，查看危险度、区域信息、移动和调查操作。" /></a> |
+想看看别的选择？“从这里开始另一个故事”会在保留现在这条故事的同时开启另一条，随时可以回来。
 
-### 卖掉带回来的东西，为下一趟旅程做准备
+### 起始画面能做什么
 
-有了物资之后，就要决定什么卖掉、什么留下。市场会在交易前显示价格、库存、资金和载重。探索并不只是抵达终点——带回来的东西也会影响之后的生活与下一趟旅程。
+| 点这里 | 内容 |
+| --- | --- |
+| **开始新的冒险** | 四种方式：**用一句话说明**、**回答问题**、**从地图创建**、**从角色卡开始** |
+| **和角色聊天** | **一对一聊天**（没有规则和地图）、**在世界中聊天**（作为世界里的居民） |
+| **查看更多样例** | **港口之谜**（对话与调查）、**商人的一天**（买卖与旅行）、**地下圣堂**（探索）、**废墟生活**（搜集与鉴定） |
 
-<p align="center"><a href="docs/assets/public-launch-v1.85.3/trade-committed.jpg"><img src="docs/assets/public-launch-v1.85.3/trade-committed.jpg" width="480" alt="完成购买后的 Action Hub：小麦 1、资金 11、市场库存 49。" /></a></p>
+第一次打开时，大的“试玩样例”按钮会直接开始“港口之谜”。“查看更多样例”里还有面向创作者的试验场。赛博朋克的 `neon-rain` 等其他内置场景，可以用命令 `LoreRelay: 加载场景包` 载入。也支持 SillyTavern 角色卡与 Lorebook。
 
-<p align="center"><sub>1.85.3 中实际完成一次购买后的结果：资金 20→11，小麦 0→1。界面会显示买了什么、花了多少钱。</sub></p>
+### 从地图创建世界
 
-如果想更偏经营一些，可以打开物流网络，把市场、聚落与设施连接起来。领地、行会、车辆据点等系统也作为可选的实验功能存在。如果你只想聊天，这些都不必启用。
+选择世界类型和玩法，点“查看地图”就能看到生成的世界。满意的话点“使用此世界”。在你决定之前，现在的冒险不会改变。
 
-<p align="center"><a href="docs/assets/screenshot-logistics.png"><img src="docs/assets/screenshot-logistics.png" width="900" alt="物流网络：显示港口、市场、聚落与设施之间的交易路线、流量和状态筛选。" /></a></p>
+<p align="center"><a href="docs/assets/screen-2.0/zh-CN/genesis.png"><img src="docs/assets/screen-2.0/zh-CN/genesis.png" width="620" alt="生成世界的预览：区域与道路、区域内的地点、势力与数量。" /></a></p>
 
-<p align="center"><sub>俯瞰地点之间连接关系的物流画面。这是较早的功能展示图，显示的是当前状态预览。</sub></p>
+### 做买卖
 
-### 留下风景，也和伙伴多聊一会儿
+可以交易的冒险中，建议行动最前面的“交易与旅行”会让你在成交前确认价格、库存、资金和载重。移动和结束一天也在这里。这些操作不会向 GM（AI）发送内容。
 
-地下回廊里的灯光、旅途中看见的远景。给场景配上图片，也会让人更想回头翻看曾经的对话。下面是现有 ComfyUI 联动生成的场景图片示例。
+<p align="center"><a href="docs/assets/screen-2.0/zh-CN/trade.png"><img src="docs/assets/screen-2.0/zh-CN/trade.png" width="620" alt="“交易与旅行”画面：购买小麦前显示预计总价、资金和载重。" /></a></p>
 
-<p align="center"><a href="docs/assets/screenshot-comfyui.png"><img src="docs/assets/screenshot-comfyui.png" width="620" alt="冒险日志中的 ComfyUI 生成图：灯笼照亮石砌地下回廊。" /></a></p>
+世界推进方式可选**安稳的生活、变化的世界、艰难的经营**。交易、据点与世界模拟中包含实验性功能，可用范围随场景与设置而变化。[各功能状态](docs/FEATURE_MATRIX.md)
 
-伙伴对话中，可以调整谁更常说话，以及人物之间的关系。角色和世界设定可以整理到 Lorebook。场景图、立绘、BGM／音效、TTS 也都只需要在你想用时添加。图像与音频等外部工具、模型需要另外准备。
+## 更多乐趣
 
-| 想多听谁说一些？ | 把人物与世界设定放在手边 |
-| :---: | :---: |
-| <a href="docs/assets/screenshot-party-director.png"><img src="docs/assets/screenshot-party-director.png" width="390" alt="Party Director 伙伴卡：可调整发言频率、静音、强制发言和人物关系。" /></a> | <a href="docs/assets/screenshot-lorebook.png"><img src="docs/assets/screenshot-lorebook.png" width="390" alt="Lorebook 设置列表：人物、势力与领地条目可启用或固定。" /></a> |
+### 从河到海，选择适合船只的航路
 
-<p align="center"><a href="docs/assets/hero-ui.jpg"><img src="docs/assets/hero-ui.jpg" width="840" alt="气氛概念图：在灯火温暖的酒馆里，与 AI GM 开始一场冒险。" /></a></p>
+新建的地表世界会生成水系。放大后能看到支流、只有小船能通过的河、吃水浅就能通行的大河，以及限制船高的桥。在航路与渡河部分可以比较安全的绕行和危险的近路，出发前还能确认船体 HP 的变化。[用法、演示与验证范围](docs/WATER_NAVIGATION.md)
 
-<p align="center"><sub>表现冒险氛围的概念插图，并非实际操作画面。 <a href="docs/assets/README.md">图片来源</a></sub></p>
+### 把自己做的地图当作舞台
+
+导入用 ChatGPT 等制作的地图，叠加地名、地点和当前位置。图钉和地名可以拖动对齐。[插画地图的用法](docs/ILLUSTRATED_MAPS.md)
+
+<p align="center"><a href="docs/assets/illustrated-map-v1/map-with-player-marker.png"><img src="docs/assets/illustrated-map-v1/map-with-player-marker.png" width="840" alt="在 ChatGPT 生成的插画地图上叠加区域名、地点图钉和金色主角标记。" /></a></p>
+
+<p align="center"><sub>仅由地图显示组件绘制的确认图，并非完整游戏画面。</sub></p>
+
+### 把喜欢的场景画成图
+
+点回复下方的**画成图**，整理想画的内容，复制到 ChatGPT、Gemini、Grok 等，再把生成的图片带回 LoreRelay。生成提示词和导入图片不需要额外的 AI 连接或 API Key；外部服务的使用条件以该服务为准。ComfyUI 自动生成是另一项可选功能，不用图片也能玩。[场景图像化指南](docs/VISUAL_COMPOSER_V1.md) · [据点与车辆图片](docs/STRUCTURE_ART.md)
+
+据点的墙、门和设施位置也可以用简易 3D 立体模型查看。下图是用专门的样例和正式显示数据绘制的画面，并非游玩记录。[范围与限制](docs/THREE_WORLD_DIORAMA_DEMO.md)
+
+![三个世界的据点立体模型：墙、入口、设施与水源](docs/assets/three-world-diorama/overview.png)
 
 <a id="combat"></a>
 
 ### 安排队伍如何行动（实验中）
 
-战斗模拟器与 Battle View 可以查看我方／敌方 HP、Gambit、移动命令与战斗日志。这是一项独立于对话和经营循环之外、用于尝试战斗玩法的实验功能。
+战斗模拟器与 Battle View 可以查看我方／敌方 HP、Gambit、移动命令与战斗日志。**目前战斗需要从命令启动。** GM 还不会从剧情自动切入战斗。[功能状态](docs/FEATURE_MATRIX.md) · [战斗设计与限制](docs/COMBAT_SYSTEM_DESIGN.md)
 
-<p align="center"><a href="docs/assets/screenshot-battle-view.png"><img src="docs/assets/screenshot-battle-view.png" width="900" alt="Battle View：显示我方与敌方 HP、Gambit、移动命令和战斗日志。" /></a></p>
-
-**目前战斗需要从命令启动。** 尚未提供由 GM 从剧情自动切入战斗的流程，也没有直接控制单一角色的操作 UI。[功能状态](docs/FEATURE_MATRIX.md) · [战斗设计与限制](docs/COMBAT_SYSTEM_DESIGN.md)
-
-还可以通过局域网 **Remote Play** 加入或旁观。它并不是以直接暴露到公网为前提设计的功能。
+还可以通过局域网 **Remote Play** 加入或旁观。它并不是以直接公开到互联网为前提设计的功能。
 
 <a id="ai-connections"></a>
 
@@ -178,9 +135,9 @@ LoreRelay 的 GM 可以来自支持的订阅制官方客户端、按量计费 AP
 
 验证范围是 **2026-09-08 时的 1.85.2**。前三种连接均在隔离的真实 Host／Webview 中，分别完成了 Campaign 与纯对话模式各 3 回合以及停止用例。这并不保证所有模型与环境都能得到同样结果。[已测试模型、客户端版本与连接步骤](docs/AI_CONNECTIONS.md)
 
-在连接菜单中，Codex／Claude Code 选择“GMとして使う”，Google／Grok 选择“Antigravity CLI — GM”／“Grok Build — GM”。完成官方登录与发送同意后再设置模型。能够取得候选模型列表的连接会提供选择器，必要时也可以手动输入。
+**在起始画面点“选择 GM”来决定 GM。** 列表中有 ChatGPT、Claude、Gemini、Grok、DeepSeek、VS Code 的 AI、复制粘贴和其他。之后可以在“设置”的“GM连接”中更改。使用官方应用的连接需要先登录。
 
-现有的 **VS Code LM、Ollama、KoboldCPP、OpenRouter、剪贴板／手动联动**也仍然可用。VS Code LM 只能使用 VS Code 模型 API 暴露的模型。LoreRelay 不会把普通 Web 聊天订阅转换成 API Key。[旧版 Bridge 设置](GM_BRIDGE_PRESETS.md)
+**VS Code 的 AI**（VS Code LM）只能使用 VS Code 公开的模型。**复制粘贴**会复制要发送的文字，由你自己与 AI 往返传递。Ollama、KoboldCPP、OpenRouter 从**其他**进入设置。LoreRelay 不会把普通 Web 聊天订阅转换成 API Key。[旧版 Bridge 设置](GM_BRIDGE_PRESETS.md)
 
 <details>
 <summary>会把什么发送给 AI，以及游戏结果如何确定并保存</summary>
@@ -250,7 +207,7 @@ AI 连接验证只说明在有限的测试场景中真实服务确实工作过�
 
 用户已报告在真实设备上完成一次 Scene Composer V1 完整往返：生成场景提示词 → 用外部 AI 生成图片 → 导入 LoreRelay → 采用 → 关闭后重新打开。这是场景图片 V1 的范围内确认，并不代表整个 Campaign 的长期真人试玩已经完成。
 
-开头的演示和 1.85.2 对话画面使用了为验证而准备的合成 fixture。演示缩短了等待时间，持久化示例是重新打开面板，而不是重启操作系统。地图、物流、伙伴、Lorebook、战斗等较早的展示图，也与非游戏画面的氛围插图明确区分。[演示／媒体记录](docs/PUBLIC_LAUNCH_MEDIA.md) · [图片来源](docs/assets/README.md)
+本页的 2.0 画面于 2026-12-26 在与日常设置隔离的 VS Code 中拍摄，使用内置样例和新生成的世界。没有连接 AI，因此看到的故事是样例自带的文字。这些图片并未验证 AI 回复或长期游玩。[图片来源](docs/assets/README.md)
 
 内置的 `debug-sandbox` 场景用于开发与验证。`npm run test:console` 或 `LoreRelay_Test_Console.bat` 会打开一个根据改动文件选择相关测试的仪表板。项目不会因为每一次小改动都重复运行完整测试套件。
 

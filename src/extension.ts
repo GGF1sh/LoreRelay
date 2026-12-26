@@ -1,4 +1,5 @@
 import { handleWaterNavigation } from './waterNavigationHost';
+import { losesTheReply, onReplyWait, replyWaiting } from './replyWait';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
 import { handleKeepsakes } from './narrativeKeepsakesHost';
@@ -410,7 +411,30 @@ async function requireModCanonicalMutationAllowed(showError = true): Promise<boo
     return allowed;
 }
 
+function sendReplyWait(): void {
+    panel?.webview.postMessage({ type: 'replyWait', waiting: replyWaiting() });
+}
+
+/** For a command that rewrites the saved story: turned down with the reason while a GM writes. */
+function refusedWhileWriting(): boolean {
+    if (!replyWaiting()) return false;
+    void vscode.window.showWarningMessage(t('webview.replyWait.blocked'));
+    return true;
+}
+
+/** The page may have shown the change already, or wait for an answer to it: put back what is saved. */
+function refuseWhileWriting(type: string): void {
+    refusedWhileWriting();
+    sendReplyWait();
+    if (type === 'genesisApplyProfile') void panel?.webview.postMessage({ type: 'genesisProfileApplied', ok: false });
+    else if (type === 'applyWorldGenesis') void panel?.webview.postMessage({ type: 'worldGenesisError', reason: 'reply-in-progress' });
+    else if (type === 'updateGameRules' || type === 'excludeEvent') sendGameRules();
+    else if (['editEntry', 'toggleExcludeEntry', 'updateSummary'].includes(type)) void sendUiState(0, true);
+    else pushWorldViewToWebview(getCurrentLocationIdForWorldView());
+}
+
 async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promise<void> {
+    if (losesTheReply(message.type)) { refuseWhileWriting(message.type); return; }
     if (message.type === 'narrativeMemory') {
         await handleNarrativeMemory(message, deterministicWorkspaceMutationGate, value => { void panel?.webview.postMessage(value); }, requireModCanonicalMutationAllowed);
         return;
@@ -468,12 +492,12 @@ async function dispatchGateCheckedWebviewMessage(message: WebviewMessage): Promi
     if (message.type === 'worldGenesisPresetSave') { await saveWorldGenesisUserPreset(message); return; }
     if (message.type === 'visualComposer') { await visualComposerHandle(message, panel); return; }
     if (message.type === 'getUiPresentation') { uiPresentation?.send(); return; }
-    if (message.type === 'getGmStatus') { sendGmStatus(); return; }
+    if (message.type === 'getGmStatus') { sendGmStatus(); sendReplyWait(); return; }
     if (message.type === 'openSettingsTarget') {
         // A few fixed destinations; the page never names a command.
         const target = (message as { target?: unknown }).target;
         if (target === 'aiConnection') { void vscode.commands.executeCommand('textadventure.openAiConnection').then(sendGmStatus); }
-        else if (target === 'gm') { void chooseGm().then(sendGmStatus); }
+        else if (target === 'gm') { if (!refusedWhileWriting()) void chooseGm().then(sendGmStatus); }
         else if (target === 'folder') { void vscode.commands.executeCommand('vscode.openFolder'); }
         else if (target === 'vscode') { void vscode.commands.executeCommand('workbench.action.openSettings', `@ext:${extensionContext?.extension.id}`); }
         return;
@@ -497,6 +521,7 @@ function getPanel(): vscode.WebviewPanel | undefined {
 export function activate(context: vscode.ExtensionContext) {
     registerActionRecorder(context);
     initializeGmStatus(context.workspaceState);
+    onReplyWait(sendReplyWait);
     initializeGmConnectionHost(context, deterministicWorkspaceMutationGate, () => activeGameplayMutationLease);
     registerPlayerAgent(context, deterministicWorkspaceMutationGate);
     extensionInstallationPath = context.extensionPath;
@@ -805,7 +830,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     const promoteParlorCmd = vscode.commands.registerCommand('textadventure.promoteParlorToCampaign', () => {
         void requireModCanonicalMutationAllowed().then(async allowed => {
-            if (!allowed) return undefined;
+            if (!allowed || refusedWhileWriting()) return undefined;
             return promoteParlorToCampaign();
         }).then((result) => {
             if (!result) return;
@@ -832,31 +857,31 @@ export function activate(context: vscode.ExtensionContext) {
 
     const retryFailedTransactionsCmd = vscode.commands.registerCommand(
         'textadventure.retryFailedTransactions',
-        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed) return runRetryFailedTransactionsCommand(); }); }
+        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed && !refusedWhileWriting()) return runRetryFailedTransactionsCommand(); }); }
     );
 
     const applyVehicleStateMigrationCmd = vscode.commands.registerCommand(
         'textadventure.applyVehicleStateMigration',
-        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed) return runApplyVehicleStateMigrationCommand(); }); }
+        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed && !refusedWhileWriting()) return runApplyVehicleStateMigrationCommand(); }); }
     );
 
     const restoreVehicleStateMigrationBackupCmd = vscode.commands.registerCommand(
         'textadventure.restoreVehicleStateMigrationBackup',
-        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed) return runRestoreVehicleStateMigrationBackupCommand(); }); }
+        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed && !refusedWhileWriting()) return runRestoreVehicleStateMigrationBackupCommand(); }); }
     );
 
     const upgradeVehicleStateForGameplaySpineCmd = vscode.commands.registerCommand(
         'textadventure.upgradeVehicleStateForGameplaySpine',
-        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed) return runUpgradeVehicleStateForGameplaySpineCommand(); }); }
+        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed && !refusedWhileWriting()) return runUpgradeVehicleStateForGameplaySpineCommand(); }); }
     );
 
     const gameplaySpineRepairVehicleCmd = vscode.commands.registerCommand(
         'textadventure.gameplaySpineRepairVehicle',
-        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed) return runGameplaySpineVehicleRepairCommand(); }); }
+        () => { void requireModCanonicalMutationAllowed().then(allowed => { if (allowed && !refusedWhileWriting()) return runGameplaySpineVehicleRepairCommand(); }); }
     );
 
     const generateWorldForgeCmd = vscode.commands.registerCommand('textadventure.generateWorldForge', async () => {
-        if (!(await requireModCanonicalMutationAllowed())) return;
+        if (!(await requireModCanonicalMutationAllowed()) || refusedWhileWriting()) return;
         const defaults = getDefaultGeneratorInput();
         const seed = await vscode.window.showInputBox({
             prompt: 'World seed (letters, digits, hyphens, underscores — determines the generated world)',
@@ -956,6 +981,7 @@ export function activate(context: vscode.ExtensionContext) {
     const applyPendingCombatOutcomesCmd = vscode.commands.registerCommand(
         'textadventure.applyPendingCombatOutcomes',
         async () => {
+            if (refusedWhileWriting()) return;
             const ws = getWorkspacePath();
             if (!ws) {
                 void vscode.window.showWarningMessage('Open a workspace to apply combat outcomes.');

@@ -120,7 +120,7 @@
     }
 
     function triggerSave() {
-        if (!rulesReady) return;
+        if (!rulesReady || window.replyWaitBlocks?.()) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,

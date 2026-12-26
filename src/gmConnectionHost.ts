@@ -1,3 +1,4 @@
+import { beginReplyWait, endReplyWait } from './replyWait';
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -52,6 +53,8 @@ export function initializeGmConnectionHost(value: vscode.ExtensionContext, gate:
 
 export function cancelGmConnection(): void {
     cancellationGeneration++;
+    // The reply is refused from here on, so nothing has to wait for a GM that is slow to stop.
+    endReplyWait();
     activeClient?.dispose(); activeClient = undefined;
 }
 
@@ -421,6 +424,7 @@ export async function runConnectedGmCandidate(prompt: string, normalize: (reply:
         return hash.digest('hex');
     };
     const initialHash = stateHash();
+    const endWait = beginReplyWait();
     let client: GmConnectionAdapter | undefined;
     try {
         client = makeClient(profile, provider); activeClient = client;
@@ -448,5 +452,5 @@ export async function runConnectedGmCandidate(prompt: string, normalize: (reply:
         if (result.value.kind !== 'newlyAccepted') { throw new Error(result.value.reason ?? result.value.kind); }
         if (result.value.persistence === 'partial') { throw new Error('GM turn accepted; partial persistence requires inspection. Do not replay.'); }
         return true;
-    } finally { gate.cancel(); client?.dispose(); if (activeClient === client) activeClient = undefined; }
+    } finally { gate.cancel(); client?.dispose(); if (activeClient === client) activeClient = undefined; endWait(); }
 }

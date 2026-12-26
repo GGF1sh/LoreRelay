@@ -3324,6 +3324,12 @@ body.vscode-high-contrast #status-drawer-scrim {
 .keepsake-form select, #techniques select { padding: 5px 8px; border: 1px solid var(--vscode-input-border, #7777); border-radius: 6px; background: var(--vscode-dropdown-background, #2b2b2b); color: var(--vscode-dropdown-foreground, #ddd); }
 .keepsake-form .technique-status:empty, #techniques .technique-status:empty { display: none; }
 
+/* --- 82f-reply-wait.css --- */
+body.reply-wait .msg-action-btn[data-action="edit"], body.reply-wait .msg-action-btn[data-action="exclude"], body.reply-wait #story-summary, .set-row[inert] { opacity: 0.45; }
+#settings-wait { padding: 6px 10px; border-left: 3px solid #d9a441; }
+#reply-wait-note { position: fixed; inset-inline: 0; bottom: 96px; z-index: 60; width: fit-content; max-width: min(560px, calc(100vw - 32px)); margin-inline: auto; padding: 8px 14px; border: 1px solid #d9a441; border-radius: 8px; background: var(--vscode-notifications-background, #252526); color: var(--vscode-notifications-foreground, #ddd); }
+#reply-wait-note[hidden] { display: none; }
+
 /* --- 85-world.css --- */
 /* ========= World Tab — Location Images & NPC Panel ========= */
 

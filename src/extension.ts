@@ -46,7 +46,9 @@ import { applyAllPendingCombatOutcomes } from './campaignCombatApplyHost';
 import { buildRulesProfileApplication } from './rulesProfileApplyCore';
 import { resolveRulesProfile } from './rulesProfileCore';
 import { importTavernCard } from './tavernCardImporter';
-import { loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
+import { getLorebookSourcePath, loadLorebookForUi, saveLorebookFromUi } from './lorebookLoader';
+import type { LorebookEntry } from './lorebookMatcher';
+import { addWorldInfo, buildCard, convertWorldInfo } from './characterCardCore';
 import { getEventManagementCatalog, getSuggestedExclusions } from './eventManagementCore';
 import { initScenarioDirector, pushScenarioDirectorToWebview } from './scenarioDirector';
 import {
@@ -319,7 +321,7 @@ import { runApplyVehicleStateMigrationCommand } from './ledgerMigrationWriteback
 import { runRestoreVehicleStateMigrationBackupCommand } from './ledgerMigrationRestoreRunner';
 import { runUpgradeVehicleStateForGameplaySpineCommand } from './gameplaySpineVehicleStateUpgradeRunner';
 import { runGameplaySpineVehicleRepairCommand } from './gameplaySpineVehicleRepairRunner';
-import { injectPngMetadata } from './utils/pngMetadata';
+import { injectPngMetadata, removePngText } from './utils/pngMetadata';
 import { createCommerceActionWebviewAdapter } from './commerceActionWebview';
 import { startLiveExtensionQa } from './liveExtensionQaHost';
 import { registerActionRecorder } from './actionRecorderHost';
@@ -1772,20 +1774,27 @@ async function importStLorebook() {
     if (!picked?.length) {
         return;
     }
-    const lorebookPath = path.join(ws, 'lorebook.json');
-    let outPath = lorebookPath;
-    if (fs.existsSync(lorebookPath)) {
-        outPath = path.join(ws, 'lorebook.imported.json');
-    }
-    const code = await runSkillScript('import_st_lorebook.py', [picked[0].fsPath, '--out', outPath]);
-    if (code === 0) {
-        sendLorebookList();
-        if (outPath !== lorebookPath) {
-            vscode.window.showInformationMessage(t('extension.st.importLorebookPreserved', { path: outPath }));
-        } else {
-            vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { path: outPath }));
+    try {
+        const read = (file: string): unknown => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+        const incoming = convertWorldInfo(read(picked[0].fsPath));
+        if (incoming.length === 0) {
+            vscode.window.showWarningMessage(t('extension.st.importLorebookEmpty'));
+            return;
         }
-    } else {
+        // One book is read, so the entries go into it. If the present file cannot be read, nothing is written.
+        const source = getLorebookSourcePath();
+        const present = source ? read(source) as Record<string, unknown> : {};
+        const existing = Array.isArray(present.entries) ? present.entries as LorebookEntry[] : convertWorldInfo(present);
+        const { entries, added } = addWorldInfo(existing, incoming);
+        if (added > 0) {
+            writeJsonAtomic(path.join(ws, 'lorebook.json'), {
+                format: 'text-adventure-lorebook/1.0', source: 'sillytavern', ...present, entries,
+            });
+        }
+        sendLorebookList();
+        vscode.window.showInformationMessage(t('extension.st.importLorebookDone', { count: String(added) }));
+    } catch (error) {
+        console.error('[LoreRelay] World Info import failed:', error);
         vscode.window.showErrorMessage(t('extension.st.importLorebookFailed'));
     }
 }
@@ -2536,11 +2545,12 @@ async function exportCharacterCard(payload: any): Promise<void> {
     const uri = await vscode.window.showSaveDialog({
         defaultUri: vscode.Uri.file(`${defaultName}.png`),
         filters: { 'PNG Images': ['png'] },
-        title: 'Export Character Card (V2/V3)'
+        title: t('extension.st.exportTitle')
     });
     if (!uri) return;
 
     try {
+        const saved = typeof payload.id === 'string' ? loadCharacterById(payload.id) : undefined;
         let pngBuffer: Buffer;
         const match = typeof payload.portrait === 'string'
             ? /^data:image\/png;base64,([a-zA-Z0-9+/=\r\n]+)$/.exec(payload.portrait)
@@ -2557,20 +2567,28 @@ async function exportCharacterCard(payload: any): Promise<void> {
                 return;
             }
         } else {
-            vscode.window.showErrorMessage('No valid PNG portrait provided for export.');
-            return;
+            // An imported or saved portrait is a file in the characters folder.
+            const portrait = saved?.portrait;
+            const dir = getCharactersDir();
+            if (!portrait || !dir || path.extname(portrait).toLowerCase() !== '.png'
+                || path.dirname(path.resolve(portrait)) !== path.resolve(dir) || !fs.existsSync(portrait)) {
+                vscode.window.showErrorMessage(t('extension.st.exportNeedsPng'));
+                return;
+            }
+            pngBuffer = fs.readFileSync(portrait);
         }
 
-        const metadata = { ...payload };
-        delete metadata.portrait;
-        delete metadata.expressions; // Strip oversized base64 data from JSON metadata
-        const jsonStr = JSON.stringify(metadata);
-        const base64Json = Buffer.from(jsonStr, 'utf-8').toString('base64');
-        
-        const finalPngBuffer = injectPngMetadata(pngBuffer, 'chara', base64Json);
-        
+        const base64Card = (exportFormat: string): string => Buffer.from(
+            JSON.stringify(buildCard({ ...payload, exportFormat }, saved?.stSource)), 'utf-8'
+        ).toString('base64');
+        // Programs that do not know V3 read the V2 card beside it.
+        let finalPngBuffer = injectPngMetadata(removePngText(pngBuffer, ['chara', 'ccv3']), 'chara', base64Card('st-v2'));
+        if (payload.exportFormat === 'st-v3') {
+            finalPngBuffer = injectPngMetadata(finalPngBuffer, 'ccv3', base64Card('st-v3'));
+        }
+
         await vscode.workspace.fs.writeFile(uri, new Uint8Array(finalPngBuffer));
-        vscode.window.showInformationMessage(`Character exported successfully to ${uri.fsPath}`);
+        vscode.window.showInformationMessage(t('extension.st.exportDone', { path: uri.fsPath }));
     } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         vscode.window.showErrorMessage(`Failed to export character: ${message}`);

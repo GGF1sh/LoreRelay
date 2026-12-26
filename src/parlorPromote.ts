@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { t, getConfiguredLocale } from './i18n';
 import type { GameRules } from './gameRules';
 import { getActiveCharacterProfile, getCharacters } from './characterManager';
+import { cardCharName, expandCardText, playerWord } from './characterCardCore';
 import { getGameStatePath, getWorkspacePath, writeJsonAtomic } from './workspacePaths';
 import { loadParlorSession } from './parlorSession';
 import { getCharacterParlorSessionFilename } from './parlorSessionCore';
@@ -204,14 +205,15 @@ export async function promoteParlorToCampaign(
 
     const locale = getConfiguredLocale();
     const persona = loadPlayerPersona();
+    const names = { char: cardCharName(character), user: persona.name || playerWord(locale) };
     const output = runParlorPromoteCore({
         session,
         character: {
             id: character.id,
             name: character.name,
-            description: character.description,
-            personality: character.personality,
-            scenario: character.stSource?.scenario,
+            description: expandCardText(character.description, names),
+            personality: expandCardText(character.personality, names),
+            scenario: expandCardText(character.stSource?.scenario, names) || undefined,
         },
         persona,
         options: {

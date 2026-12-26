@@ -247,6 +247,17 @@ function matchKey(key: string, text: string, textLower: string, useRegex: boolea
     return textLower.includes(k.toLowerCase());
 }
 
+/** Pinned entries and those whose words appear. Up to half of the places are kept for the latter. */
+export function selectLorebookEntries(entries: readonly LorebookEntry[], text: string, maxEntries = 5): LorebookEntry[] {
+    const max = Math.max(1, maxEntries);
+    const enabled = entries.filter((e) => e.enabled !== false);
+    const pinned = enabled.filter((e) => e.pinned === true);
+    const pinnedIds = new Set(pinned.map((e) => e.id).filter(Boolean));
+    const matched = matchEntriesAgainstText(enabled.filter((e) => !e.pinned), text, max)
+        .filter((e) => !e.id || !pinnedIds.has(e.id));
+    return [...pinned.slice(0, max - Math.min(matched.length, Math.floor(max / 2))), ...matched].slice(0, max);
+}
+
 /**
  * Match lorebook entries against a context string.
  *

@@ -9,6 +9,9 @@ export interface CharacterBookEntry {
     priority?: number;
     comment?: string;
     use_regex?: boolean;
+    /** Always given, without waiting for a key. */
+    constant?: boolean;
+    selective?: boolean;
     extensions?: Record<string, unknown>;
 }
 
@@ -41,6 +44,8 @@ export interface CharacterStSource {
     tags?: string[];
     extensions?: Record<string, unknown>;
     character_book?: CharacterBook;
+    /** V3: the name used inside the texts. */
+    nickname?: string;
     [key: string]: unknown;
 }
 

@@ -30,7 +30,9 @@
   const $set = (id, val) => { const el = $(`cc-${id}`); if (el) el.value = val ?? ''; };
 
   // ── Open / Close ───────────────────────────────────────────────────────
-  function openCreator(charData) {
+  function openCreator(profile) {
+    // What a card says beside the description is kept under stSource.
+    const charData = profile ? { ...profile.stSource, char_version: profile.stSource?.character_version, ...profile } : profile;
     const modal = $('char-creator-modal');
     const backdrop = $('char-creator-backdrop');
     if (!modal || !backdrop) return;

@@ -55,7 +55,7 @@ const { installVscodeStub } = require('./test_helpers/vscode_stub');
                 './inWorldSession': { getOrCreateInWorldSession: () => ({}), appendAndSaveInWorldMessage: append },
                 './parlorPromptBuilder': { buildParlorUserPrompt: () => 'prompt' },
                 './inWorldPromptBuilder': { buildInWorldChatPrompt: () => 'prompt' },
-                './parlorPromptBuilderCore': { sanitizeParlorAssistantReply: text => text },
+                './parlorPromptBuilderCore': { sanitizeParlorAssistantReply: text => text, parlorPromptLimit: () => 12000 },
                 './i18n': { getConfiguredLocale: () => 'en' },
             };
             const filename = path.resolve(__dirname, '../out/parlorBridge.js');

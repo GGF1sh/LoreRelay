@@ -14,6 +14,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (saveBtn) {
         saveBtn.addEventListener('click', () => saveLorebook());
     }
+    document.getElementById('lorebook-import-btn')?.addEventListener('click', () => vscode.postMessage({ type: 'importStLorebook' }));
 
     window.addEventListener('message', (event) => {
         const message = event.data;
@@ -63,6 +64,8 @@ function updateDirtyBadge() {
         return;
     }
     badge.classList.toggle('hidden', !lorebookDirty);
+    // Entries from a file go into the saved list, so save the changes here first.
+    document.getElementById('lorebook-import-btn')?.toggleAttribute('disabled', lorebookDirty);
 }
 
 function splitKeys(text) {

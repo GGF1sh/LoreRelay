@@ -16,6 +16,7 @@ import {
     shouldInsertParlorFirstGreeting,
 } from './parlorFirstUseCore';
 import { evaluateParlorCharacterSwitch } from './parlorCharacterSwitchCore';
+import type { CharacterProfile } from './types/Character';
 import { getGameEntryHistory } from './gameStateSync';
 import { isValidCharacterId } from './characterId';
 import { loadExperienceConfig, saveExperienceConfig, isParlorMode, isInWorldMode } from './experience';
@@ -31,7 +32,8 @@ import { appendParlorArchiveRecords } from './parlorArchive';
 import { buildParlorArchiveSummaryDelta, mergeParlorSessionSummary } from './parlorArchiveCore';
 import { buildParlorUserPrompt } from './parlorPromptBuilder';
 import { buildInWorldChatPrompt } from './inWorldPromptBuilder';
-import { sanitizeParlorAssistantReply } from './parlorPromptBuilderCore';
+import { parlorPromptLimit, sanitizeParlorAssistantReply } from './parlorPromptBuilderCore';
+import { cardCharName, cardMentionsUser, expandCardText } from './characterCardCore';
 import {
     appendAndSaveInWorldMessage,
     getOrCreateInWorldSession,
@@ -331,6 +333,30 @@ export async function demoteToParlorMode(
     return true;
 }
 
+/** A card greets the player by name, so ask for one before the first greeting. Leaving it empty is fine. */
+async function askPlayerName(character: CharacterProfile | undefined): Promise<void> {
+    if (!character || !cardMentionsUser(character.stSource?.first_mes) || loadPlayerPersona().name
+        || loadParlorSession(character.id)?.messages.length) {
+        return;
+    }
+    // A persona from a MOD is only referred to, never copied into this folder.
+    if (loadExperienceConfig().parlor?.activePersonaId?.includes(':')) { return; }
+    const name = (await vscode.window.showInputBox({
+        title: t('extension.st.askNameTitle'),
+        prompt: t('extension.st.askName', { name: character.name }),
+        placeHolder: t('extension.st.you'),
+        ignoreFocusOut: true,
+    }))?.trim();
+    const persona = loadPlayerPersona();
+    if (name && !persona.name) {
+        try {
+            applyParlorPersona({ ...persona, name }, null);
+        } catch (error) {
+            showPersonaError(error);
+        }
+    }
+}
+
 export async function startParlorMode(
     characterId?: string,
     opts?: { skipProfileSave?: boolean }
@@ -346,6 +372,7 @@ export async function startParlorMode(
         vscode.window.showWarningMessage(t('extension.error.parlorNeedsCharacter'));
         return false;
     }
+    await askPlayerName(chars.find((c) => c.id === activeId));
     // Persist active character before session create/render so display + input
     // paths that read active_character.txt stay consistent.
     setActiveCharacter(activeId);
@@ -363,7 +390,10 @@ export async function startParlorMode(
     }
     const character = chars.find((c) => c.id === activeId) || getActiveCharacterProfile();
     let session = loadParlorSession(activeId) || getOrCreateParlorSession(activeId);
-    const firstMes = character?.stSource?.first_mes?.trim();
+    const firstMes = character ? expandCardText(character.stSource?.first_mes, {
+        char: cardCharName(character),
+        user: loadPlayerPersona().name || t('extension.st.you'),
+    }).trim() : undefined;
     if (shouldInsertParlorFirstGreeting(session.messages.length, firstMes)) {
         session = appendAndSaveParlorMessage(session, {
             role: 'assistant',
@@ -672,7 +702,7 @@ export async function handleParlorPlayerInput(text: string): Promise<void> {
         }, character.name, getConfiguredLocale());
         sendParlorSessionToWebview();
 
-        const prompt = buildParlorUserPrompt(character, session, text);
+        const prompt = buildParlorUserPrompt(character, session, text, parlorPromptLimit(connProfile.provider));
         assertChatModAuthorization(workspaceRoot);
         const result = await invokeParlorByProfile(prompt, connProfile);
         assertChatModAuthorization(workspaceRoot);
@@ -722,8 +752,8 @@ export async function handleInWorldPlayerInput(text: string): Promise<void> {
         }, character.name, getConfiguredLocale());
         sendInWorldSessionToWebview();
 
-        const prompt = buildInWorldChatPrompt(character, session, text);
         const connProfile = getActiveParlorConnectionProfile();
+        const prompt = buildInWorldChatPrompt(character, session, text, parlorPromptLimit(connProfile.provider));
         assertChatModAuthorization(workspaceRoot);
         const result = await invokeParlorByProfile(prompt, connProfile);
         assertChatModAuthorization(workspaceRoot);

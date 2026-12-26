@@ -556,7 +556,7 @@
     if (state.answers.protagonistMode === 'manual') {
       window.openCharacterCreator?.(null);
     } else if (state.answers.protagonistMode === 'sillytavern') {
-      vscode.postMessage({ type: 'importTavernCard' });
+      vscode.postMessage({ type: 'importTavernCard', hero: true });
     }
   }
 

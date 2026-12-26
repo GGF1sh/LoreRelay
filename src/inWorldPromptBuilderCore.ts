@@ -2,11 +2,13 @@
 
 import type { CharacterProfile } from './types/Character';
 import type { ParlorSession } from './parlorSessionCore';
+import type { CardNames } from './characterCardCore';
 import {
     assembleParlorUserPrompt,
     buildParlorCharacterContext,
     buildParlorLoreContext,
     formatParlorHistory,
+    parlorLoreChars,
     truncateParlorHistoryLines,
 } from './parlorPromptBuilderCore';
 
@@ -18,6 +20,8 @@ export interface InWorldPromptContextInput {
     personaContext?: string;
     loreSnippets?: string[];
     worldContext?: string;
+    names?: CardNames;
+    maxPromptChars?: number;
 }
 
 export interface InWorldContextSource {
@@ -187,14 +191,14 @@ export function buildInWorldUserPrompt(input: InWorldPromptContextInput): string
     const history = formatParlorHistory(input.session.messages.slice(-40), input.character.name || 'Character');
     const parts = {
         systemRules: buildInWorldSystemRules(input.locale),
-        characterContext: buildParlorCharacterContext(input.character),
+        characterContext: buildParlorCharacterContext(input.character, input.names),
         personaContext: input.personaContext || '',
         loreContext: [
+            buildParlorLoreContext(input.loreSnippets, parlorLoreChars(input.maxPromptChars)),
             input.worldContext || '',
-            buildParlorLoreContext(input.loreSnippets),
         ].filter(Boolean).join('\n\n'),
         historyContext: truncateParlorHistoryLines(history, 4_000),
         userMessage: input.userMessage,
     };
-    return assembleParlorUserPrompt(parts, input.locale);
+    return assembleParlorUserPrompt(parts, input.locale, input.maxPromptChars);
 }

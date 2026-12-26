@@ -58,7 +58,8 @@ import {
     loadCharacterById,
     loadDynamicProfiles
 } from './characterManager';
-import { type LorebookEntry, matchEntriesAgainstText } from './lorebookMatcher';
+import { type LorebookEntry, selectLorebookEntries } from './lorebookMatcher';
+import { cardBookEntries, cardCharName, expandCardText, otherPersonWord, playerWord, type CardNames } from './characterCardCore';
 import { loadScenarioDirector } from './scenarioDirector';
 import { loadPartyDirector } from './partyDirector';
 import {
@@ -519,19 +520,29 @@ function loadBaseLorebookEntriesRaw(): LorebookEntry[] {
     return [];
 }
 
-function resolveLorebookForPrompt(hintText: string, maxEntries = 5): LorebookEntry[] {
+/** Whom the card of a party member means by `{{char}}` and `{{user}}`. */
+function partyCardNames(char: CharacterProfile, members: readonly CharacterProfile[]): CardNames {
+    const locale = getConfiguredLocale();
+    const hero = members.find((member) => member.controlledBy === 'player');
+    return {
+        char: cardCharName(char),
+        user: char.controlledBy === 'player' ? otherPersonWord(locale) : hero ? cardCharName(hero) : playerWord(locale),
+    };
+}
+
+/** World Info inside the cards of the people in the party. */
+function partyCardLore(): LorebookEntry[] {
+    const members = getPartyIdsReadOnly()
+        .map(loadCharacterByIdReadOnly)
+        .filter((char): char is CharacterProfile => Boolean(char?.name));
+    return members.flatMap((char) => cardBookEntries(char, partyCardNames(char, members)));
+}
+
+function resolveLorebookForPrompt(hintText: string, maxEntries = 5, withParty = true): LorebookEntry[] {
     const ws = getWorkspacePath();
     const base = loadBaseLorebookEntriesRaw();
-    const enabled = (ws ? appendActiveModLorebookEntries(ws, base) : base).filter((e) => e.enabled !== false);
-    const pinned = enabled.filter((e) => e.pinned === true);
-    const pinnedIds = new Set(pinned.map((e) => e.id).filter(Boolean));
-    const keywordPool = enabled.filter((e) => !e.pinned);
-    const matched = matchEntriesAgainstText(keywordPool, hintText, maxEntries);
-    const merged = [
-        ...pinned,
-        ...matched.filter((m) => !m.id || !pinnedIds.has(m.id))
-    ];
-    return merged.slice(0, Math.max(1, maxEntries));
+    const entries = ws ? appendActiveModLorebookEntries(ws, base) : base;
+    return selectLorebookEntries(withParty ? [...entries, ...partyCardLore()] : entries, hintText, maxEntries);
 }
 
 function matchLorebookEntries(text: string, maxEntries = 5): LorebookEntry[] {
@@ -758,10 +769,12 @@ export function buildPartyPromptContextFromData(
         }
     }
     const lines: string[] = [];
+    const members = [...players, ...others].map((member) => member.char);
     const pushCharacter = (id: string, char: CharacterProfile): void => {
         lines.push(`--- ${char.name} (ID: ${id}) ---`);
+        const names = partyCardNames(char, members);
         const pushField = (label: string, value: unknown, maxChars: number): void => {
-            const clipped = clampTextForPrompt(value, maxChars);
+            const clipped = clampTextForPrompt(expandCardText(value, names), maxChars);
             if (clipped) {
                 lines.push(`${label}: ${clipped}`);
             }
@@ -772,14 +785,16 @@ export function buildPartyPromptContextFromData(
         if (src?.scenario) {
             pushField('Scenario', src.scenario, policy.partyFieldChars);
         }
-        if (src?.system_prompt) {
+        // In a card from elsewhere these tell an AI how to speak as this person. As the hero, the human plays them.
+        const playedCard = char.controlledBy === 'player' && Boolean(src?.spec_version);
+        if (src?.system_prompt && !playedCard) {
             pushField('Character rules', src.system_prompt, policy.partyFieldChars);
         }
-        if (src?.first_mes) {
+        if (src?.first_mes && !playedCard) {
             pushField('Opening line hint', src.first_mes, policy.partyFieldChars);
         }
         if (src?.mes_example) {
-            const clipped = clampTextForPrompt(src.mes_example, policy.partyExampleChars);
+            const clipped = clampTextForPrompt(expandCardText(src.mes_example, names), policy.partyExampleChars);
             if (clipped) {
                 lines.push(`Example dialogue:\n${clipped}`);
             }
@@ -1548,8 +1563,8 @@ function buildLorebookPromptContext(hintText: string, policy: PromptBudgetPolicy
 }
 
 /** Turn Inspector / turn_result 用に発火したロアブックのラベルを返す。 */
-export function getTriggeredLoreLabels(hintText: string, maxEntries = 5): string[] {
-    return resolveLorebookForPrompt(hintText, maxEntries).map((e) => {
+export function getTriggeredLoreLabels(hintText: string, maxEntries = 5, withParty = true): string[] {
+    return resolveLorebookForPrompt(hintText, maxEntries, withParty).map((e) => {
         const label = String(e.comment || e.id || 'entry').trim();
         return e.pinned ? `📌 ${label}` : label;
     }).filter((label) => label.length > 0);

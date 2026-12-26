@@ -94,6 +94,8 @@ import {
     resolveWorldChangeSummaryTurn,
     buildActiveQuestObjective,
     buildCompletedQuestContext,
+    buildStartPlaceContext,
+    recordPlaceInstruction,
     buildWorldGroundingContext,
     buildPersistedTradeContext,
     buildChronicleRecapLine,
@@ -1047,7 +1049,7 @@ function buildLivingWorldTravelPromptContext(playerAction: string): string {
     return `[Living World — Travel Plan]
 Detected travel intent: ${fromName} -> ${toName}.
 Transport: ${plan.transportName}. Estimated duration: ${plan.days} world turn(s). Estimated food cost: ${plan.foodCost}.${regionPath}
-If the travel proceeds, set turn_result.elapsedWorldTurns=${plan.days} and include a statePatch replacing /world/currentLocationId with "${passage.locationId}". If the travel is interrupted or cancelled, use the actual elapsedWorldTurns and do not move the final location.`;
+If the travel proceeds, set turn_result.elapsedWorldTurns=${plan.days} and record the arrival: ${recordPlaceInstruction(passage.locationId)}. If the travel is interrupted or cancelled, use the actual elapsedWorldTurns and do not move the final location.`;
 }
 
 function buildPacingHintPromptContext(): string {
@@ -1233,6 +1235,10 @@ function buildWorldForgePromptContext(policy: PromptBudgetPolicy): string {
         if (hazardLine) { lines.push(`  ${hazardLine}`); }
     } else if (statusLocation) {
         lines.push(`Player location: ${statusLocation} (not mapped in world_forge.json)`);
+    }
+    if (!currentLocationId || !resolvedLoc) {
+        const startPlace = buildStartPlaceContext(forge, Boolean(statusLocation));
+        if (startPlace) { lines.push(startPlace); }
     }
     lines.push(buildWorldGroundingContext(forge, worldState as GameStateWorld | undefined, previewMarketTravel()));
 

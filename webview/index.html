@@ -467,7 +467,7 @@
             <button id="world-gen-map-btn" class="small-btn" data-i18n="webview.world.mapImage" data-i18n-title="webview.world.mapImageTitle">イラスト地図</button>
             <button id="world-import-map-btn" class="small-btn" data-i18n="webview.mapAssets.import">画像を取り込む</button>
             <button id="world-map-models-btn" class="small-btn" data-i18n="webview.mapAssets.models">手持ちモデル</button>
-            <button id="world-gen-image-btn" class="small-btn primary" style="display: none;" title="Generate Scene Image for Current Location">🎨 Scene Image</button>
+            <button id="world-gen-image-btn" class="small-btn primary" style="display: none;" title="Generate Scene Image for Current Location"><span data-i18n="webview.world.sceneImageBtn">🎨 Scene Image</span></button>
             <span id="world-stats" style="margin-left:auto;opacity:0.5;font-size:0.8em;"></span>
           </div>
 
@@ -475,6 +475,7 @@
           <section id="world-map-models" class="hidden" aria-label="Map models"></section>
           <details id="world-map-details" open>
             <summary style="cursor:pointer;font-weight:600;margin-bottom:0.5rem;" data-i18n="webview.world.mapTitle">World Map</summary>
+            <p id="world-map-unexplored" class="empty-text hidden" data-i18n="webview.world.unexplored">You have not been anywhere yet. The map fills in with the places you visit.</p>
             <div id="world-map-mode-bar" class="world-map-mode-bar" role="tablist" aria-label="Map view mode">
               <button type="button" id="world-map-mode-mermaid" class="world-map-mode-btn is-active" data-mode="mermaid" data-i18n="webview.world.mapModeDiagram">Diagram</button>
               <button type="button" id="world-map-mode-parchment" class="world-map-mode-btn" data-mode="parchment" data-i18n="webview.world.mapModeParchment">Parchment</button>

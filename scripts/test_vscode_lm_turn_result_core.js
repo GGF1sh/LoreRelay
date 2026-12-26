@@ -55,6 +55,12 @@ try {
         }
         ok(`real GM command envelope preserved (${wrapped ? 'nested' : 'top-level'}) without authority injection`);
     }
+    // Where the player is reaches the map only through "world"; the instructions given to the GM must say so.
+    const { recordPlaceInstruction } = require(path.join(__dirname, '..', 'out', 'gmPromptBuilderCore.js'));
+    const asked = JSON.parse(`{${/"world": \{.*?\}/.exec(recordPlaceInstruction('bell_town'))[0]}}`);
+    const placed = buildVscodeLmTurnResult({ prev: {}, llmJson: asked, narrative: 'Arrived.', turnId: 'turn-6', locale: 'ja' });
+    assert.deepEqual(placed.statePatch.find((op) => op.path === '/world/currentLocationId')?.value, 'bell_town');
+    ok('the place the GM records reaches the map');
     const invalidCommands = buildVscodeLmTurnResult({ prev: {}, llmJson: {
         turn_result: { elapsedWorldTurns: -4, tradeOps: [{op:'buy',qty:-1}], resolvedQuests:[null,'../path'], reputationOps:[{factionId:'port',delta:'3'}] }
     }, narrative: 'Talk.', turnId:'turn-6', locale:'ja' });

@@ -65,6 +65,7 @@
     ]
   },
   "opening": {
+    "world": { "currentLocationId": "scrapbound_market" },
     "bgm": "town",
     "status": {
       "location": "Scrapbound Market Row",

@@ -92,11 +92,11 @@ function buildLocationLabel(
     const icon = LOCATION_TYPE_ICON[loc.type] ?? '📍';
     const displayName = maskName ? '???' : escapeMmdLabel(loc.name);
     let label = `${icon} ${displayName}`;
-    if (loc.factionControl) {
+    if (loc.factionControl && !maskName) {
         const fc = forge.factions.find((f) => f.id === loc.factionControl);
         if (fc) { label += `\\n${escapeMmdLabel(fc.name)}`; }
     }
-    if (loc.population) { label += `\\npop.${loc.population}`; }
+    if (loc.population && !maskName) { label += `\\npop.${loc.population}`; }
     const id = escapeId(loc.id);
     const cls = biomeClass ? `:::${biomeClass}` : '';
     if (isCurrentLocation) {
@@ -142,6 +142,7 @@ export function generateWorldMap(
     }
 
     const subgraphStyleLines: string[] = [];
+    let unknownRegions = 0;
 
     for (const region of forge.geography.regions.slice(0, MAX_REGIONS)) {
         const locs = locationsByRegion.get(region.id) ?? [];
@@ -149,14 +150,18 @@ export function generateWorldMap(
             ? getRegionFogVisibility(region.id, fog.discovered, fog.rumored)
             : 'discovered';
 
+        // One box for all unknown land: a row of empty boxes says nothing and shrinks the rest.
+        if (fogVisibility === 'unknown') {
+            unknownRegions++;
+            continue;
+        }
+
         const biome = region.biome ?? inferRegionBiomeFromType(region.type);
         const biomeIcon = BIOME_ICON[biome] ?? '📍';
         const biomeClass = fogVisibility === 'discovered' ? `biome_${biome}` : `fog_${fogVisibility}`;
 
         let regionLabel: string;
-        if (fogVisibility === 'unknown') {
-            regionLabel = `${biomeIcon} ???`;
-        } else if (fogVisibility === 'rumored') {
+        if (fogVisibility === 'rumored') {
             regionLabel = `${biomeIcon} ${escapeMmdLabel(region.name)}`;
         } else {
             const liveDanger = regionStates?.[region.id]?.dangerLevel;
@@ -181,11 +186,12 @@ export function generateWorldMap(
             if (subgraphStyle) {
                 subgraphStyleLines.push(`  style ${escapeId(region.id)} ${subgraphStyle}`);
             }
-        } else if (fogVisibility === 'rumored') {
-            subgraphStyleLines.push(`  style ${escapeId(region.id)} fill:#1a1a22,stroke:#4a4a5a,stroke-dasharray:4`);
         } else {
-            subgraphStyleLines.push(`  style ${escapeId(region.id)} fill:#101010,stroke:#2a2a2a,stroke-dasharray:6`);
+            subgraphStyleLines.push(`  style ${escapeId(region.id)} fill:#1a1a22,stroke:#4a4a5a,stroke-dasharray:4`);
         }
+    }
+    if (unknownRegions > 0) {
+        lines.push(`  fog_unknown_regions["❔ ??? ×${unknownRegions}"]:::fog_unknown`);
     }
 
     for (const loc of orphanLocations) {
@@ -253,10 +259,10 @@ export function generateWorldMap(
     for (const [biome, def] of Object.entries(BIOME_NODE_CLASSDEF)) {
         lines.push(`  classDef biome_${biome} ${def}`);
     }
-    lines.push('  classDef faction fill:#2d2d2d,stroke:#888,color:#ddd,font-size:11px');
+    lines.push('  classDef faction fill:#2d2d2d,stroke:#888,color:#ddd,font-size:14px');
     lines.push('  classDef phantom fill:none,stroke:none');
     lines.push('  classDef fog_rumored fill:#2a2a32,stroke:#5a5a6a,color:#a0a0b0,stroke-dasharray:3');
-    lines.push('  classDef fog_unknown fill:#1a1a1a,stroke:#333,color:#666,stroke-dasharray:5');
+    lines.push('  classDef fog_unknown fill:#20242c,stroke:#5a6270,color:#a8b0bc,stroke-dasharray:5');
 
     return lines.join('\n');
 }

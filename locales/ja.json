@@ -1959,6 +1959,7 @@
   "webview.world.terrain.v": "火山地帯",
   "webview.world.terrain.o": "開けた土地",
   "webview.world.overmapEmpty": "リージョンがまだありません。世界を生成するとタイルマップが表示されます。",
+  "webview.world.unexplored": "まだどこにも行っていません。行った場所から、地図が見えてきます。",
   "webview.world.locationNavigator": "拠点",
   "webview.world.pinAction.examine": "{name} の周辺を詳しく調べる。",
   "webview.world.pinAction.move": "{name} へ向かう。",

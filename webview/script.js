@@ -9756,6 +9756,9 @@ function renderWorldView(msg) {
 
     // Mermaid + parchment + tile maps
     if (typeof renderWaterNavigationControls === 'function') renderWaterNavigationControls(msg);
+    const fog = msg.fog;
+    document.getElementById('world-map-unexplored')?.classList.toggle('hidden',
+        !fog || !msg.regionCount || Boolean(fog.discoveredRegionIds?.length || fog.rumoredRegionIds?.length));
     renderMermaidMap(msg.worldMap, msg);
     renderCartographyMap(msg);
     _tileOvermapMsg = msg;
@@ -11280,9 +11283,8 @@ function renderMermaidMap(mmdCode, msg) {
     if (window.mermaid) {
         window.mermaid.run({ nodes: [container] })
             .then(() => {
-                resetMapPanState();
                 initMapPanZoomOnce(container);
-                applyMapTransform(container);
+                homeMapView(container, 16);
                 addMapPanZoomHint(container);
                 initMermaidPinClicks(container);
                 renderWorldLocationDetailPanel();
@@ -11300,6 +11302,10 @@ function renderMermaidMap(mmdCode, msg) {
 
 let _mapPanZoomReady = false;
 let _mapPanState = { scale: 1, tx: 0, ty: 0 };
+let _mapPanMoved = false;
+let _mapHome = { scale: 1, textSize: 16 };
+/** Smallest size in screen pixels at which the names on the diagram can be read. */
+const WORLD_MAP_TEXT_PX = 11;
 
 function ensureMapPanZoomStyles() {
     if (document.getElementById('world-map-panzoom-styles')) { return; }
@@ -11340,6 +11346,33 @@ function resetMapPanState() {
     _mapPanState = { scale: 1, tx: 0, ty: 0 };
 }
 
+/** Opens the diagram with names large enough to read and the place you are at in the middle. */
+function homeMapView(viewport, textSize = _mapHome.textSize) {
+    _mapHome = { scale: 1, textSize };
+    _mapPanMoved = false;
+    resetMapPanState();
+    applyMapTransform(viewport);
+    const svg = viewport.querySelector('svg');
+    const units = svg?.viewBox?.baseVal?.width;
+    if (!units) { return; }
+    const drawn = svg.getBoundingClientRect();
+    const room = viewport.getBoundingClientRect();
+    if (!drawn.width || !room.width) { return; } // not on screen yet; the size observer comes back here
+    const scale = Math.max(1, WORLD_MAP_TEXT_PX / (textSize * drawn.width / units));
+    const here = (svg.querySelector('[data-map-here]')
+        || [...svg.querySelectorAll('g.node')].find((node) => node.textContent.includes('★')) || svg).getBoundingClientRect();
+    const place = (space, size, start, middle) => size * scale <= space
+        ? (space - size * scale) / 2 - start
+        : Math.max(space - size * scale, Math.min(0, space / 2 - middle * scale)) - start;
+    _mapHome.scale = scale;
+    _mapPanState = {
+        scale,
+        tx: place(room.width, drawn.width, drawn.left - room.left, here.left + here.width / 2 - drawn.left),
+        ty: place(room.height, drawn.height, drawn.top - room.top, here.top + here.height / 2 - drawn.top),
+    };
+    applyMapTransform(viewport);
+}
+
 function applyMapTransform(viewport) {
     const svg = viewport.querySelector('svg');
     if (!svg) { return; }
@@ -11371,6 +11404,7 @@ function initMapPanZoomOnce(viewport) {
     viewport.addEventListener('mousedown', (e) => {
         if (e.button !== 0) { return; }
         dragging = true;
+        _mapPanMoved = true;
         startX = e.clientX;
         startY = e.clientY;
         startTx = _mapPanState.tx;
@@ -11396,7 +11430,8 @@ function initMapPanZoomOnce(viewport) {
     viewport.addEventListener('wheel', (e) => {
         e.preventDefault();
         const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        const next = Math.max(0.15, Math.min(5, _mapPanState.scale * factor));
+        const next = Math.max(0.15, Math.min(Math.max(5, _mapHome.scale * 2), _mapPanState.scale * factor));
+        _mapPanMoved = true;
         const rect = viewport.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
@@ -11406,10 +11441,16 @@ function initMapPanZoomOnce(viewport) {
         applyMapTransform(viewport);
     }, { passive: false });
 
-    viewport.addEventListener('dblclick', () => {
-        resetMapPanState();
-        applyMapTransform(viewport);
-    });
+    viewport.addEventListener('dblclick', () => homeMapView(viewport));
+
+    if (typeof ResizeObserver === 'function') {
+        let width = viewport.clientWidth;
+        new ResizeObserver(() => {
+            if (viewport.clientWidth === width) { return; }
+            width = viewport.clientWidth;
+            if (width && !_mapPanMoved) { homeMapView(viewport); }
+        }).observe(viewport);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -13615,7 +13656,7 @@ function setWorldSceneImageBusy(busy, failed = false) {
     } else if (failed) {
         btn.innerHTML = `<span>${T('webview.world.sceneImageFailed')}</span>`;
     } else {
-        btn.innerHTML = T('webview.world.sceneImageBtn');
+        btn.innerHTML = `<span data-i18n="webview.world.sceneImageBtn">${T('webview.world.sceneImageBtn')}</span>`;
     }
 }
 
@@ -14720,12 +14761,14 @@ function renderWaterDiagram(container, msg) {
     (msg.fogRegionLayout || []).filter(r => known.has(r.regionId)).forEach(r => svg.appendChild(waterSvg('circle', { cx: r.leftPct * 10, cy: r.topPct * 10, r: r.radiusPct * 10, fill: '#344939', opacity: .5 })));
     paintWaterSvg(svg, msg, true);
     (msg.cartographyRegionLabels || []).forEach(r => {
+        if (getRegionFogVisibility(r.regionId, msg.fog) === 'unknown') return;
         if (msg.navigation.pins.some(p => p.regionId === r.regionId && p.locationName === r.regionName)) return;
         const text = waterSvg('text', { x: r.leftPct * 10, y: r.topPct * 10 - 18, fill: '#ddd', 'font-size': 16, 'text-anchor': 'middle' }); text.textContent = r.regionName || ''; svg.appendChild(text);
     });
     msg.navigation.pins.forEach(p => {
         const group = waterSvg('g', { role: 'button', tabindex: 0, 'aria-label': p.locationName });
         group.style.cursor = 'pointer';
+        if (p.locationId === msg.currentLocationId) group.dataset.mapHere = '';
         group.appendChild(waterSvg('circle', { cx: p.leftPct * 10, cy: p.topPct * 10, r: 6, fill: p.locationId === msg.currentLocationId ? '#ffe67a' : '#ddd' }));
         const label = waterSvg('text', { x: p.leftPct * 10, y: p.topPct * 10 + 23, fill: '#fff', stroke: '#142018', 'stroke-width': 4, 'paint-order': 'stroke', 'font-size': 15, 'text-anchor': 'middle' });
         label.textContent = (p.locationId === msg.currentLocationId ? '現在地 ' : '') + p.locationName; group.appendChild(label);
@@ -14734,7 +14777,7 @@ function renderWaterDiagram(container, msg) {
         svg.appendChild(group);
     });
     container.appendChild(svg);
-    initMapPanZoomOnce(container); applyMapTransform(container); addMapPanZoomHint(container);
+    initMapPanZoomOnce(container); if (_mapPanMoved) applyMapTransform(container); else homeMapView(container, 15); addMapPanZoomHint(container);
 }
 function renderWaterCartography() {
     const stage = document.getElementById('world-cartography-stage'); if (!stage) return;

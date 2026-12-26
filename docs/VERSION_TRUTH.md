@@ -108,10 +108,10 @@ PR本文と最終報告に、短く **Version decision: none / patch / minor / m
 
 | 項目 | 値 |
 |------|-----|
-| `package.json` | **2.0.1** |
-| CHANGELOG 先頭の版番号付きセクション | **[2.0.1]** |
+| `package.json` | **2.0.2** |
+| CHANGELOG 先頭の版番号付きセクション | **[2.0.2]** |
 
-Version decision: patch; 2.0.0 → 2.0.1。ワールドマップの修正（道の輪、読みやすさ、始まりの場所、見本の地図、残った英語）とREADMEの更新をまとめて採番します。新しい機能や保存形式の変更はありません。タグ・Release・VSIXは作成していません。
+Version decision: patch; 2.0.1 → 2.0.2。SillyTavernのキャラカードと世界設定（World Info）の修正をまとめて採番します。新しい保存形式はありません。タグ、GitHub Release、VSIXは作りません。
 
 ## 検証・配布スナップショット（2026-09-08, AI Connection V2）
 

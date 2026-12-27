@@ -38,7 +38,7 @@ import { peopleContext } from './narrativePeopleHost';
 import { recordWorldTurn, resolveWorldReport, worldSources, type WorldTimeContext } from './narrativeWorldCore';
 import { readStateRevision } from './workspaceStateQueueCore';
 import { flushScheduledCommercePersist } from './livingWorldCommercePersist';
-import { loadGameRules } from './gameRules';
+import { loadGameRules, loadRulesInPlay } from './gameRules';
 import {
     beginWorldStateWriteDeferral,
     commitWorldStateWriteDeferral,
@@ -1098,7 +1098,7 @@ export function processTurnResult(
                 : undefined;
             tryApplyEncounterTurnOps(
                 turnResult,
-                loadGameRules().enableStoryCombat === true,
+                loadRulesInPlay().enableStoryCombat === true,
                 identity,
                 safePartyMemberIds(),
                 safeProtagonistEntityId(),

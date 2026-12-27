@@ -38,7 +38,7 @@ function attempt(run: () => void): void {
  *  does so already answers "busy" through the mutation gate, such as undo, checkpoints, world lines, techniques and keepsakes. */
 const LOSES_THE_REPLY = new Set([
     'editEntry', 'toggleExcludeEntry', 'updateSummary',
-    'updateGameRules', 'excludeEvent', 'genesisApplyProfile',
+    'updateGameRules', 'newAdventurePlayStyle', 'excludeEvent', 'genesisApplyProfile',
     'acceptQuest', 'acceptCampaignJob', 'livingWorldDirectTrade', 'livingWorldMarketDebug', 'livingWorldSetPlayerRole',
     'observerWorldTick', 'bulkAdvanceWorldSim', 'retryFailedTransactions', 'setNpcPortrait', 'requestNpcPortraitLink',
     'generateWorldForge', 'applyWorldGenesis', 'loadScenario', 'loadBundledScenario',

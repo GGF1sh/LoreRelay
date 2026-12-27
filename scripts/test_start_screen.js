@@ -306,6 +306,7 @@ async function quickstart() {
     './gmConnectionHost': { runConnectedGmChat: () => world.reply() }, './gmStatus': { noteGmFailure: kind => { noted = kind; } }, './gmChooser': { currentGmStatus: () => ({ state: world.state }) },
     './i18n': { t: key => key, getConfiguredLocale: () => 'ja' }, './worldForgeGenerator': { getDefaultGeneratorInput: () => ({}), generateAndSaveWorldForge: async () => { done.push('world'); world.onWorld?.(); return { success: true }; } },
     './worldForge': { loadWorldForge: () => null, clearWorldForgeCache() {} }, './worldState': { clearWorldStateCache() {} }, './protagonistBootstrap': { quickstartFieldsToDraft: () => null }, './gmBridgeRunner': { resetGmBridgeSessions: () => done.push('reset') },
+    './gameRules': { saveGameRules: rules => { done.push(rules.playStyle); world.onRules?.(); return true; }, clearGameRulesCache() {} },
     './gameStateSync': {}, './campaignStatePublication': { publishNewCampaignState: async () => { world.onPublish?.(); done.push('published'); } }, './waterNavigationStore': { recoverWaterNavigation() {} },
   };
   const load = Module._load;
@@ -338,13 +339,15 @@ async function quickstart() {
     world.reply = async () => ({ ok: true, text: JSON.stringify(idea) });
     assert.deepEqual(await run(true, { hold: () => undefined }), [false, 'GM', 'busy', []]);
     let held = 0;
-    assert.deepEqual(await run(true, { hold: () => { held += 1; return () => { held -= 1; }; }, beforeReplace: () => done.push('relay') }), [true, undefined, undefined, ['relay', 'reset', 'world', 'published']]);
+    assert.deepEqual(await run(true, { hold: () => { held += 1; return () => { held -= 1; }; }, beforeReplace: () => done.push('relay') }), [true, undefined, undefined, ['relay', 'reset', 'world', 'techniques', 'published']]);
+    assert.deepEqual((await run(true, { playStyle: 'story' }))[3], ['reset', 'world', 'story', 'published'], 'the chosen way to play is saved before the story');
     assert.equal(held, 0, 'let go again');
     // It fails halfway: the files around the story go back as well.
-    const files = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json'];
+    const files = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json', 'game_rules.json'];
     const put = names => { for (const name of files) fs.rmSync(path.join(own, name), { force: true }); for (const name of names) fs.writeFileSync(path.join(own, name), 'old ' + name); fs.writeFileSync(saved, story); };
     const now = () => files.map(name => (fs.existsSync(path.join(own, name)) ? fs.readFileSync(path.join(own, name), 'utf8') : ''));
     world.onWorld = () => { for (const name of ['world_forge.json', 'world_state.json']) fs.writeFileSync(path.join(own, name), 'new'); };
+    world.onRules = () => fs.writeFileSync(path.join(own, 'game_rules.json'), 'new');
     world.onPublish = () => { throw new Error('open in another window'); };
     put(files);
     const old = now();
@@ -352,7 +355,7 @@ async function quickstart() {
     assert.deepEqual(now(), old);
     put(['character.json']);
     await run(true);
-    assert.deepEqual(now(), ['', 'old character.json', '', ''], 'what was not there is gone again');
+    assert.deepEqual(now(), ['', 'old character.json', '', '', ''], 'what was not there is gone again');
     put(files);
     world.onPublish = () => { fs.writeFileSync(saved, '{"entries":[]}'); throw new Error('history'); };
     await run(true);

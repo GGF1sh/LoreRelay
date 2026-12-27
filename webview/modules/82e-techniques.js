@@ -185,7 +185,7 @@
         box.type = 'checkbox'; box.checked = view.limitsOff === true; box.id = 'technique-limits-off'; box.onchange = () => send('limits', { off: box.checked });
         limits.append(box, node('span', L('limitsOff')), node('small', L('limitsOffDesc')));
         const status = node('p', '', 'technique-status'); status.id = 'technique-status'; status.setAttribute('role', 'status');
-        root.replaceChildren(title, view.on ? view.gmCannot ? node('p', L('gmCannot'), 'inline-help') : '' : node('p', L('fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
+        root.replaceChildren(title, view.on ? view.gmCannot ? node('p', L('gmCannot'), 'inline-help') : '' : node('p', L(view.off || 'fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
         const mine = view.items.filter(known), others = view.items.filter(i => !known(i));
         if (!view.items.length) root.append(node('p', L('empty'), 'empty-text'));
         root.append(...mine.map(card));

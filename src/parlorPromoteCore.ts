@@ -30,6 +30,7 @@ export interface ParlorPromoteOptions {
     includeRecentHistory: boolean;
     historyEntryLimit?: number;
     enableRpgMechanics?: boolean;
+    playStyle?: 'story' | 'techniques';
     enableWorldForge?: boolean;
     playerName?: string;
     playerDescription?: string;
@@ -87,8 +88,9 @@ export function mapParlorMessagesToGameEntries(
     }));
 }
 
-export function buildParlorSafeGameRules(options: Pick<ParlorPromoteOptions, 'enableRpgMechanics' | 'enableWorldForge'>): Record<string, unknown> {
+export function buildParlorSafeGameRules(options: Pick<ParlorPromoteOptions, 'enableRpgMechanics' | 'enableWorldForge' | 'playStyle'>): Record<string, unknown> {
     return {
+        playStyle: options.playStyle ?? 'techniques',
         enableRpgMechanics: options.enableRpgMechanics === true,
         defaultMaxHp: 100,
         defaultMaxMp: 50,

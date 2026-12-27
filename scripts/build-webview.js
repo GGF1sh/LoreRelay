@@ -40,6 +40,7 @@ const JS_MODULE_ORDER = [
     '84b-responsive-shell.js',
     '84c-story-shell.js',
     '84d-start-screen.js',
+    '84e-play-style.js',
     '85-world.js',
     '85-water-navigation.js',
     '85a-cartography-assets.js',

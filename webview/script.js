@@ -253,6 +253,7 @@ function findGalleryIndexByImagePath(imagePath) {
     loading.hidden = !on;
     start.disabled = on;
     prompt.readOnly = on;
+    el('quickstart-style').disabled = on;
   }
 
   // The same genres as the start screen, as sentences to change.
@@ -296,7 +297,7 @@ function findGalleryIndexByImagePath(imagePath) {
     }
     error.textContent = '';
     busy(true);
-    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked });
+    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked, playStyle: window.LoreRelayPlayStyle.chosen() });
   });
 
   window.addEventListener('message', ({ data }) => {
@@ -305,6 +306,7 @@ function findGalleryIndexByImagePath(imagePath) {
     if (data.success) {
       prompt.value = '';
       el('quickstart-overwrite-cb').checked = false;
+      window.LoreRelayPlayStyle.reset();
       dialog.close();
       resumeCurrentSession();
     } else if (!data.canceled) {
@@ -2288,6 +2290,8 @@ function sendFreeInput() {
     addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
     return;
   }
+  // Words typed under the start screen begin an adventure too.
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') window.LoreRelayPlayStyle?.begin();
   window.speechSynthesis?.cancel();
   window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
   const spoken = utteranceForOptimisticEntry(text, utterance);
@@ -5436,6 +5440,9 @@ window.addEventListener('message', (event) => {
     /** Whether the row exists for this adventure at all. */
     function available(row) {
         if (row.dataset.parlor === (parlor() ? 'hide' : 'only')) return false;
+        // The way to play decides these; what was set for them is kept.
+        const style = document.body.dataset.playStyle || 'unset';
+        if (row.dataset.style === 'numbers' && style === 'story' || row.dataset.style === 'single' && style !== 'unset') return false;
         const watched = row.dataset.watch && el(row.dataset.watch);
         return !watched || !gone(watched);
     }
@@ -8334,7 +8341,7 @@ function escapeHtml(str) {
         box.type = 'checkbox'; box.checked = view.limitsOff === true; box.id = 'technique-limits-off'; box.onchange = () => send('limits', { off: box.checked });
         limits.append(box, node('span', L('limitsOff')), node('small', L('limitsOffDesc')));
         const status = node('p', '', 'technique-status'); status.id = 'technique-status'; status.setAttribute('role', 'status');
-        root.replaceChildren(title, view.on ? view.gmCannot ? node('p', L('gmCannot'), 'inline-help') : '' : node('p', L('fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
+        root.replaceChildren(title, view.on ? view.gmCannot ? node('p', L('gmCannot'), 'inline-help') : '' : node('p', L(view.off || 'fightsOff'), 'inline-help'), node('p', L('about'), 'inline-help'), button(L('make'), () => openEditor({}, {}), 'small-btn primary'), limits, status);
         const mine = view.items.filter(known), others = view.items.filter(i => !known(i));
         if (!view.items.length) root.append(node('p', L('empty'), 'empty-text'));
         root.append(...mine.map(card));
@@ -9823,6 +9830,63 @@ if (typeof document !== 'undefined') {
   };
   show('home', false);
   vscode.postMessage({ type: 'getGmStatus' });
+})();
+
+/* --- 84e-play-style.js --- */
+/* global T, vscode */
+// The way to play: chosen where an adventure begins, and changed in the settings. The host keeps it with the rules of the adventure.
+(() => {
+    const el = id => document.getElementById(id), L = key => T(['webview', 'playStyle', key].join('.'));
+    const STYLES = ['techniques', 'story'];
+    const choosers = ['start-style', 'quickstart-style'].map(el).filter(Boolean);
+    let style = STYLES[0], touched = false;
+    const words = (tag, key) => { const e = document.createElement(tag); e.textContent = L(key); e.dataset.i18n = `webview.playStyle.${key}`; return e; };
+    const show = () => { for (const input of choosers.flatMap(box => [...box.querySelectorAll('input')])) input.checked = input.value === style; };
+    for (const box of choosers) {
+        box.append(words('legend', 'title'), ...STYLES.map(value => {
+            const label = document.createElement('label'), input = document.createElement('input');
+            input.type = 'radio'; input.name = box.id; input.value = value;
+            input.addEventListener('change', () => { style = value; touched = true; show(); });
+            label.append(input, words('b', value), words('small', `${value}Desc`));
+            return label;
+        }));
+    }
+    show();
+    const reset = () => { style = STYLES[0]; touched = false; show(); };
+    window.LoreRelayPlayStyle = {
+        chosen: () => style, reset,
+        /** An adventure begins with what is chosen here. `shown`: the choice was on screen, so it counts for a new adventure even if left as it was. */
+        begin(shown) { vscode.postMessage({ type: 'newAdventurePlayStyle', style, shown: shown === true, touched }); reset(); },
+    };
+
+    // ── The settings ──
+    const select = el('gr-play-style'), now = el('gr-play-style-now'), refused = el('gr-play-style-refused');
+    if (!select) return;
+    const before = select.querySelector('option[value="unset"]');
+    let rules;
+    function explain() {
+        const key = !rules || rules.playStyle === 'story' ? 'storyKeeps' : select.value === 'unset' ? 'asBeforeDesc' : rules.playStyle === 'techniques' && rules.enableStoryCombat ? 'battleScreen' : '';
+        now.textContent = rules && key ? L(key) : '';
+    }
+    select.addEventListener('change', () => {
+        refused.textContent = '';
+        if (!rules || window.replyWaitBlocks?.()) { vscode.postMessage({ type: 'getGameRules' }); return; }
+        vscode.postMessage({ type: 'updateGameRules', rules: { playStyle: select.value } });
+    });
+    el('settings-page')?.addEventListener('close', () => { refused.textContent = ''; });
+    window.addEventListener('message', ({ data }) => {
+        if (data?.type === 'gameRules' && data.rules) {
+            rules = data.rules;
+            document.body.dataset.playStyle = rules.playStyle || 'unset';
+            const shown = data.playStyle?.shown || rules.playStyle || 'unset';
+            // Only an adventure whose single settings fit neither way can go back to them.
+            before.hidden = before.disabled = shown !== 'unset' && data.playStyle?.before !== 'unset';
+            select.value = shown;
+            explain();
+        }
+        if (data?.type === 'playStyleRefused') { refused.textContent = data.reason; window.showNarrativeStatus?.(data.reason); }
+        if (data?.type === 'localeBundle') setTimeout(explain, 0);
+    });
 })();
 
 /* --- 85-world.js --- */
@@ -32777,7 +32841,10 @@ function enterEmptyStory() {
   closeWorldGenesisSetup();
   startHubLeft = true;
   resumeCurrentSession();
-  if (messageHistory.length === 0 && experienceProfile === 'campaign') renderOptions([T('webview.start.firstTurn')]);
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') {
+    window.LoreRelayPlayStyle.begin();
+    renderOptions([T('webview.start.firstTurn')]);
+  }
 }
 
 /** Empty state shows Start Hub by default; active sessions can also reopen it without clearing progress. */
@@ -32932,7 +32999,7 @@ function initStartHub() {
     worldGenesisApplyBtn.addEventListener('click', () => {
       if (!worldGenesisPreviewAccepted || worldGenesisApplying) return;
       setWorldGenesisApplying(true);
-      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft() });
+      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft(), playStyle: window.LoreRelayPlayStyle.chosen() });
     });
   }
 
@@ -33019,6 +33086,7 @@ function initStartHub() {
   if (askBtn) {
     askBtn.addEventListener('click', () => {
       if (isInputLocked()) return;
+      window.LoreRelayPlayStyle.begin(true);
       resumeCurrentSession();
       const presetText = startPresetText(selectedStartHubPreset);
       const template = presetText

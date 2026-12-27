@@ -177,14 +177,15 @@ export async function promoteParlorToCampaign(
         return { ok: false, error: 'cancelled' };
     }
 
-    const rpgPick = await vscode.window.showQuickPick(
+    const stylePick = await vscode.window.showQuickPick(
         [
-            { label: t('extension.parlorPromote.rpgOff'), id: false as const },
-            { label: t('extension.parlorPromote.rpgOn'), id: true as const },
+            { label: t('webview.playStyle.techniques'), description: t('extension.parlorPromote.withoutHp'), detail: t('webview.playStyle.techniquesDesc'), playStyle: 'techniques' as const, rpg: false },
+            { label: t('webview.playStyle.techniques'), description: t('extension.parlorPromote.withHp'), detail: t('webview.playStyle.techniquesDesc'), playStyle: 'techniques' as const, rpg: true },
+            { label: t('webview.playStyle.story'), detail: t('webview.playStyle.storyDesc'), playStyle: 'story' as const, rpg: false },
         ],
-        { title: t('extension.parlorPromote.rpgTitle') }
+        { title: t('webview.playStyle.title') }
     );
-    if (!rpgPick) {
+    if (!stylePick) {
         return { ok: false, error: 'cancelled' };
     }
 
@@ -219,7 +220,8 @@ export async function promoteParlorToCampaign(
         options: {
             campaignTitle: title.trim(),
             includeRecentHistory: historyPick.id === 'include',
-            enableRpgMechanics: rpgPick.id,
+            enableRpgMechanics: stylePick.rpg,
+            playStyle: stylePick.playStyle,
             enableWorldForge: forgePick.id,
             locale,
         },
@@ -230,6 +232,12 @@ export async function promoteParlorToCampaign(
         console.error('[LoreRelay] Parlor promote validation:', validationErrors.slice(0, 5).join('; '));
     }
 
+    // First, while nothing has been replaced yet: without its rules the new adventure would not be played the way just chosen.
+    if (!saveGameRules(output.gameRules as Partial<GameRules>)) {
+        vscode.window.showErrorMessage(t('extension.error.scenarioWriteFailed', { error: 'game_rules.json' }));
+        return { ok: false, error: 'rules-not-saved' };
+    }
+
     const entries = (output.gameState.entries as GameEntry[]) || [];
     setGameEntryHistoryWithSeenIds(entries);
     saveHistoryToDisk();
@@ -237,7 +245,6 @@ export async function promoteParlorToCampaign(
 
     const scenarioPath = path.join(ws, 'scenario.json');
     writeJsonAtomic(scenarioPath, output.scenario, true);
-    saveGameRules(output.gameRules as Partial<GameRules>);
 
     saveExperienceConfig({
         profile: 'campaign',

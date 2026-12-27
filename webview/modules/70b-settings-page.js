@@ -17,6 +17,9 @@
     /** Whether the row exists for this adventure at all. */
     function available(row) {
         if (row.dataset.parlor === (parlor() ? 'hide' : 'only')) return false;
+        // The way to play decides these; what was set for them is kept.
+        const style = document.body.dataset.playStyle || 'unset';
+        if (row.dataset.style === 'numbers' && style === 'story' || row.dataset.style === 'single' && style !== 'unset') return false;
         const watched = row.dataset.watch && el(row.dataset.watch);
         return !watched || !gone(watched);
     }

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import { getConfiguredLocale } from './i18n';
-import { loadGameRules } from './gameRules';
+import { loadRulesInPlay } from './gameRules';
 import { loadNpcRegistry } from './npcRegistry';
 import { peopleContext } from './narrativePeopleHost';
 import { narrativeEntries } from './narrativeMemoryCore';
@@ -10,7 +10,7 @@ import type { FightContext } from './talkFightCore';
 
 /** Rules and people as they are now. */
 export function fightContext(): FightContext {
-    const rules = loadGameRules();
+    const rules = loadRulesInPlay();
     // The battle screen takes over the fights of the story when it is on.
     if (rules.talkFights !== true || rules.enableStoryCombat) return { on: false, limitsOff: rules.techniqueLimitsOff === true };
     const { companions, npcNames } = peopleContext();

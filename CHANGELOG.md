@@ -19,6 +19,8 @@
 ### Fixed
 - Making a Parlor talk into an adventure now saves everything or nothing. If a file cannot be saved, the adventure that was there is put back and the reason is shown. Before, it could say "done" with only some files changed.
 - An adventure made over another one no longer holds the story and records of the one it replaced.
+- Loading a scenario or a sample also saves everything or nothing. Before, a file that could not be saved left a mix of two adventures, and the GM's replies were refused until it was repaired.
+- A scenario with a world of its own no longer keeps the people, events, kit and map picture of the old world. Their files are put aside with `.bak` at the end.
 
 ## [2.1.0] - 2026-12-26
 

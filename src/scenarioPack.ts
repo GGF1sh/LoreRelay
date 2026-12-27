@@ -5,12 +5,13 @@ import { clearGameRulesCache, loadGameRules, saveGameRules } from './gameRules';
 import { newAdventureRules } from './gameRulesCore';
 import { spawnSync } from 'child_process';
 import { getConfiguredLocale, t } from './i18n';
-import { getWorkspacePath, getGameStatePath, writeJsonAtomic } from './workspacePaths';
+import { getWorkspacePath, writeJsonAtomic } from './workspacePaths';
 import { sendCurrentState, setGameEntryHistoryWithSeenIds, saveHistoryToDisk } from './gameStateSync';
 import { sendBgmManifest, sendSfxManifest } from './mediaManifest';
 import { resolvePythonCommand } from './skillScriptRunner';
 import { commitGameState } from './stateManager';
-import { publishNewCampaignState } from './campaignStatePublication';
+import { replaceAdventure, replaceProblem, type ReplaceProblem } from './adventureReplace';
+import { CHECKPOINT_MUTABLE_LEDGER_FILES } from './checkpointSnapshot';
 import { resetGmBridgeSessions } from './gmBridgeRunner';
 import {
     parseScenarioDirectorTemplate,
@@ -28,10 +29,8 @@ import {
 } from './scenarioPackCore';
 import { isDebugScenarioPack } from './debugScenarioCore';
 import { seedDebugScenarioWorldFromForge } from './debugScenarioRunnerCore';
-import { clearCampaignKitCache } from './campaignKit';
-import { clearDiscoveryLedgerCache } from './discoveryLedger';
 import { isValidCharacterId } from './characterId';
-import { addToParty, getCharacters, saveCharacter, sendCharacterList, setActiveCharacter } from './characterManager';
+import { addToParty, getActiveCharacterId, getCharacters, getPartyIds, saveCharacter, sendCharacterList, setActiveCharacter } from './characterManager';
 import {
     parseProtagonistDraft,
     protagonistDraftToProfile,
@@ -70,16 +69,13 @@ function normalizeOpeningStatus(raw: unknown): Record<string, unknown> {
     return status;
 }
 
-function ensureScenarioStarterProtagonist(scenario: Record<string, unknown>): void {
+/** The player character a scenario brings: one that is here already, or a new one. Nothing if the player has another. */
+function planStarter(scenario: Record<string, unknown>): { id: string; profile?: ReturnType<typeof protagonistDraftToProfile> } | undefined {
     const setup = asRecord(scenario.setup);
     const rawStarter = asRecord(setup?.playerCharacter);
-    if (!rawStarter) {
-        return;
-    }
-
-    const draft = parseProtagonistDraft(rawStarter);
-    if (!draft) {
-        return;
+    const draft = rawStarter && parseProtagonistDraft(rawStarter);
+    if (!rawStarter || !draft) {
+        return undefined;
     }
 
     const preferredId = typeof rawStarter.id === 'string' && isValidCharacterId(rawStarter.id.trim())
@@ -99,22 +95,33 @@ function ensureScenarioStarterProtagonist(scenario: Record<string, unknown>): vo
         )
     );
     if (reusablePlayer) {
-        setActiveCharacter(reusablePlayer.id);
-        addToParty(reusablePlayer.id);
-        return;
+        return { id: reusablePlayer.id };
     }
     if (usablePlayerCharacters.length > 0) {
-        return;
+        return undefined;
     }
 
     const takenIds = existing.map((character) => character.id);
     const id = preferredId && !takenIds.includes(preferredId)
         ? preferredId
         : resolveUniqueCharacterId(draft.name, takenIds);
-    const profile = protagonistDraftToProfile(draft, id);
-    saveCharacter(profile);
-    setActiveCharacter(id);
-    addToParty(id);
+    return { id, profile: protagonistDraftToProfile(draft, id) };
+}
+
+/** Saving a character only logs what went wrong, so each step is looked at afterwards. */
+function writeStarter(starter: NonNullable<ReturnType<typeof planStarter>>, at: (file: string) => void): void {
+    const saved = (ok: boolean) => { if (!ok) { throw new Error('not saved'); } };
+    if (starter.profile) {
+        at(`characters/${starter.id}.json`);
+        saveCharacter(starter.profile);
+        saved(getCharacters().some((character) => character.id === starter.id));
+    }
+    at('characters/active_character.txt');
+    setActiveCharacter(starter.id);
+    saved(getActiveCharacterId() === starter.id);
+    at('characters/party.json');
+    addToParty(starter.id);
+    saved(getPartyIds().includes(starter.id));
 }
 
 function resolvePackageScenarioScript(): string | undefined {
@@ -184,20 +191,29 @@ function normalizeOpeningWorld(raw: unknown): Record<string, unknown> | undefine
         ...(discoveredRegionIds ? { discoveredRegionIds } : {}) };
 }
 
-function copyFolderSync(from: string, to: string) {
-    if (!fs.existsSync(from)) {
-        return;
+/** Every file in a folder of the pack, relative to it. */
+function filesIn(folder: string, base = ''): string[] {
+    if (!fs.existsSync(folder)) {
+        return [];
     }
-    fs.mkdirSync(to, { recursive: true });
-    fs.readdirSync(from).forEach(element => {
-        const fromPath = path.join(from, element);
-        const toPath = path.join(to, element);
-        if (fs.lstatSync(fromPath).isDirectory()) {
-            copyFolderSync(fromPath, toPath);
-        } else {
-            fs.copyFileSync(fromPath, toPath);
-        }
-    });
+    return fs.readdirSync(folder).flatMap(element => fs.lstatSync(path.join(folder, element)).isDirectory()
+        ? filesIn(path.join(folder, element), path.join(base, element))
+        : [path.join(base, element)]);
+}
+
+/** Says why, and what became of the adventure that is there. */
+function refuseScenario(problem: ReplaceProblem, rescue?: string): false {
+    const reason = t(`extension.parlorPromote.why.${problem.kind}`, 'file' in problem ? { file: problem.file } : {});
+    void vscode.window.showErrorMessage(rescue
+        ? t('extension.error.scenarioNotRestored', { reason, folder: rescue })
+        : t('extension.error.scenarioNotLoaded', { reason }), { modal: true });
+    return false;
+}
+
+/** Asked before the question about the adventure that is there. An empty folder is left untouched. */
+function adventureCanBeReplaced(wsPath: string): boolean {
+    const problem = fs.existsSync(path.join(wsPath, 'game_state.json')) ? replaceProblem(wsPath) : undefined;
+    return problem ? refuseScenario(problem) : true;
 }
 
 async function confirmScenarioReset(wsPath: string): Promise<boolean> {
@@ -310,90 +326,100 @@ export async function loadScenarioPackFromDir(dir: string, opts?: { firstSession
         }
     }
 
-    const statePath = getGameStatePath();
-    if (!statePath) { return false; }
-
-    try {
-        if (!isModCanonicalAuthorizationCurrent(modAuthorization)) {
-            throw new Error('MOD activation authorization changed before scenario reset');
-        }
-        resetGmBridgeSessions();
-        await publishNewCampaignState(wsPath, state, () => {
-            if (!isModCanonicalAuthorizationCurrent(modAuthorization)) {
-                throw new Error('MOD activation authorization changed before scenario history write');
-            }
-            setGameEntryHistoryWithSeenIds([openingEntry]);
-            if (!saveHistoryToDisk()) throw new Error('Scenario history save failed');
-        });
-        ensureScenarioStarterProtagonist(localizedScenario);
-        if (!isModCanonicalAuthorizationCurrent(modAuthorization)) {
-            throw new Error('MOD activation authorization changed during scenario activation');
-        }
-        const wsScenario = path.join(wsPath, 'scenario.json');
-        if (path.resolve(scenarioPath) !== path.resolve(wsScenario)) {
-            // Keep the workspace-local scenario copy aligned with the active locale,
-            // otherwise bundled demos reopen with mixed-language context.
-            writeJsonAtomic(wsScenario, localizedScenario);
-        }
-        for (const fileName of OPTIONAL_PACK_FILES) {
-            const src = path.join(dir, fileName);
-            if (fs.existsSync(src)) {
-                fs.copyFileSync(src, path.join(wsPath, fileName));
-            }
-        }
-        // The folder may still hold the rules of the adventure before. A pack with rules of its own says how it is played; a sample is a new adventure.
-        clearGameRulesCache();
-        if (!fs.existsSync(path.join(dir, 'game_rules.json')) || (opts?.firstSessionHint && loadGameRules().playStyle === 'unset')) {
-            saveGameRules(newAdventureRules('techniques'));
-        }
-        const forgeNames = path.join(dir, FORGE_NAMES_FILE);
-        if (fs.existsSync(forgeNames) && fs.existsSync(path.join(dir, 'world_forge.json'))) {
-            const forgeCopy = path.join(wsPath, 'world_forge.json');
-            writeJsonAtomic(forgeCopy, localizeSampleForge(
-                JSON.parse(fs.readFileSync(forgeCopy, 'utf-8')), JSON.parse(fs.readFileSync(forgeNames, 'utf-8')), getConfiguredLocale()));
-        }
-        clearCampaignKitCache();
-        clearDiscoveryLedgerCache();
-    } catch (e) {
-        vscode.window.showErrorMessage(t('extension.error.scenarioWriteFailed', { error: String(e) }));
-        return false;
-    }
-
-    const config = vscode.workspace.getConfiguration('textAdventure');
-    const assetsDir = path.join(wsPath, 'scenario_assets');
-    const packBgm = path.join(dir, 'bgm.json');
-    const packSfx = path.join(dir, 'sfx.json');
-    const packBgmDir = path.join(dir, 'bgm');
-    const packSfxDir = path.join(dir, 'sfx');
+    // The whole pack is read before anything here is touched.
+    const own = path.resolve(dir) === path.resolve(wsPath);
+    const packFiles: { name: string; bytes: Buffer }[] = [];
+    const assets: { name: string; from: string }[] = [];
     const notes: string[] = [];
-
-    if (!isModCanonicalAuthorizationCurrent(modAuthorization)) {
-        vscode.window.showErrorMessage('LoreRelay: scenario activation stopped because the MOD package tree changed.');
+    let starter: ReturnType<typeof planStarter>;
+    try {
+        for (const name of OPTIONAL_PACK_FILES) {
+            const src = path.join(dir, name);
+            if (fs.existsSync(src)) { packFiles.push({ name, bytes: fs.readFileSync(src) }); }
+        }
+        const forge = packFiles.find(file => file.name === 'world_forge.json');
+        const forgeNames = path.join(dir, FORGE_NAMES_FILE);
+        if (forge && fs.existsSync(forgeNames)) {
+            forge.bytes = Buffer.from(JSON.stringify(localizeSampleForge(
+                JSON.parse(forge.bytes.toString('utf-8')), JSON.parse(fs.readFileSync(forgeNames, 'utf-8')), getConfiguredLocale()), null, 2));
+        }
+        for (const kind of ['bgm', 'sfx']) {
+            const manifest = path.join(dir, `${kind}.json`);
+            if (fs.existsSync(manifest)) {
+                assets.push({ name: path.join('scenario_assets', `${kind}.json`), from: manifest });
+                notes.push(t(kind === 'bgm' ? 'extension.scenario.notesBgm' : 'extension.scenario.notesSe'));
+            }
+            assets.push(...filesIn(path.join(dir, kind)).map(name => ({ name: path.join('scenario_assets', kind, name), from: path.join(dir, kind, name) })));
+        }
+        starter = planStarter(localizedScenario);
+    } catch (e) {
+        vscode.window.showErrorMessage(t('extension.error.scenarioReadFailed', { error: String(e) }));
         return false;
     }
+    const brings = (name: string) => packFiles.some(file => file.name === name);
+    // A world of its own: the old one's records, kit and map picture are no part of it. Without one, the world that is here stays, with everything in it.
+    const past = !own && brings('world_forge.json')
+        ? [...CHECKPOINT_MUTABLE_LEDGER_FILES, 'campaign_kit.json', 'world_map.layout.png'].filter(name => !brings(name))
+        : [];
+    const stillAllowed = () => {
+        if (!isModCanonicalAuthorizationCurrent(modAuthorization)) { throw new Error('MOD activation authorization changed during scenario activation'); }
+    };
 
-    if (fs.existsSync(packBgm) || fs.existsSync(packSfx) || fs.existsSync(packBgmDir) || fs.existsSync(packSfxDir)) {
-        fs.mkdirSync(assetsDir, { recursive: true });
+    const saved = await replaceAdventure(wsPath, {
+        source: 'scenario-load',
+        gameState: state,
+        files: [
+            'scenario.json', 'game_rules.json', ...packFiles.map(file => file.name), ...past, ...assets.map(asset => asset.name),
+            ...(starter ? [`characters/${starter.id}.json`, 'characters/active_character.txt', 'characters/party.json'] : []),
+        ],
+        write: (at, story) => {
+            at('mod-lock.json');
+            stillAllowed();
+            story();
+            if (starter) { writeStarter(starter, at); }
+            if (!own) {
+                // Keep the workspace-local scenario copy aligned with the active locale,
+                // otherwise bundled demos reopen with mixed-language context.
+                at('scenario.json');
+                writeJsonAtomic(path.join(wsPath, 'scenario.json'), localizedScenario);
+            }
+            for (const { name, bytes } of packFiles) {
+                at(name);
+                if (!own || name === 'world_forge.json') { fs.writeFileSync(path.join(wsPath, name), bytes); }
+            }
+            for (const name of past) {
+                at(name);
+                if (fs.existsSync(path.join(wsPath, name))) { fs.renameSync(path.join(wsPath, name), path.join(wsPath, `${name}.bak`)); }
+            }
+            // The folder may still hold the rules of the adventure before. A pack with rules of its own says how it is played; a sample is a new adventure.
+            at('game_rules.json');
+            clearGameRulesCache();
+            if ((!brings('game_rules.json') || (opts?.firstSessionHint && loadGameRules().playStyle === 'unset'))
+                && !saveGameRules(newAdventureRules('techniques'))) {
+                throw new Error('not saved');
+            }
+            for (const { name, from } of assets) {
+                at(name);
+                fs.mkdirSync(path.dirname(path.join(wsPath, name)), { recursive: true });
+                fs.copyFileSync(from, path.join(wsPath, name));
+            }
+            at('mod-lock.json');
+            stillAllowed();
+        },
+    });
+    if (!saved.ok) {
+        sendCharacterList();
+        return refuseScenario(saved.problem, saved.rescue);
     }
+    resetGmBridgeSessions();
 
-    if (fs.existsSync(packBgm)) {
-        const destBgm = path.join(assetsDir, 'bgm.json');
-        fs.copyFileSync(packBgm, destBgm);
-        await config.update('bgm.manifestPath', destBgm, vscode.ConfigurationTarget.Workspace);
-        notes.push(t('extension.scenario.notesBgm'));
-    }
-    if (fs.existsSync(packBgmDir)) {
-        copyFolderSync(packBgmDir, path.join(assetsDir, 'bgm'));
-    }
-
-    if (fs.existsSync(packSfx)) {
-        const destSfx = path.join(assetsDir, 'sfx.json');
-        fs.copyFileSync(packSfx, destSfx);
-        await config.update('sfx.manifestPath', destSfx, vscode.ConfigurationTarget.Workspace);
-        notes.push(t('extension.scenario.notesSe'));
-    }
-    if (fs.existsSync(packSfxDir)) {
-        copyFolderSync(packSfxDir, path.join(assetsDir, 'sfx'));
+    // Settings, not part of the adventure: the scenario is loaded even if one cannot be written.
+    const config = vscode.workspace.getConfiguration('textAdventure');
+    for (const kind of ['bgm', 'sfx']) {
+        const manifest = path.join('scenario_assets', `${kind}.json`);
+        if (!assets.some(asset => asset.name === manifest)) { continue; }
+        try { await config.update(`${kind}.manifestPath`, path.join(wsPath, manifest), vscode.ConfigurationTarget.Workspace); }
+        catch (e) { vscode.window.showWarningMessage(t('extension.error.scenarioWriteFailed', { error: String(e) })); }
     }
 
     await vscode.commands.executeCommand('textadventure.openGame');
@@ -434,7 +460,7 @@ export async function loadBundledSampleScenario(sampleId: string): Promise<void>
         return;
     }
 
-    if (!(await confirmScenarioReset(wsPath))) {
+    if (!adventureCanBeReplaced(wsPath) || !(await confirmScenarioReset(wsPath))) {
         return;
     }
 
@@ -472,7 +498,7 @@ export async function loadScenarioPack(): Promise<void> {
         }
     }
 
-    if (!(await confirmScenarioReset(wsPath))) {
+    if (!adventureCanBeReplaced(wsPath) || !(await confirmScenarioReset(wsPath))) {
         return;
     }
 

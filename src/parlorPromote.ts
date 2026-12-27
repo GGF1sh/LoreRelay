@@ -1,10 +1,11 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { t, getConfiguredLocale } from './i18n';
 import type { GameRules } from './gameRules';
 import { getActiveCharacterProfile, getCharacters } from './characterManager';
 import { cardCharName, expandCardText, playerWord } from './characterCardCore';
-import { getGameStatePath, getWorkspacePath } from './workspacePaths';
+import { getGameStatePath, getWorkspacePath, writeJsonAtomic } from './workspacePaths';
 import { loadParlorSession } from './parlorSession';
 import { getCharacterParlorSessionFilename } from './parlorSessionCore';
 import { loadPlayerPersona } from './persona';
@@ -16,7 +17,8 @@ import {
     type ParlorPromoteIntent,
 } from './parlorPromoteCore';
 import { loadExperienceConfig, saveExperienceConfig } from './experience';
-import { promoteProblem, savePromotedAdventure, type PromoteProblem } from './parlorPromoteSave';
+import { replaceAdventure, replaceProblem, type ReplaceProblem } from './adventureReplace';
+import { saveGameRules } from './gameRules';
 import { resetGmBridgeSessions } from './gmBridgeRunner';
 import { validateGameState } from './validateGameState';
 import { demoteToParlorMode, sendExperienceProfileToWebview } from './parlorBridge';
@@ -33,7 +35,7 @@ export interface PromoteParlorOptions {
 }
 
 /** Says why, and what became of the adventure that is there. */
-function refusePromotion(problem: PromoteProblem, rescue?: string): PromoteParlorResult {
+function refusePromotion(problem: ReplaceProblem, rescue?: string): PromoteParlorResult {
     const reason = t(`extension.parlorPromote.why.${problem.kind}`, 'file' in problem ? { file: problem.file } : {});
     // In a box of its own: a passing notice cuts off the part about the adventure that is there.
     void vscode.window.showErrorMessage(rescue
@@ -163,7 +165,7 @@ export async function promoteParlorToCampaign(
     }
 
     // Before the questions, so that nobody answers them for nothing.
-    const refused = promoteProblem(ws);
+    const refused = replaceProblem(ws);
     if (refused) {
         return refusePromotion(refused);
     }
@@ -245,18 +247,27 @@ export async function promoteParlorToCampaign(
         console.error('[LoreRelay] Parlor promote validation:', validationErrors.slice(0, 5).join('; '));
     }
 
-    const saved = await savePromotedAdventure(ws, {
+    const saved = await replaceAdventure(ws, {
+        source: 'parlor-promote',
         gameState: output.gameState,
-        gameRules: output.gameRules as Partial<GameRules>,
-        scenario: output.scenario,
-        experience: {
-            profile: 'campaign',
-            campaign: { frozenAt: null },
-            lastParlorSnapshot: {
-                promotedAt: new Date().toISOString(),
-                parlorSessionPath: getCharacterParlorSessionFilename(character.id),
-                characterId: character.id,
-            },
+        files: ['game_rules.json', 'scenario.json', 'experience.json'],
+        write: (at, story) => {
+            at('game_rules.json');
+            if (!saveGameRules(output.gameRules as Partial<GameRules>)) throw new Error('not saved');
+            story();
+            at('scenario.json');
+            writeJsonAtomic(path.join(ws, 'scenario.json'), output.scenario, true);
+            // Last, because it is what turns the screen to the adventure.
+            at('experience.json');
+            saveExperienceConfig({
+                profile: 'campaign',
+                campaign: { frozenAt: null },
+                lastParlorSnapshot: {
+                    promotedAt: new Date().toISOString(),
+                    parlorSessionPath: getCharacterParlorSessionFilename(character.id),
+                    characterId: character.id,
+                },
+            });
         },
     });
     if (!saved.ok) {

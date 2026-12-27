@@ -35,7 +35,7 @@ console.log('NOAI trading sample: all tests passed.');
 // Exercise the loader's actual normalization, then the real FoW publication projection.
 const ts = require('typescript');
 const vm = require('vm');
-const normalizerSource = scenarioLoader.slice(scenarioLoader.indexOf('function normalizeOpeningWorld('), scenarioLoader.indexOf('function copyFolderSync('));
+const normalizerSource = scenarioLoader.slice(scenarioLoader.indexOf('function normalizeOpeningWorld('), scenarioLoader.indexOf('/** Every file in a folder of the pack'));
 const normalizeWorld = vm.runInNewContext(ts.transpileModule(normalizerSource + '\nnormalizeOpeningWorld;', { compilerOptions: { target: ts.ScriptTarget.ES2022 }}).outputText);
 const { publishedMarketLocationIds } = require('../out/publishedMarketLocationsCore');
 const initial = normalizeWorld(scenario.opening.world);

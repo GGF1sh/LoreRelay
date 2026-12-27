@@ -50,7 +50,7 @@ function run() {
         'fresh path retains overwrite confirmation'
     );
     assert(
-        /commitGameState\([^)]*createBackup:\s*true/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'parlorPromoteSave.ts'), 'utf8')),
+        /commitGameState\([^)]*createBackup:\s*true/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'adventureReplace.ts'), 'utf8')),
         'fresh path retains backup commit'
     );
     assert(

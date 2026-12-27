@@ -403,6 +403,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_parlor_background_core.js' },
     { category: 'unit', file: 'test_parlor_promote_core.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_parlor_promote_save.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_scenario_load_save.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_parlor_campaign_transition_core.js' },
     { category: 'unit', file: 'test_parlor_campaign_transition_host.js' },
     { category: 'unit', file: 'test_parlor_campaign_transition_webview.js' },

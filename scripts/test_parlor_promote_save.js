@@ -117,6 +117,18 @@ const check = async (name, run) => { try { await run(); } catch (error) { failur
         assert.match(said.at(-1), /MOD.*元のままです/);
     });
 
+    await check('the adventure is held by another window, or by this one before a reload', async () => {
+        begin({ adventure: true });
+        const lease = guard.getAcceptedTurnWriterLeasePath(ws), mine = guard.ensureAcceptedTurnWriterLease(ws, 'test');
+        assert.equal(mine, undefined);
+        fs.writeFileSync(lease, JSON.stringify({ ...JSON.parse(fs.readFileSync(lease, 'utf8')), hostInstanceId: 'another' }));
+        const before = all(), result = await promote();
+        assert.equal(result.ok, false);
+        assert.deepEqual(all(), before);
+        assert.match(said.at(-1), /別のウィンドウ.*開き直した.*30秒.*元のままです/);
+        assert.equal(asked, 0);
+    });
+
     await check('no copy can be made first', async () => {
         begin({ adventure: true });
         const before = all();

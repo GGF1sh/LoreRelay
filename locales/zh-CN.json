@@ -225,7 +225,7 @@
   "extension.parlorPromote.why.voyage": "之前航行的保存中途中断，无法恢复。",
   "extension.parlorPromote.why.mods": "无法确认 MOD 的状态，已暂停保存。",
   "extension.parlorPromote.why.paused": "保存多次失败，已暂停保存。",
-  "extension.parlorPromote.why.window": "同一个冒险正在另一个窗口中打开。",
+  "extension.parlorPromote.why.window": "同一个冒险正在另一个窗口中打开，或者此窗口刚刚重新加载。请等待约 30 秒后再试。",
   "extension.parlorPromote.why.copy": "无法事先制作备用副本（{file}）。",
   "extension.parlorPromote.why.file": "无法保存 {file}。",
   "extension.parlorPromote.withoutHp": "不使用HP和MP",

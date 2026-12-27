@@ -164,7 +164,7 @@
   "extension.parlorPromote.why.voyage": "The save of an earlier voyage broke off and cannot be put right.",
   "extension.parlorPromote.why.mods": "Saving is on hold because the mods could not be verified.",
   "extension.parlorPromote.why.paused": "Saving is on hold after repeated failures.",
-  "extension.parlorPromote.why.window": "The same adventure is open in another window.",
+  "extension.parlorPromote.why.window": "The same adventure is open in another window, or this window was only just reloaded. Wait about 30 seconds and try again.",
   "extension.parlorPromote.why.copy": "The copy to fall back on could not be made ({file}).",
   "extension.parlorPromote.why.file": "{file} could not be saved.",
   "extension.parlorPromote.withoutHp": "without HP and MP",

@@ -159,7 +159,7 @@
   "extension.parlorPromote.why.voyage": "前の船旅の保存が途中で止まっていて、元に戻せません。",
   "extension.parlorPromote.why.mods": "MODの状態を確かめられないため、保存を止めています。",
   "extension.parlorPromote.why.paused": "保存の失敗が続いたため、保存を止めています。",
-  "extension.parlorPromote.why.window": "同じ冒険が別のウィンドウで開かれています。",
+  "extension.parlorPromote.why.window": "同じ冒険が別のウィンドウで開かれているか、画面を開き直したばかりです。30秒ほど待ってから、もう一度試してください。",
   "extension.parlorPromote.why.copy": "先に取っておく控えを作れませんでした（{file}）。",
   "extension.parlorPromote.why.file": "{file} を保存できませんでした。",
   "extension.parlorPromote.withoutHp": "HPとMPなし",

@@ -225,7 +225,7 @@
   "extension.parlorPromote.why.voyage": "先前航行的儲存中途中斷，無法復原。",
   "extension.parlorPromote.why.mods": "無法確認 MOD 的狀態，已暫停儲存。",
   "extension.parlorPromote.why.paused": "儲存多次失敗，已暫停儲存。",
-  "extension.parlorPromote.why.window": "同一個冒險正在另一個視窗中開啟。",
+  "extension.parlorPromote.why.window": "同一個冒險正在另一個視窗中開啟，或者此視窗剛剛重新載入。請等待約 30 秒後再試。",
   "extension.parlorPromote.why.copy": "無法事先製作備用副本（{file}）。",
   "extension.parlorPromote.why.file": "無法儲存 {file}。",
   "extension.parlorPromote.withoutHp": "不使用HP和MP",

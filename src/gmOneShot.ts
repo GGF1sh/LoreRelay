@@ -7,6 +7,12 @@ import { currentGmStatus } from './gmChooser';
 
 export const LANGUAGE_NAMES = { ja: 'Japanese', en: 'English', 'zh-CN': 'Simplified Chinese', 'zh-TW': 'Traditional Chinese' };
 
+/** The other GMs only take whole turns. */
+export function canAskGmOnce(): boolean {
+    const provider = getGmProvider();
+    return isConnectedGm(provider) || provider === 'ollama' || provider === 'koboldcpp' || provider === 'openrouter';
+}
+
 /** One question to the chosen GM outside the story. Undefined when it cannot answer; the reason is noted. */
 export async function askGmOnce(systemPrompt: string, userPrompt: string): Promise<string | undefined> {
     const provider = getGmProvider();

@@ -26,7 +26,7 @@ import { getGameStatePath, getWorkspacePath, writeJsonAtomic } from './workspace
 import { validateGameState } from './validateGameState';
 import { t } from './i18n';
 import { commitGameState } from './stateManager';
-import { appendNarrativeProposals } from './narrativeMemoryCore';
+import { appendNarrativeProposals, isFightScene } from './narrativeMemoryCore';
 import { applyNarrativeKnowledgeProposals } from './narrativeKnowledgeCore';
 import { applyInitiativeReport, initiativeParty, initiativeTalk, type InitiativeContext } from './narrativeInitiativeCore';
 import { recordKeepsakeReport } from './narrativeKeepsakesCore';
@@ -847,7 +847,7 @@ export function processTurnResult(
         }
 
         const priorGmTurns = Array.isArray(state.entries)
-            ? (state.entries as unknown[]).filter((e) => typeof e === 'object' && e !== null && (e as GameEntry).role === 'gm').length
+            ? (state.entries as unknown[]).filter((e) => typeof e === 'object' && e !== null && (e as GameEntry).role === 'gm' && !isFightScene((e as GameEntry).id)).length
             : 0;
         const forgeFactionIds = isWorldForgeEnabled()
             ? new Set(loadWorldForge()?.factions.map((f) => f.id) ?? [])

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import { isFightScene } from './narrativeMemoryCore';
 import { PROFILE_MEMO_JOURNAL_FILE } from './profileMemoJournal';
 import { spawn } from 'child_process';
 import { getWorkspacePath } from './workspacePaths';
@@ -130,7 +131,7 @@ const listed = (output: string): string[] => output.split('\0').filter(Boolean);
 type Reply = { id: string; content: string };
 
 function latestGmTurn(): { index: number; id: string; reply: Reply } | undefined {
-    const turns = getGameEntryHistory().filter(e => e.role === 'gm');
+    const turns = getGameEntryHistory().filter(e => e.role === 'gm' && !isFightScene(e.id));
     const reply = turns[turns.length - 1];
     return reply ? { index: turns.length, id: reply.id, reply } : undefined;
 }

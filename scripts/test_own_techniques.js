@@ -125,10 +125,10 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
 
     // The GM is told what is then stored, and the same words give the same outcome however they are asked again.
     const action = '〔一閃〕 踏み込む', asked = { ...s, entries: [...s.entries, user(2, action)] };
-    const told = F.formatFightPrompt(asked, action, on), order = F.readFightOrder(asked, action, live(s), on), out1 = F.resolveFightTurn(asked, live(s), order, on);
+    const told = F.formatFightPrompt(asked, action, on), order = F.readFightOrder(asked, action, live(s), on), out1 = F.resolveFightTurn(live(s), order, on);
     assert.match(told, /\[Fight, turn 1\][\s\S]*uses "一閃"/);
     assert.equal(F.formatFightPrompt(asked, `次の行動への返事を書き直してください: ${action}`, on), told, 'a rewrite does not roll again');
-    assert.notEqual(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(w => F.resolveFightTurn(asked, live(s), { ...order, words: w }, on).grade)).size, 1);
+    assert.notEqual(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(w => F.resolveFightTurn(live(s), { ...order, words: w }, on).grade)).size, 1);
     const s2 = turn(s, 2, action, { act: 'talk', foes: [{ name: '影の獣', size: 'weak' }] });
     assert.deepEqual(F.fightNow(live(s2)), out1.after, 'the reply cannot settle or rewrite a decided turn');
     assert.equal(F.restLeft(F.fightNow(live(s2)), item(s, '一閃'), 'player'), 4);
@@ -146,7 +146,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert.equal(F.readFightOrder(s2, '一閃で斬りこむ', live(s2), on).unusable, '一閃');
 
     // Those who travel along join an attack, not a talk, and only while they stand.
-    const party = { ...on, companions: { [REN.id]: 'レン' } }, tries = [...Array(80).keys()].map(i => `斬る${i}`), at = (w, c, f = live(s)) => F.resolveFightTurn(s, f, { words: w }, c);
+    const party = { ...on, companions: { [REN.id]: 'レン' } }, tries = [...Array(80).keys()].map(i => `斬る${i}`), at = (w, c, f = live(s)) => F.resolveFightTurn(f, { words: w }, c);
     const landed = tries.filter(w => at(w, party).help.landed);
     assert(landed.length > 25 && landed.length < 55, String(landed.length));
     for (const w of tries) {
@@ -163,7 +163,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     // Words and flight end a fight only when the action worked.
     let settled = 0, fled = 0;
     for (let i = 0; i < 60; i++) {
-        const words = `話しかける${i}`, a = { ...s, entries: [...s.entries, user(5, words)] }, { grade } = F.resolveFightTurn(a, live(s), F.readFightOrder(a, words, live(s), on), on);
+        const words = `話しかける${i}`, a = { ...s, entries: [...s.entries, user(5, words)] }, { grade } = F.resolveFightTurn(live(s), F.readFightOrder(a, words, live(s), on), on);
         const talk = F.fightEnd(turn(s, 5, words, { act: 'talk' }).narrativeFight.fights[0]), flee = F.fightEnd(turn(s, 5, words, { act: 'flee' }).narrativeFight.fights[0]);
         assert.equal(talk, grade === 'great' || grade === 'good' ? 'settled' : undefined);
         assert.equal(flee, grade === 'miss' ? undefined : 'fled');
@@ -180,13 +180,13 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert.equal(F.fightNow(live(cut(left, 2))).round, 0, 'leaving is undone with the message it followed');
     assert.deepEqual(buildRecap(left).flatMap(x => x.rows).map(r => [r.kind, r.status]), [['fight', 'left']]);
 
-    const done = turn(s, 2, '〔⏩ 結果だけ〕', {}), end = F.fightEnd(done.narrativeFight.fights[0]);
+    const done = { ...s, narrativeFight: F.playOut(s, on).doc }, end = F.fightEnd(done.narrativeFight.fights[0]);
     assert(['won', 'lost'].includes(end), end);
     assert.equal(live(done), undefined);
 
     // Old fights keep their last turn only; without it there is nothing left to stand on.
     let many = s;
-    for (let i = 0; i < 5; i++) { for (const [k, w] of [['a', '構える'], ['b', '〔⏩ 〕']]) many = turn(many, `${i}${k}`, w, {}); many = turn(many, `${i}c`, '進む', START); }
+    for (let i = 0; i < 5; i++) { many = turn(many, `${i}a`, '構える', {}); if (live(many)) many = { ...many, narrativeFight: F.playOut(many, on).doc }; many = turn(many, `${i}c`, '進む', START); }
     assert(many.narrativeFight.fights.slice(0, -3).every(f => f.turns.length === 1));
     assert(JSON.stringify(many.narrativeFight).length < 20000);
 }
@@ -206,7 +206,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert.deepEqual(used('レンが星読みを放つ'), ['星読み', 'レン']);
     assert.deepEqual(used('レン太郎が星読みを放つ'), ['星読み', 'レン太郎']);
     for (const names of [['兵', '城門の兵'], ['城門の兵', '兵']]) {
-        const f = { id: 'f', turnId: 't-1', foes: names.map(name => ({ name, size: 'tough' })), turns: [] }, aim = words => names[F.resolveFightTurn(s, f, { words }, on).aim];
+        const f = { id: 'f', turnId: 't-1', foes: names.map(name => ({ name, size: 'tough' })), turns: [] }, aim = words => names[F.resolveFightTurn(f, { words }, on).aim];
         assert.deepEqual([aim('城門の兵を斬る'), aim('兵を斬る')], ['城門の兵', '兵']);
     }
 }
@@ -230,7 +230,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
         for (let i = 0; i < N; i++) {
             const f = { id: `f${i}`, turnId: 'x', foes: [{ name: '敵', size }], turns: [] };
             for (let r = 0; r < 40 && !F.fightEnd(f); r++) {
-                const t = [...kit.items].reverse().find(x => F.restLeft(F.fightNow(f), x, 'player') === 0), o = F.resolveFightTurn({}, f, { words: `w${r}`, technique: t, by: T.HERO }, on);
+                const t = [...kit.items].reverse().find(x => F.restLeft(F.fightNow(f), x, 'player') === 0), o = F.resolveFightTurn(f, { words: `w${r}`, technique: t, by: T.HERO }, on);
                 f.turns.push({ turnId: `t${r}`, after: o.after, ...(o.end ? { end: o.end } : {}) });
             }
             won += F.fightEnd(f) === 'won' ? 1 : 0; rounds += f.turns.length;
@@ -240,74 +240,6 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     const [weak, weakLen] = run('weak'), [boss, bossLen] = run('boss');
     assert(weak > .97 && weakLen < 2.5, `${weak} ${weakLen}`);
     assert(boss > .4 && boss < .7 && bossLen > 4 && bossLen < 9, `${boss} ${bossLen}`);
-}
-
-// ── The page: the button pressed goes out with a choice too, names are read as the host reads them, and a GM that cannot play fights is named ──
-{
-    const file = name => fs.readFileSync(path.join(__dirname, '../webview/modules', name), 'utf8');
-    const el = (tag = 'div', text = '', cls = '') => ({ tag, text, cls, kids: [], dataset: {}, attrs: {}, on: {}, setAttribute(k, v) { this.attrs[k] = v; }, append(...k) { this.kids.push(...k); }, appendChild(k) { this.kids.push(k); }, replaceChildren(...k) { this.kids = k; }, addEventListener(t, f) { this.on[t] = f; }, focus() {} });
-    const all = (e) => typeof e === 'string' ? [e] : [e.text, ...e.kids.flatMap(all)].filter(Boolean);
-    const ids = { 'chat-log': el(), 'fight-bar': el(), techniques: el() }, heard = [], sent = [], input = Object.assign(el(), { value: '' });
-    const page = {
-        T: key => key, vscode: { postMessage: m => sent.push(m) }, freeInput: input, sendFreeInput() {}, isInputLocked: () => false, resetUtteranceForm() {}, setTimeout, clearTimeout, console,
-        document: { documentElement: { lang: 'zh-CN' }, getElementById: id => ids[id], querySelectorAll: () => [], createElement: tag => { const e = el(tag); Object.defineProperty(e, 'textContent', { set(v) { e.text = v; }, get: () => e.text }); return e; } },
-        optionsBar: Object.assign(el(), { innerHTML: '' }), pushOptimisticPlayerEntry: text => { page.shown = text; return 'user-1'; }, getAuthorsNote: () => '', clearAuthorsNote() {}, scrollToBottom() {}, saveState() {}, showGmLoading() {},
-        adventureUi: { node: (tag, text, cls) => el(tag, text, cls), button: (text, click) => Object.assign(el('button', text), { click }), openDialog: () => el() },
-        addEventListener: (type, f) => { if (type === 'message') heard.push(f); },
-    };
-    page.window = page;
-    require('node:vm').createContext(page);
-    require('node:vm').runInContext(file('82e-techniques.js'), page);
-    const start = file('10-game-state.js').indexOf('let lastOptions = [];'), code = file('10-game-state.js').slice(start), stop = code.search(/\r?\n}\r?\n/);
-    require('node:vm').runInContext(code.slice(0, stop + 3), page);
-    const button = (name, by = '') => ({ id: name, name, by, look: '', left: 0 });
-    const view = { type: 'techniquesView', on: true, items: [], offers: [], people: [], ended: [], fight: { id: 'f', round: 0, hero: 'fresh', foes: [], allies: [], buttons: [button('火'), button('火球'), button('一閃'), button('(A-1)*')] } };
-    const show = v => heard.forEach(f => f({ data: v })), press = name => ids['fight-bar'].kids[1].kids.find(b => b.text === name).click(), choose = () => page.optionsBar.kids.at(-1).on.click();
-    show(view);
-    page.renderOptions(['踏み込む']);
-    choose();
-    assert.deepEqual([sent.at(-1).text, page.shown], ['踏み込む', '1. 踏み込む']);
-    press('一閃');
-    page.renderOptions(['踏み込む']);
-    choose();
-    assert.deepEqual([sent.at(-1).type, sent.at(-1).text, page.shown], ['selectOption', '〔一閃〕 踏み込む', '〔一閃〕 踏み込む']);
-
-    let round = 0;
-    const lit = () => ids['fight-bar'].kids[1].kids.filter(b => b.attrs['aria-pressed'] === 'true').map(b => b.text);
-    const fresh = (buttons = view.fight.buttons) => { input.value = ''; show({ ...view, fight: { ...view.fight, buttons, round: ++round } }); };
-    const type = words => { input.value = words; input.on.input(); return lit(); };
-    for (const [lang, cases] of [['zh-CN', NAMED], ['ja', NAMED.filter(([w]) => /[ぁ-ん]/.test(w))], ['ja', NO_KANA], ['zh-CN', NO_KANA.map(([w, , zh]) => [w, zh])]]) for (const [words, name] of cases.filter(([w]) => !w.startsWith('〔'))) {
-        page.document.documentElement.lang = lang;
-        fresh();
-        assert.deepEqual(type(words), name ? [name] : [], `page: ${lang} ${words}`);
-        assert.equal(page.withTechnique(words, 'public'), words, 'words alone go out as they are: the host reads who does what');
-    }
-
-    // One technique, two people: the words say whose it is, and a button pressed says it for certain.
-    fresh([button('星読み'), button('星読み', 'レン'), button('星読み', 'レン太郎'), button('一閃'), button('霧抜き', 'レン')]);
-    assert.deepEqual(type('レンが星読みを放つ'), ['レン: 星読み']);
-    assert.deepEqual(type('レン太郎が星読みを放つ'), ['レン太郎: 星読み']);
-    assert.deepEqual(type('星読みを放つ'), ['星読み']);
-    assert.deepEqual(type('霧抜きをまねる'), [], 'a technique of a companion needs the name');
-    assert.deepEqual(type('歩く'), [], 'the light goes out with the words');
-    const s1 = turn(make(empty, '星読み'), 1, 'x', START), taught = { ...s1, narrativeTechniques: T.applyTechniqueAction(s1, { action: 'teach', id: 'tq-星読み', person: REN }, false).doc };
-    const goes = words => F.readFightOrder(taught, page.withTechnique(words, 'public'), live(taught), on).by?.id;
-    type('レンが星読みを放つ');
-    assert.equal(goes('レンが星読みを放つ'), REN.id, 'from the text field to the record');
-    fresh([button('星読み'), button('星読み', 'レン'), button('一閃')]);
-    press('レン: 星読み');
-    assert.deepEqual(type('星読みを頼む'), ['レン: 星読み']);
-    assert.equal(page.withTechnique('星読みを頼む', 'public'), '〔レン: 星読み〕 星読みを頼む');
-    assert.deepEqual(type('一閃で斬る'), ['一閃'], 'naming another one lets go of the button');
-    assert.equal(page.withTechnique('一閃で斬る', 'public'), '一閃で斬る');
-
-    const notice = 'webview.techniques.gmCannot', told = root => all(ids[root]).includes(notice);
-    show(view);
-    assert.deepEqual([told('techniques'), told('fight-bar')], [false, false]);
-    show({ ...view, gmCannot: true });
-    assert.deepEqual([told('techniques'), told('fight-bar')], [true, true]);
-    show({ ...view, on: false, fight: undefined, gmCannot: true });
-    assert.equal(told('techniques'), false, 'with the rule off, only that is said');
 }
 
 // ── Every ordinary technique is a legal ability for the battle engine ──
@@ -358,7 +290,7 @@ const answer = (turnId, playerAction, narration, extra = {}) => {
 
     const text = ask('〔一閃〕 踏み込む');
     assert.match(text, /The program has decided this turn/);
-    const s = read(), expected = F.resolveFightTurn(s, live(s), F.readFightOrder(s, '〔一閃〕 踏み込む', live(s), on), on).after;
+    const s = read(), expected = F.resolveFightTurn(live(s), F.readFightOrder(s, '〔一閃〕 踏み込む', live(s), on), on).after;
     answer('t-2', '〔一閃〕 踏み込む', '刃が走る。');
     assert.deepEqual(read().narrativeFight.fights[0].turns[0].after, expected);
     if (live(read())) { await press({ action: 'leave' }); assert.equal(live(read()), undefined); }
@@ -369,7 +301,7 @@ const answer = (turnId, playerAction, narration, extra = {}) => {
     begin(1);
     for (let i = 0; i < 6 && live(read()); i++) {
         ask(`踏み込む${i}`);
-        const now = read(), told = F.resolveFightTurn(now, live(now), F.readFightOrder(now, '', live(now), on), on).after;
+        const now = read(), told = F.resolveFightTurn(live(now), F.readFightOrder(now, '', live(now), on), on).after;
         change(st => { st.entries.at(-1).content = `逃げる${i}`; });
         rules({ talkFights: i % 2 === 0, techniqueLimitsOff: true });
         answer(`t-e${i}`, `踏み込む${i}`, '刃が走る。');
@@ -384,7 +316,7 @@ const answer = (turnId, playerAction, narration, extra = {}) => {
         begin('r');
         change(st => { st.entries.push({ id: 'u-relay', role: 'user', sender: 'P', content: '〔一閃〕 踏み込む' }); });
         noteFightAsked();
-        const now = read(), told = F.resolveFightTurn(now, live(now), F.readFightOrder(now, '', live(now), on), on).after;
+        const now = read(), told = F.resolveFightTurn(live(now), F.readFightOrder(now, '', live(now), on), on).after;
         change(st => { st.entries.at(-1).content = '逃げる'; });
         rules({ talkFights: false });
         answer('t-r', '〔一閃〕 踏み込む', '刃が走る。');

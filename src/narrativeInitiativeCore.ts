@@ -2,6 +2,7 @@
 // and the host records what the reply really contains. No vscode/fs, no dice, no extra AI call.
 import {
     activeNarrativeRecords,
+    isFightScene,
     mentionsName,
     narrativeDigest,
     narrativeEntries,
@@ -127,7 +128,7 @@ const SPEAKING = /[?？]\s*$|[「『“"]|話[すしそ]|尋ね|聞[くいきこ
 const DANGER = /攻撃|斬|撃[つちっ]|戦[うっい闘]|襲|殴|逃げ|攻击|攻擊|战斗|戰鬥|逃跑|\b(?:attack|fight|shoot|strike|stab|flee|combat|battle)\b/i;
 
 function placeChanged(history: InitiativeContext['history']): boolean {
-    const places = (history ?? []).filter(e => e.role === 'gm').slice(-2).map(e => oneLine(e.status?.location, 200));
+    const places = (history ?? []).filter(e => e.role === 'gm' && !isFightScene((e as { id?: string }).id ?? '')).slice(-2).map(e => oneLine(e.status?.location, 200));
     return places.length === 2 && Boolean(places[0] && places[1]) && places[0] !== places[1];
 }
 
@@ -143,7 +144,7 @@ export function openScene(state: State, playerAction: string): string | undefine
 
 /** Replies up to the one about to be written since something was last offered and used. A changed place is scenery and does not count. */
 export function repliesSinceEvent(state: State): number {
-    const entries = narrativeEntries(state), replies = entries.filter(e => e.role === 'gm').map(e => e.id);
+    const entries = narrativeEntries(state), replies = entries.filter(e => e.role === 'gm' && !isFightScene(e.id)).map(e => e.id);
     const last = reconcileNarrativeInitiative(state.narrativeInitiative, entries).events.filter(e => e.kind !== 'change').pop();
     return replies.length + 1 - (last ? replies.indexOf(last.turnId) + 1 : 0);
 }
@@ -153,7 +154,7 @@ export function publicNarrativeRecords(state: State, ctx: Pick<InitiativeContext
     const entries = narrativeEntries(state);
     const replyNumber = new Map<string, number>();
     let replies = 0;
-    for (const e of entries) replyNumber.set(e.id, e.role === 'gm' ? ++replies : replies + 1);
+    for (const e of entries) replyNumber.set(e.id, e.role === 'gm' && !isFightScene(e.id) ? ++replies : replies + 1);
     const memory = reconcileNarrativeMemory(state.narrativeMemory, entries);
     const byId = new Map(memory.records.map(r => [r.id, r]));
     const uttered = new Map(reconcileNarrativeKnowledge(state.narrativeKnowledge, entries).utterances.map(u => [u.entryId, u]));
@@ -183,7 +184,7 @@ function eligible(state: State, ctx: InitiativeContext): Pool | undefined {
     const replyNumber = new Map<string, number>();
     let replies = 0;
     // A player's line belongs to the reply that follows it.
-    for (const e of entries) replyNumber.set(e.id, e.role === 'gm' ? ++replies : replies + 1);
+    for (const e of entries) replyNumber.set(e.id, e.role === 'gm' && !isFightScene(e.id) ? ++replies : replies + 1);
     const events = reconcileNarrativeInitiative(state.narrativeInitiative, entries).events;
     const sinceLast = repliesSinceEvent(state);
     if (sinceLast < spacing.any) return undefined;

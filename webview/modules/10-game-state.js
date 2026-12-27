@@ -440,7 +440,7 @@ function renderMessage(entry) {
     excludeBtn.dataset.action = 'exclude';
     excludeBtn.title = T('webview.msg.exclude') || 'Toggle prompt exclusion';
     excludeBtn.textContent = '👁️';
-    excludeBtn.onclick = () => vscode.postMessage({ type: 'toggleExcludeEntry', id: entry.id });
+    excludeBtn.onclick = () => { if (!window.replyWaitBlocks?.()) vscode.postMessage({ type: 'toggleExcludeEntry', id: entry.id }); };
     actionsBar.appendChild(excludeBtn);
 
     // 🔱 巻き戻し（このターンまで戻る・簡易版）
@@ -466,6 +466,7 @@ function renderMessage(entry) {
     // ✏️ 編集
     const editBtn = document.createElement('button');
     editBtn.className = 'msg-action-btn';
+    editBtn.dataset.action = 'edit';
     editBtn.title = T('webview.msg.edit') || 'Edit';
     editBtn.textContent = '✏️';
     editBtn.onclick = () => startInlineEdit(div, entry, editBtn);

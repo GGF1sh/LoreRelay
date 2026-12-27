@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { whenReplyIsIn } from './replyWait';
 import * as vscode from 'vscode';
 import { getGameStatePath, writeJsonAtomic } from './workspacePaths';
 import { getCachedGameState } from './gameStateSync';
@@ -184,21 +185,24 @@ async function writeDescriptionToGameState(
     const resolvedTarget = resolveAllowedImagePath(imagePath);
     if (!resolvedTarget) { return; }
 
-    const statePath = getGameStatePath();
-    if (!statePath || !fs.existsSync(statePath)) { return; }
-    try {
-        const raw = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as Record<string, unknown>;
-        const resolvedLatest = typeof raw.latestImage === 'string'
-            ? resolveAllowedImagePath(raw.latestImage)
-            : undefined;
-        // Only write if the current state still has this image (guard against stale write)
-        if (!resolvedImagePathsMatch(resolvedLatest, resolvedTarget)) { return; }
-        if (raw.latestImageDescription === safeDescription) { return; }
-        raw.latestImageDescription = safeDescription;
-        commitGameState(raw);
-    } catch (e) {
-        console.error('[vlmQueue] Failed to write description to game_state', e);
-    }
+    // Not while a reply is written: it is refused when the story changes under it.
+    whenReplyIsIn(() => {
+        const statePath = getGameStatePath();
+        if (!statePath || !fs.existsSync(statePath)) { return; }
+        try {
+            const raw = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as Record<string, unknown>;
+            const resolvedLatest = typeof raw.latestImage === 'string'
+                ? resolveAllowedImagePath(raw.latestImage)
+                : undefined;
+            // Only write if the current state still has this image (guard against stale write)
+            if (!resolvedImagePathsMatch(resolvedLatest, resolvedTarget)) { return; }
+            if (raw.latestImageDescription === safeDescription) { return; }
+            raw.latestImageDescription = safeDescription;
+            commitGameState(raw);
+        } catch (e) {
+            console.error('[vlmQueue] Failed to write description to game_state', e);
+        }
+    });
 }
 
 // ---------------------------------------------------------------------------

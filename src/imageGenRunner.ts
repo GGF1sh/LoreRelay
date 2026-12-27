@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { whenReplyIsIn } from './replyWait';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ChildProcess } from 'child_process';
@@ -653,8 +654,10 @@ export function applyImageToEntryById(wsPath: string, entryId: string, imagePath
     };
     saveHistoryToDisk();
 
-    const statePath = path.join(wsPath, 'game_state.json');
-    if (fs.existsSync(statePath)) {
+    // Saved after the reply that is being written, which is refused when the story changes under it.
+    whenReplyIsIn(() => {
+        const statePath = path.join(wsPath, 'game_state.json');
+        if (wsPath !== getWorkspacePath() || !fs.existsSync(statePath)) { return; }
         try {
             const stateData = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as Record<string, unknown>;
             let stateUpdated = false;
@@ -672,7 +675,7 @@ export function applyImageToEntryById(wsPath: string, entryId: string, imagePath
                     stateUpdated = true;
                 }
             }
-            const lastGm = findLastGmEntry(history);
+            const lastGm = findLastGmEntry(getGameEntryHistory());
             const currentLocation = (stateData.world as Record<string, unknown> | undefined)?.currentLocationId;
             if (lastGm?.id === entryId && (!sourceMeta.locationId || sourceMeta.locationId === currentLocation)) {
                 stateData.latestImage = imagePath;
@@ -684,7 +687,7 @@ export function applyImageToEntryById(wsPath: string, entryId: string, imagePath
         } catch {
             // game_state 更新失敗は履歴更新だけでも続行
         }
-    }
+    });
 
     const uri = safeImageUri(imagePath);
     const panel = getPanel();

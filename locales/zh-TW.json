@@ -2276,6 +2276,8 @@
   "webview.techniques.title": "招式",
   "webview.techniques.about": "用自己的話創作招式。戰鬥時，它們會以按鈕形式出現在正文下方。",
   "webview.techniques.fightsOff": "這場冒險關閉了「對話中的戰鬥」。在設定中開啟後即可使用招式。",
+  "webview.replyWait.blocked": "GM正在寫回覆。現在更改會遺失這則回覆，請等回覆送達後再改。如果停止等待，就可以立即更改。",
+  "webview.replyWait.settings": "GM正在寫回覆。故事和世界的設定在回覆送達後即可更改。",
   "webview.techniques.gmCannot": "無法把戰鬥規則交給目前的GM，因此不能使用「對話中的戰鬥」。如需使用，請在設定中選擇其他GM。",
   "webview.techniques.make": "創作招式",
   "webview.techniques.edit": "修改",

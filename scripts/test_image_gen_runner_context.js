@@ -119,6 +119,14 @@ async function main() {
     finish(jobs.at(-1)); assert.equal(await replacement, true);
     result = runner.executeImageGeneration('bad success', 'illustrious', 'loc:harbor'); finish(jobs.at(-1), 0, ''); assert.equal(await result, false);
     result = runner.executeImageGeneration('missing path', 'illustrious', 'loc:harbor'); finish(jobs.at(-1), 0, path.join(workspace, 'missing.png')); assert.equal(await result, false);
+    // A picture that is ready while a connected GM writes is saved once the reply is in: the reply is refused when the story changes.
+    const { beginReplyWait } = require('../out/replyWait'), onDisk = () => fs.readFileSync(path.join(workspace, 'game_state.json'), 'utf8');
+    history = [entry()]; fs.writeFileSync(path.join(workspace, 'game_state.json'), JSON.stringify({ entries: history }));
+    const untouched = onDisk(), endWait = beginReplyWait(); messages = [];
+    result = runner.executeImageGeneration('while writing', 'illustrious', 'gm-1'); finish(jobs.at(-1)); assert.equal(await result, true);
+    assert.equal(onDisk(), untouched, 'the saved story stays as it is'); assert(messages.some(m => m.type === 'updateEntry'), 'the page shows the picture at once');
+    endWait();
+    assert.equal(path.basename(JSON.parse(onDisk()).entries[0].image), path.basename(history[0].image), 'saved afterwards');
     history = [entry()]; fs.writeFileSync(path.join(workspace, 'game_state.json'), JSON.stringify({ entries: history }));
     const before = fs.readFileSync(path.join(workspace, 'game_state.json'));
     result = runner.executeImageGeneration('switch workspace', 'illustrious', 'gm-1'); currentWorkspace = workspace + '-other'; finish(jobs.at(-1)); assert.equal(await result, false);

@@ -270,6 +270,7 @@ document.getElementById('char-generate-btn').addEventListener('click', () => {
 
 // ===== メッセージインライン編集 =====
 function startInlineEdit(msgDiv, entry, editBtn) {
+  if (window.replyWaitBlocks?.()) return;
   const bodyEl = msgDiv.querySelector('.msg-body');
   if (!bodyEl || msgDiv.dataset.editing) { return; }
   msgDiv.dataset.editing = '1';
@@ -288,6 +289,7 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   const saveBtn = document.createElement('button');
   saveBtn.textContent = T('webview.msg.editSave') || '💾 Save';
   saveBtn.onclick = () => {
+    if (window.replyWaitBlocks?.()) return; // The field stays open with its words.
     const newContent = ta.value.trim();
     if (newContent && newContent !== original) {
       applyEntryEdit(entry, newContent);

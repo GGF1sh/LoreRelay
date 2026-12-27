@@ -1429,7 +1429,7 @@ function renderMessage(entry) {
     excludeBtn.dataset.action = 'exclude';
     excludeBtn.title = T('webview.msg.exclude') || 'Toggle prompt exclusion';
     excludeBtn.textContent = '👁️';
-    excludeBtn.onclick = () => vscode.postMessage({ type: 'toggleExcludeEntry', id: entry.id });
+    excludeBtn.onclick = () => { if (!window.replyWaitBlocks?.()) vscode.postMessage({ type: 'toggleExcludeEntry', id: entry.id }); };
     actionsBar.appendChild(excludeBtn);
 
     // 🔱 巻き戻し（このターンまで戻る・簡易版）
@@ -1455,6 +1455,7 @@ function renderMessage(entry) {
     // ✏️ 編集
     const editBtn = document.createElement('button');
     editBtn.className = 'msg-action-btn';
+    editBtn.dataset.action = 'edit';
     editBtn.title = T('webview.msg.edit') || 'Edit';
     editBtn.textContent = '✏️';
     editBtn.onclick = () => startInlineEdit(div, entry, editBtn);
@@ -3454,6 +3455,7 @@ document.getElementById('char-generate-btn').addEventListener('click', () => {
 
 // ===== メッセージインライン編集 =====
 function startInlineEdit(msgDiv, entry, editBtn) {
+  if (window.replyWaitBlocks?.()) return;
   const bodyEl = msgDiv.querySelector('.msg-body');
   if (!bodyEl || msgDiv.dataset.editing) { return; }
   msgDiv.dataset.editing = '1';
@@ -3472,6 +3474,7 @@ function startInlineEdit(msgDiv, entry, editBtn) {
   const saveBtn = document.createElement('button');
   saveBtn.textContent = T('webview.msg.editSave') || '💾 Save';
   saveBtn.onclick = () => {
+    if (window.replyWaitBlocks?.()) return; // The field stays open with its words.
     const newContent = ta.value.trim();
     if (newContent && newContent !== original) {
       applyEntryEdit(entry, newContent);
@@ -5209,7 +5212,7 @@ window.addEventListener('message', (event) => {
     }
 
     function triggerSave() {
-        if (!rulesReady) return;
+        if (!rulesReady || window.replyWaitBlocks?.()) return;
         const rules = {
             worldPacing: readPacing(),
             enableRpgMechanics: inputs.enableRpgMechanics.checked,
@@ -8351,6 +8354,48 @@ function escapeHtml(str) {
         if (msg.type === 'localeBundle') setTimeout(redraw, 0);
     });
     window.addEventListener('DOMContentLoaded', () => send('view'));
+})();
+
+/* --- 82f-reply-wait.js --- */
+/* global T, vscode */
+// While a connected GM writes, a change to the saved story would lose its reply. The host turns such changes down; here they are
+// shown as out of reach, with the reason. Only the host says when the wait begins and ends.
+(() => {
+    let waiting = false, note = null, timer = 0;
+    const el = id => document.getElementById(id);
+
+    function show(on) {
+        if (!note) {
+            note = document.createElement('div');
+            note.id = 'reply-wait-note';
+            note.setAttribute('role', 'status');
+            document.body.append(note);
+        }
+        note.textContent = on ? T('webview.replyWait.blocked') : '';
+        note.hidden = !on;
+    }
+
+    /** True, with the reason on screen, while the story must stay as it is. */
+    window.replyWaitBlocks = () => {
+        if (!waiting) return false;
+        show(true);
+        clearTimeout(timer);
+        timer = setTimeout(() => show(false), 6000);
+        return true;
+    };
+
+    window.addEventListener('message', event => {
+        if (event.data?.type !== 'replyWait') return;
+        waiting = event.data.waiting === true;
+        document.body.classList.toggle('reply-wait', waiting);
+        // A focused field saves when it loses the focus. What was typed there was not saved, so show what is.
+        const typed = waiting && document.activeElement?.closest?.('.set-row[data-rules]');
+        for (const row of document.querySelectorAll('.set-row[data-rules]')) row.inert = waiting;
+        if (typed) vscode.postMessage({ type: 'getGameRules' });
+        if (el('story-summary')) el('story-summary').readOnly = waiting;
+        if (el('settings-wait')) el('settings-wait').hidden = !waiting;
+        if (!waiting) { clearTimeout(timer); show(false); }
+    });
 })();
 
 /* --- 83-director.js --- */

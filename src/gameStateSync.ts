@@ -97,6 +97,7 @@ import { markTurnResultHandled } from './turnResultFallback';
 import { getActiveModContributions } from './mods/modActivationGateHost';
 import { localizeModLoreLabels } from './mods/contributions/modLocalizationCore';
 import { getConfiguredLocale, t } from './i18n';
+import { isParlorMode } from './experience';
 import { currentLineId, forgetPrompt, isBeingChanged, isStrayReply } from './worldLineStoreCore';
 import { handleGameStateMedia, handleTurnResultMedia } from './mediaAgent';
 import { pushGameStateToRemoteClients } from './remotePlayServer';
@@ -679,6 +680,8 @@ export function startGameStateWatcher(): void {
             clearTimeout(debounceTimer);
         }
         debounceTimer = setTimeout(() => {
+            // A Parlor talk is on screen: the adventure behind it, put back after a failed save, must not show its choices there.
+            if (isParlorMode()) return;
             void sendCurrentState();
         }, 300);
     };

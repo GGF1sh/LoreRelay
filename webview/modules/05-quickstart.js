@@ -57,7 +57,7 @@
     }
     error.textContent = '';
     busy(true);
-    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked, playStyle: window.LoreRelayPlayStyle.chosen() });
+    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked, playStyle: window.LoreRelayPlayStyle.chosen(), stats: window.LoreRelayPlayStyle.stats() });
   });
 
   window.addEventListener('message', ({ data }) => {

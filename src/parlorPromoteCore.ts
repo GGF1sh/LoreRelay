@@ -1,5 +1,6 @@
 /** Pure Parlor → Campaign promotion — no vscode/fs. */
 
+import { ORDINARY_STATS } from './heroStatsCore';
 import type { GameEntry } from './types/GameState';
 import type { ParlorMessage, ParlorSession } from './parlorSessionCore';
 import {
@@ -30,7 +31,7 @@ export interface ParlorPromoteOptions {
     includeRecentHistory: boolean;
     historyEntryLimit?: number;
     enableRpgMechanics?: boolean;
-    playStyle?: 'story' | 'techniques';
+    playStyle?: 'story' | 'techniques' | 'stats';
     enableWorldForge?: boolean;
     playerName?: string;
     playerDescription?: string;
@@ -91,6 +92,8 @@ export function mapParlorMessagesToGameEntries(
 export function buildParlorSafeGameRules(options: Pick<ParlorPromoteOptions, 'enableRpgMechanics' | 'enableWorldForge' | 'playStyle'>): Record<string, unknown> {
     return {
         playStyle: options.playStyle ?? 'techniques',
+        // A new protagonist, whoever the folder held before.
+        heroStats: { base: { ...ORDINARY_STATS } },
         enableRpgMechanics: options.enableRpgMechanics === true,
         defaultMaxHp: 100,
         defaultMaxMp: 50,

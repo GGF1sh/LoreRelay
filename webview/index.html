@@ -364,6 +364,7 @@
 
       <!-- ページ 2: Character Profile -->
       <div id="pane-character" class="tab-pane">
+        <section id="hero-stats" hidden></section>
         <section id="techniques"></section>
         <div class="char-toolbar">
           <select id="char-select">
@@ -1264,6 +1265,7 @@
             <div class="set-text"><label class="set-name" for="gr-play-style" data-i18n="webview.playStyle.title">How fights go</label><small id="gr-play-style-help" data-i18n="webview.playStyle.settingDesc">Techniques: you press buttons and see the result at once. Story only: the GM tells fights and decides how they end.</small><small id="gr-play-style-now"></small><small id="gr-play-style-refused" role="alert"></small></div>
             <div class="set-control"><select id="gr-play-style" aria-describedby="gr-play-style-help gr-play-style-now" class="img-gen-input set-input" data-field="playStyle">
                 <option value="techniques" data-i18n="webview.playStyle.techniques">Fight with techniques</option>
+                <option value="stats" data-i18n="webview.playStyle.stats">Fight with stats</option>
                 <option value="story" data-i18n="webview.playStyle.story">Story only</option>
                 <option value="unset" data-i18n="webview.playStyle.asBefore">As it was set before</option>
               </select></div>

@@ -118,8 +118,8 @@ export interface WebviewHandlerDeps {
     handleRequestVlmAnalysis(imagePath: string): Promise<void>;
     handleSetNpcPortrait(npcId: string, imagePath: string): Promise<void>;
     handleRequestNpcPortraitLink(npcId: string): Promise<void>;
-    handleRunQuickstart(prompt: string, overwrite: boolean, playStyle: unknown): Promise<void>;
-    handleNewAdventurePlayStyle(style: unknown, choice: { shown: boolean; touched: boolean }): void;
+    handleRunQuickstart(prompt: string, overwrite: boolean, playStyle: unknown, heroStats: unknown): Promise<void>;
+    handleNewAdventurePlayStyle(style: unknown, choice: { shown: boolean; touched: boolean; stats?: unknown }): void;
     handleGenesisApplyProfile(raw: unknown): Promise<void>;
     handleGenesisGenerateImage(raw: unknown): Promise<void>;
     handleAcceptQuest(questId: string): Promise<void>;
@@ -437,7 +437,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
             await deps.handleUpdateGameRules(message.rules);
             break;
         case 'newAdventurePlayStyle':
-            deps.handleNewAdventurePlayStyle(message.style, { shown: message.shown === true, touched: message.touched === true });
+            deps.handleNewAdventurePlayStyle(message.style, { shown: message.shown === true, touched: message.touched === true, stats: message.stats });
             break;
         case 'excludeEvent':
             await deps.handleSetEventExcluded(String(message.id), Boolean(message.excluded));
@@ -702,7 +702,7 @@ export async function handleWebviewMessage(message: WebviewMessage, deps: Webvie
         case 'runQuickstart':
             if (typeof message.prompt === 'string') {
                 const overwrite = !!message.overwrite;
-                await deps.handleRunQuickstart(message.prompt, overwrite, message.playStyle);
+                await deps.handleRunQuickstart(message.prompt, overwrite, message.playStyle, message.stats);
             }
             break;
         case 'genesisApplyProfile':

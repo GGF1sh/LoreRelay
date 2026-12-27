@@ -60,7 +60,7 @@ export function techniquesView(workspace: string): Record<string, unknown> {
     const button = (item: Technique, by: PersonRef) => ({ id: item.id, name: item.name, by: by.id === HERO.id ? '' : by.name, who: by.id, look: item.look, left: restLeft(now!, item, by.id) });
     const movesOf = (f: TalkFight) => f.turns.flatMap((x) => { const m = moveFacts(f, x); return m ? [{ ...m, told: f.scenes?.some(s => m.n >= s.from && m.n <= s.to) === true }] : []; });
     return {
-        type: 'techniquesView', on: ctx.on, ...(ctx.on ? {} : { off: { story: 'storyOnly', techniques: 'battleScreen', unset: 'fightsOff' }[loadGameRules().playStyle ?? 'unset'] }), limitsOff, ...(fightsReachGm(getGmProvider(), vscode.workspace.getConfiguration('textAdventure').get<boolean>('antigravityRelay.enabled', false)) ? {} : { gmCannot: true }), people, offers: doc.offers.filter(o => !o.declined),
+        type: 'techniquesView', on: ctx.on, ...(ctx.on ? {} : { off: { story: 'storyOnly', techniques: 'battleScreen', stats: 'battleScreen', unset: 'fightsOff' }[loadGameRules().playStyle ?? 'unset'] }), limitsOff, ...(fightsReachGm(getGmProvider(), vscode.workspace.getConfiguration('textAdventure').get<boolean>('antigravityRelay.enabled', false)) ? {} : { gmCannot: true }), people, offers: doc.offers.filter(o => !o.declined),
         items: doc.items.map((i) => {
             const force = techniqueForce(i, fight ? fight.limitsOff === true : limitsOff);
             // Infinity does not survive a message.

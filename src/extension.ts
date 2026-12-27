@@ -163,6 +163,7 @@ import {
     getGmBridgeOutputChannel,
     isGmBridgeBusy
 } from './gmBridgeRunner';
+import { initAdventureReplace } from './adventureReplace';
 import { isParlorMode, isInWorldMode, getExperienceProfile, onExperienceProfileChanged } from './experience';
 import { createUiPresentationStore, normalizeUiShell } from './uiPresentationCore';
 import {
@@ -566,6 +567,7 @@ export function activate(context: vscode.ExtensionContext) {
     });
     resetChronicleSessionPending();
     initOocSidekick(() => panel);
+    initAdventureReplace({ turnRunning: () => activeGameplayRequestCount > 0 });
     initCheckpointHandlers({ getPanel, isGameOverActive, mutationGate: deterministicWorkspaceMutationGate });
     initWorldLines({ gate: deterministicWorkspaceMutationGate, post: value => { void panel?.webview.postMessage(value); },
         log: line => getGmBridgeOutputChannel().appendLine(line) });

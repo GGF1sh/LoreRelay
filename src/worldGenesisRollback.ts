@@ -13,9 +13,17 @@ export function captureRollback(workspace: string, files: string[], label: strin
         const target = path.join(workspace, name);
         return { target, bytes: fs.existsSync(target) ? fs.readFileSync(target) : undefined };
     });
+    // Folders the new files will bring with them.
+    const folders = new Set<string>();
+    for (const { target } of snapshot) for (let dir = path.dirname(target); dir.length > workspace.length && !fs.existsSync(dir); dir = path.dirname(dir)) folders.add(dir);
     if (rescueFolder) {
         fs.mkdirSync(rescueFolder, { recursive: true });
-        for (const { target, bytes } of snapshot) if (bytes) fs.writeFileSync(path.join(rescueFolder, path.basename(target)), bytes);
+        for (const { target, bytes } of snapshot) {
+            if (!bytes) continue;
+            const copy = path.join(rescueFolder, path.relative(workspace, target));
+            fs.mkdirSync(path.dirname(copy), { recursive: true });
+            fs.writeFileSync(copy, bytes);
+        }
     }
     return () => {
         const failures: string[] = [];
@@ -28,6 +36,7 @@ export function captureRollback(workspace: string, files: string[], label: strin
                 else fs.writeFileSync(target, bytes);
             } catch (error) { failures.push(`${path.basename(target)}: ${String(error)}`); }
         }
+        for (const dir of [...folders].sort((a, b) => b.length - a.length)) try { fs.rmdirSync(dir); } catch { /* not made, or in use */ }
         if (failures.length) throw new Error(`${label} rollback failed: ${failures.join('; ')}`);
     };
 }

@@ -837,6 +837,7 @@ export function activate(context: vscode.ExtensionContext) {
         }).then((result) => {
             if (!result) return;
             if (result.ok) {
+                sendGameRules();
                 void sendUiState(0, true);
             }
         });
@@ -3067,6 +3068,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
                 clearRelayRequestForCurrentWorkspace('session-transition');
                 const result = await promoteParlorToCampaign();
                 if (result.ok) {
+                    sendGameRules();
                     await sendUiState(0, true);
                 }
             } else if (profile === 'parlor') {
@@ -3088,6 +3090,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
             clearRelayRequestForCurrentWorkspace('session-transition');
             const result = await promoteParlorToCampaign({ intent: intent || 'auto' });
             if (result.ok) {
+                sendGameRules();
                 await sendUiState(0, true);
             }
         },

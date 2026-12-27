@@ -134,6 +134,12 @@ const ask = text => prompt.buildGmPromptContext(text);
     assert.ok(promote.indexOf('if (!saveGameRules(') > 0 && promote.indexOf('if (!saveGameRules(') < promote.indexOf('setGameEntryHistoryWithSeenIds(entries)'), 'a promotion whose rules cannot be saved replaces nothing');
 }
 
+{
+    const parts = fs.readFileSync(path.join(root, 'src/extension.ts'), 'utf8').split(/promoteParlorToCampaign\(/).slice(1);
+    assert.equal(parts.length, 3);
+    for (const part of parts) assert.match(part.slice(0, 260), /if \(result\.ok\) \{\s*sendGameRules\(\);/, 'the page hears which way to play was chosen for a Parlor talk');
+}
+
 // ── The page ──
 {
     class Node {

@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
+import { clearGameRulesCache, loadGameRules, saveGameRules } from './gameRules';
+import { newAdventureRules } from './gameRulesCore';
 import { spawnSync } from 'child_process';
 import { getConfiguredLocale, t } from './i18n';
 import { getWorkspacePath, getGameStatePath, writeJsonAtomic } from './workspacePaths';
@@ -338,6 +340,11 @@ export async function loadScenarioPackFromDir(dir: string, opts?: { firstSession
             if (fs.existsSync(src)) {
                 fs.copyFileSync(src, path.join(wsPath, fileName));
             }
+        }
+        // The folder may still hold the rules of the adventure before. A pack with rules of its own says how it is played; a sample is a new adventure.
+        clearGameRulesCache();
+        if (!fs.existsSync(path.join(dir, 'game_rules.json')) || (opts?.firstSessionHint && loadGameRules().playStyle === 'unset')) {
+            saveGameRules(newAdventureRules('techniques'));
         }
         const forgeNames = path.join(dir, FORGE_NAMES_FILE);
         if (fs.existsSync(forgeNames) && fs.existsSync(path.join(dir, 'world_forge.json'))) {

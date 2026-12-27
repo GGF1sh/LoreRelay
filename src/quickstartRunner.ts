@@ -14,6 +14,8 @@ import { resetGmBridgeSessions } from './gmBridgeRunner';
 import { setGameEntryHistoryWithSeenIds, saveHistoryToDisk } from './gameStateSync';
 import { publishNewCampaignState } from './campaignStatePublication';
 import { recoverWaterNavigation } from './waterNavigationStore';
+import { clearGameRulesCache, saveGameRules } from './gameRules';
+import { newAdventureRules, type ChosenPlayStyle } from './gameRulesCore';
 import type { GameEntry } from './types/GameState';
 
 interface QuickstartResult {
@@ -22,6 +24,7 @@ interface QuickstartResult {
 }
 
 interface QuickstartHooks {
+    playStyle?: ChosenPlayStyle;
     /** Keeps other changes to the adventure out while it is replaced; undefined when one is under way. */
     hold?: (workspace: string) => (() => void) | undefined;
     beforeReplace?: () => void;
@@ -87,7 +90,7 @@ Output ONLY valid JSON. Do not include markdown formatting or extra text.`;
         hooks.beforeReplace?.();
         resetGmBridgeSessions();
         const putBack = keepFiles(ws);
-        const result = await buildAdventure(ws, parsed, characterPath, scenarioPath)
+        const result = await buildAdventure(ws, parsed, characterPath, scenarioPath, hooks.playStyle ?? 'techniques')
             .catch((error): QuickstartResult => ({ success: false, error: String(error) }));
         if (!result.success) { putBack(); }
         return result;
@@ -101,7 +104,7 @@ function keepFiles(ws: string): () => void {
         catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') { return undefined; } throw error; }
     };
     const story = read('game_state.json');
-    const kept = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json'].map(name => ({ name, bytes: read(name) }));
+    const kept = ['world_forge.json', 'character.json', 'scenario.json', 'world_state.json', 'game_rules.json'].map(name => ({ name, bytes: read(name) }));
     return () => {
         const now = read('game_state.json');
         if (story ? !now?.equals(story) : now) { return; }
@@ -112,10 +115,11 @@ function keepFiles(ws: string): () => void {
         }
         clearWorldForgeCache();
         clearWorldStateCache();
+        clearGameRulesCache();
     };
 }
 
-async function buildAdventure(ws: string, parsed: QuickstartIdea, characterPath: string, scenarioPath: string): Promise<QuickstartResult> {
+async function buildAdventure(ws: string, parsed: QuickstartIdea, characterPath: string, scenarioPath: string, playStyle: ChosenPlayStyle): Promise<QuickstartResult> {
     // Resolve an interrupted old-world move before replacing any campaign files.
     try { recoverWaterNavigation(ws); }
     catch (error) { return { success: false, error: String(error) }; }
@@ -173,6 +177,8 @@ async function buildAdventure(ws: string, parsed: QuickstartIdea, characterPath:
     if (forge) {
         resetWorldStateFromForge(forge, true);
     }
+
+    if (!saveGameRules(newAdventureRules(playStyle))) { return { success: false, error: 'The rules of the adventure could not be saved.' }; }
 
     const openingEntry: GameEntry = {
         id: 'quickstart-opening',

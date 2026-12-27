@@ -605,7 +605,10 @@ function enterEmptyStory() {
   closeWorldGenesisSetup();
   startHubLeft = true;
   resumeCurrentSession();
-  if (messageHistory.length === 0 && experienceProfile === 'campaign') renderOptions([T('webview.start.firstTurn')]);
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') {
+    window.LoreRelayPlayStyle.begin();
+    renderOptions([T('webview.start.firstTurn')]);
+  }
 }
 
 /** Empty state shows Start Hub by default; active sessions can also reopen it without clearing progress. */
@@ -760,7 +763,7 @@ function initStartHub() {
     worldGenesisApplyBtn.addEventListener('click', () => {
       if (!worldGenesisPreviewAccepted || worldGenesisApplying) return;
       setWorldGenesisApplying(true);
-      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft() });
+      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft(), playStyle: window.LoreRelayPlayStyle.chosen() });
     });
   }
 
@@ -847,6 +850,7 @@ function initStartHub() {
   if (askBtn) {
     askBtn.addEventListener('click', () => {
       if (isInputLocked()) return;
+      window.LoreRelayPlayStyle.begin(true);
       resumeCurrentSession();
       const presetText = startPresetText(selectedStartHubPreset);
       const template = presetText

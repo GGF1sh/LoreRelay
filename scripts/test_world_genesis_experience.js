@@ -67,6 +67,7 @@ const normalize = d => { const r = normalizeWorldGenesisInput(d, defaults); asse
       worldForge_1: { loadWorldForge: () => forge, bootstrapNpcRegistryFromForge: () => mutate(1), clearWorldForgeCache: () => cacheCleared.add('forge') },
       worldState_1: { resetWorldStateFromForge: () => mutate(2), clearWorldStateCache: () => cacheCleared.add('state') },
       npcRegistry_1: { clearNpcRegistryCache: () => cacheCleared.add('npc') },
+      gameRulesCore_1: require('../out/gameRulesCore'), playStyleHost_1: { playStyleHeld: () => false }, battleRunning: () => false,
       gameRules_1: { saveGameRules: () => { try { mutate(3); return true; } catch { return false; } }, clearGameRulesCache: () => cacheCleared.add('rules') },
       workspacePaths_1: { getWorkspacePath: () => dir, getGameStatePath: () => undefined },
       vscode: { window: { showWarningMessage: async (_m, _o, label) => label, showErrorMessage() {}, showInformationMessage() {} } },

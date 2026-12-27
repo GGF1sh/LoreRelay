@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **Choose how fights go** (`playStyle`) when you start an adventure, or later under Settings › Game systems. "Fight with techniques" is the first choice. With "Story only" the GM tells fights and decides who wins; HP and MP and the battle screen rest, and their settings and your techniques are kept. It cannot change during a fight. Adventures from before stay as they are until you choose.
 - **Techniques of your own.** Under People › Characters, write what a technique is like and let the AI draft it, or fill in the form yourself. A technique can belong to one person only, or be taught to companions. When the story shows someone learning one, you are asked whether to keep it.
 - **Fights in the conversation** (`talkFights`, Settings › World). The GM says that a fight begins; the program decides each turn, and the GM tells it. Pick a technique or write any action. Talking, fleeing, skipping to the outcome and dropping the fight all work. Rewriting a reply keeps its result, and taking it back undoes the turn. The protagonist does not die from losing. New adventures have it on; existing adventures and the samples do not.
 - **Lift the limits** (`techniqueLimitsOff`, off at first): set harm, rest, reach and certain success freely for each technique, and meet hordes.

@@ -1,4 +1,6 @@
 import { handleWaterNavigation } from './waterNavigationHost';
+import { asChosenPlayStyle, newAdventureRules, shownPlayStyle } from './gameRulesCore';
+import { beginWithPlayStyle, playStyleHeld, type PlayStyleChoice } from './playStyleHost';
 import { losesTheReply, onReplyWait, replyWaiting, whenReplyIsIn } from './replyWait';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
@@ -2050,6 +2052,13 @@ async function handleApplyWorldGenesis(raw: Record<string, unknown>): Promise<vo
         return;
     }
 
+    const playStyle = asChosenPlayStyle(raw.playStyle);
+    if (playStyleHeld(playStyle, battleRunning())) {
+        refusePlayStyle();
+        panel.webview.postMessage({ type: 'worldGenesisError', reason: 'fight-in-progress' });
+        return;
+    }
+
     let rollback: (() => void) | undefined;
     const restore = () => {
         try { rollback?.(); }
@@ -2092,7 +2101,7 @@ async function handleApplyWorldGenesis(raw: Record<string, unknown>): Promise<vo
                 onApplied: async (forge, isOverwrite) => {
                     bootstrapNpcRegistryFromForge(forge, { createBackup: true, overwrite: isOverwrite });
                     resetWorldStateFromForge(forge, isOverwrite);
-                    if (!saveGameRules(worldGenesisRules(normalized.input.experience))) throw new Error('World rules could not be saved');
+                    if (!saveGameRules({ ...worldGenesisRules(normalized.input.experience), ...newAdventureRules(playStyle) })) throw new Error('World rules could not be saved');
                 },
             }
         );
@@ -2388,6 +2397,7 @@ function sendGameRules(): void {
     const rules = loadGameRules();
     const eventCatalog = getEventManagementCatalog();
     panel.webview.postMessage({ type: 'gameRules', rules, eventCatalog,
+        playStyle: { shown: shownPlayStyle(rules), before: shownPlayStyle({ ...rules, playStyle: 'unset' }) },
         pacingPresets: Object.fromEntries((['stable', 'changing', 'demanding'] as const).map(id => [id, worldPacingPreset(id)])) });
 }
 
@@ -2459,9 +2469,25 @@ function sendDebugCapabilities(): void {
     sendDebugTraceUpdate();
 }
 
+const battleRunning = (): boolean => campaignCombatCoordinator?.getState().lifecycle === 'running';
+
+function refusePlayStyle(): void {
+    const reason = t('webview.playStyle.inFight');
+    panel?.webview.postMessage({ type: 'playStyleRefused', reason });
+    void vscode.window.showWarningMessage(reason);
+}
+
+function handleNewAdventurePlayStyle(style: unknown, choice: PlayStyleChoice): void {
+    if (!beginWithPlayStyle(asChosenPlayStyle(style), choice, battleRunning())) refusePlayStyle();
+    sendGameRules();
+}
+
 async function handleUpdateGameRules(raw: unknown): Promise<void> {
     if (!raw || typeof raw !== 'object') return;
-    saveGameRules(raw as Partial<GameRules>);
+    const { playStyle, ...others } = raw as Partial<GameRules>;
+    const held = playStyle !== undefined && playStyleHeld(playStyle, battleRunning());
+    saveGameRules(held ? others : raw as Partial<GameRules>);
+    if (held) refusePlayStyle();
     clearCampaignKitCache();
     clearDiscoveryLedgerCache();
     sendGameRules();
@@ -3169,6 +3195,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
         sendGameRules,
         sendDebugCapabilities,
         handleUpdateGameRules,
+        handleNewAdventurePlayStyle,
         handleSetEventExcluded,
         toggleRemotePlay,
         sendRemotePlayStatus,
@@ -3255,7 +3282,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
                 vscode.window.showWarningMessage(`NPC "${npcId}" not found or image path rejected.`);
             }
         },
-        handleRunQuickstart: async (prompt: string, overwrite: boolean) => {
+        handleRunQuickstart: async (prompt: string, overwrite: boolean, playStyle: unknown) => {
             const { runQuickstart } = await import('./quickstartRunner');
             clearGmFailure();
             let result: { success: boolean; error?: string } = { success: false };
@@ -3268,6 +3295,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
                 quickstartRunning = true;
                 try {
                     const run = (replace: boolean) => runQuickstart(prompt, replace, {
+                        playStyle: asChosenPlayStyle(playStyle),
                         hold: workspace => {
                             const held = deterministicWorkspaceMutationGate.acquire(workspace, { actionKind: 'quickstart', requestId: `quickstart-${Date.now()}` });
                             return held.status === 'acquired' ? () => { held.lease.release(); } : undefined;
@@ -3282,6 +3310,7 @@ function createWebviewHandlerDeps(): WebviewHandlerDeps {
                     }
                 } finally { quickstartRunning = false; }
                 if (result.success) {
+                    sendGameRules();
                     await sendCurrentState(1, true);
                     pushScenarioDirectorToWebview();
                     pushWorldViewToWebview();

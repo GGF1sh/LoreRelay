@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { getGmProvider, getWorkspacePath } from './workspacePaths';
 import { commitGameState } from './stateManager';
 import { readStateRevision } from './workspaceStateQueueCore';
-import { saveGameRules } from './gameRules';
+import { loadGameRules, saveGameRules } from './gameRules';
 import { getGameEntryHistory, sendCurrentState } from './gameStateSync';
 import { getAcceptedTurnRestoreRepairLatchOutcome } from './acceptedTurnReplayGuard';
 import { isFightScene, narrativeEntries } from './narrativeMemoryCore';
@@ -43,6 +43,14 @@ interface RunningScene { workspace: string; fight: string; from: number; to: num
 let scene: RunningScene | undefined;
 export const sceneRunning = (): boolean => scene !== undefined;
 
+/** A fight is shown at the text field: it goes on, or the story has not taken up its end yet. */
+export function fightAtHandNow(): boolean {
+    const workspace = getWorkspacePath();
+    if (!workspace || !fightContext().on || !fs.existsSync(path.join(workspace, 'game_state.json'))) return false;
+    const story = readStory(workspace);
+    return fightAtHand(reconcileNarrativeFight(story.narrativeFight, narrativeEntries(story))) !== undefined;
+}
+
 /** Techniques, who could learn them, and the fight as it stands. */
 export function techniquesView(workspace: string): Record<string, unknown> {
     const state = read(workspace), entries = narrativeEntries(state), ctx = fightContext(), limitsOff = ctx.limitsOff === true;
@@ -52,7 +60,7 @@ export function techniquesView(workspace: string): Record<string, unknown> {
     const button = (item: Technique, by: PersonRef) => ({ id: item.id, name: item.name, by: by.id === HERO.id ? '' : by.name, who: by.id, look: item.look, left: restLeft(now!, item, by.id) });
     const movesOf = (f: TalkFight) => f.turns.flatMap((x) => { const m = moveFacts(f, x); return m ? [{ ...m, told: f.scenes?.some(s => m.n >= s.from && m.n <= s.to) === true }] : []; });
     return {
-        type: 'techniquesView', on: ctx.on, limitsOff, ...(fightsReachGm(getGmProvider(), vscode.workspace.getConfiguration('textAdventure').get<boolean>('antigravityRelay.enabled', false)) ? {} : { gmCannot: true }), people, offers: doc.offers.filter(o => !o.declined),
+        type: 'techniquesView', on: ctx.on, ...(ctx.on ? {} : { off: { story: 'storyOnly', techniques: 'battleScreen', unset: 'fightsOff' }[loadGameRules().playStyle ?? 'unset'] }), limitsOff, ...(fightsReachGm(getGmProvider(), vscode.workspace.getConfiguration('textAdventure').get<boolean>('antigravityRelay.enabled', false)) ? {} : { gmCannot: true }), people, offers: doc.offers.filter(o => !o.declined),
         items: doc.items.map((i) => {
             const force = techniqueForce(i, fight ? fight.limitsOff === true : limitsOff);
             // Infinity does not survive a message.

@@ -13,6 +13,7 @@
     loading.hidden = !on;
     start.disabled = on;
     prompt.readOnly = on;
+    el('quickstart-style').disabled = on;
   }
 
   // The same genres as the start screen, as sentences to change.
@@ -56,7 +57,7 @@
     }
     error.textContent = '';
     busy(true);
-    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked });
+    vscode.postMessage({ type: 'runQuickstart', prompt: text, overwrite: el('quickstart-overwrite-cb').checked, playStyle: window.LoreRelayPlayStyle.chosen() });
   });
 
   window.addEventListener('message', ({ data }) => {
@@ -65,6 +66,7 @@
     if (data.success) {
       prompt.value = '';
       el('quickstart-overwrite-cb').checked = false;
+      window.LoreRelayPlayStyle.reset();
       dialog.close();
       resumeCurrentSession();
     } else if (!data.canceled) {

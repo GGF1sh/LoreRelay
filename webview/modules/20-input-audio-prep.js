@@ -280,6 +280,8 @@ function sendFreeInput() {
     addSystemMessage(T('webview.utterance.whisperNeedsTarget'));
     return;
   }
+  // Words typed under the start screen begin an adventure too.
+  if (messageHistory.length === 0 && experienceProfile === 'campaign') window.LoreRelayPlayStyle?.begin();
   window.speechSynthesis?.cancel();
   window.gmPendingInput = { text: freeInput.value, authorsNote: getAuthorsNote(), ...utterance };
   const spoken = utteranceForOptimisticEntry(text, utterance);

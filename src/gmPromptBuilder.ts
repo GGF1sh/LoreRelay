@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import {
+    narrativeEntries,
     correctedSourceIds,
     absentWhisperEntryIds,
     selectNarrativeContext,
@@ -40,7 +41,8 @@ import {
     resolvePythonCommand,
     runSkillScript
 } from './skillScriptRunner';
-import { loadGameRules } from './gameRules';
+import { loadGameRules, loadRulesInPlay } from './gameRules';
+import { formatTechniques, reconcileNarrativeTechniques } from './techniquesCore';
 import { narrativeGuidance } from './protagonistControlCore';
 import { formatInitiativePrompt, initiativeParty, initiativeTalk, offerInitiative, type InitiativeContext } from './narrativeInitiativeCore';
 import { formatKeepsakePrompt } from './narrativeKeepsakesCore';
@@ -1153,7 +1155,9 @@ function buildTiePromptText(playerAction: string): string {
 
 /** When a fight begins, or how the turn in hand has been decided. */
 function buildFightPromptText(playerAction: string): string {
-    return loadGameRules().talkFights === true ? formatFightPrompt(readGameStateForPrompt() ?? {}, playerAction, fightContext()) : '';
+    const rules = loadRulesInPlay(), state = readGameStateForPrompt() ?? {};
+    if (rules.playStyle === 'story') return formatTechniques(reconcileNarrativeTechniques(state.narrativeTechniques, narrativeEntries(state)));
+    return rules.talkFights === true ? formatFightPrompt(state, playerAction, fightContext()) : '';
 }
 
 function buildNarrativeTimePromptContext(playerAction: string): string {
@@ -1188,12 +1192,16 @@ function buildCampaignJobBoardPromptContextForGm(): string {
 }
 
 function buildGameRulesPromptContext(): string {
-    const rules = loadGameRules();
+    const rules = loadRulesInPlay();
     const lines = ['[Game Rules]'];
     if (!rules.enableRpgMechanics) {
         lines.push('RPG mechanics (HP/MP numeric tracking) are DISABLED. Focus on narrative flow; omit combat stats unless the player explicitly requests them.');
     } else {
         lines.push(`RPG mechanics ENABLED. Default max HP: ${rules.defaultMaxHp}, max MP: ${rules.defaultMaxMp}. Dice difficulty tone: ${rules.diceDifficulty}. Track HP/MP changes via status patches only when mechanics are relevant.`);
+    }
+
+    if (rules.playStyle === 'story') {
+        lines.push('STORY ONLY: this adventure has no fight system. Tell fights and dangers like any other scene, in prose and with choices, one stretch at a time. You decide who wins, loses, gives way or gets away, from what the player does and what the story has shown. The protagonist can lose, but lives, and the story goes on from there. Use no HP, MP, damage numbers or turn counts, and report no turn_result.fight or encounterOps. Techniques may be used as part of the telling.');
     }
 
     if (rules.skillCommentary) {

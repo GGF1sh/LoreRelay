@@ -6,6 +6,7 @@ import {
     DEFAULT_GAME_RULES,
     normalizeGameRules,
     normalizeGuildRuleFlags,
+    rulesInPlay,
     type GameRules,
 } from './gameRulesCore';
 
@@ -50,6 +51,9 @@ export function loadGameRules(): GameRules {
         return normalizeGameRules(DEFAULT_GAME_RULES);
     }
 }
+
+/** For whatever acts on the rules for fights, HP and MP: the way to play has the last word. Never save these. */
+export const loadRulesInPlay = (): GameRules => rulesInPlay(loadGameRules());
 
 export function saveGameRules(rules: Partial<GameRules>): boolean {
     const rulesPath = getGameRulesPath();

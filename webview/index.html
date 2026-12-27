@@ -57,6 +57,7 @@
         </div>
         <div class="start-view" data-view="new">
           <div class="start-head"><button type="button" class="start-back" data-start-view="home" data-i18n="webview.start.back">Back</button><h2 data-i18n="webview.start.new" tabindex="-1">Start a new adventure</h2></div>
+          <fieldset id="start-style" class="play-style"></fieldset>
           <div class="start-rows">
             <button type="button" id="start-hub-quick-btn" class="start-row"><b data-i18n="webview.start.quick">Say it in one line</b><span data-i18n="webview.start.quickDesc">The world, the hero and the opening are made from your sentence</span></button>
             <button type="button" id="start-hub-interview-btn" class="start-row" data-start-view="genre"><b data-i18n="webview.start.interview">Answer questions</b><span data-i18n="webview.start.interviewDesc">The GM asks about genre, hero and mood, and you build it together</span></button>
@@ -1180,7 +1181,7 @@
             <div class="set-text"><label class="set-name" for="gr-tie-reports" data-i18n="webview.settings.ties">Add ties to the chart</label><small id="gr-tie-reports-help" data-i18n="webview.settings.tiesDesc">Ties the story shows are added to the relationship chart. Each message to the GM grows by about 700 characters.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-tie-reports" aria-describedby="gr-tie-reports-help" data-field="tieReports" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-rules>
+          <div class="set-row" data-style="single" data-parlor="hide" data-rules>
             <div class="set-text"><label class="set-name" for="gr-talk-fights" data-i18n="webview.settings.talkFights">Fights in the conversation</label><small id="gr-talk-fights-help" data-i18n="webview.settings.talkFightsDesc">When the story comes to blows, the program decides each turn and the GM tells it. You can use techniques of your own.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-talk-fights" aria-describedby="gr-talk-fights-help" data-field="talkFights" /></div>
           </div>
@@ -1260,18 +1261,26 @@
           <h3 data-i18n="webview.settings.cat.play">Game systems</h3>
           <p class="set-note" data-i18n="webview.settings.savedNow">Changes are saved at once.</p>
           <div class="set-row" data-parlor="hide" data-rules>
+            <div class="set-text"><label class="set-name" for="gr-play-style" data-i18n="webview.playStyle.title">How fights go</label><small id="gr-play-style-help" data-i18n="webview.playStyle.settingDesc">Techniques: you press buttons and see the result at once. Story only: the GM tells fights and decides how they end.</small><small id="gr-play-style-now"></small><small id="gr-play-style-refused" role="alert"></small></div>
+            <div class="set-control"><select id="gr-play-style" aria-describedby="gr-play-style-help gr-play-style-now" class="img-gen-input set-input" data-field="playStyle">
+                <option value="techniques" data-i18n="webview.playStyle.techniques">Fight with techniques</option>
+                <option value="story" data-i18n="webview.playStyle.story">Story only</option>
+                <option value="unset" data-i18n="webview.playStyle.asBefore">As it was set before</option>
+              </select></div>
+          </div>
+          <div class="set-row" data-style="numbers" data-parlor="hide" data-rules>
             <div class="set-text"><label class="set-name" for="gr-enable-rpg" data-i18n="webview.settings.hpmp">Use HP and MP</label><small id="gr-enable-rpg-help" data-i18n="webview.settings.hpmpDesc">HP and MP go up and down as numbers in the story.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-enable-rpg" aria-describedby="gr-enable-rpg-help" data-field="enableRpgMechanics" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-parent="gr-enable-rpg" data-rules>
+          <div class="set-row" data-style="numbers" data-parlor="hide" data-parent="gr-enable-rpg" data-rules>
             <div class="set-text"><label class="set-name" for="gr-default-hp" data-i18n="webview.settings.hp">Starting maximum HP</label><small id="gr-default-hp-help" data-i18n="webview.settings.hpDesc">The HP figure the GM is given as the baseline.</small></div>
             <div class="set-control"><input type="number" id="gr-default-hp" aria-describedby="gr-default-hp-help" class="img-gen-input set-input" data-field="defaultMaxHp" min="1" max="9999" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-parent="gr-enable-rpg" data-rules>
+          <div class="set-row" data-style="numbers" data-parlor="hide" data-parent="gr-enable-rpg" data-rules>
             <div class="set-text"><label class="set-name" for="gr-default-mp" data-i18n="webview.settings.mp">Starting maximum MP</label><small id="gr-default-mp-help" data-i18n="webview.settings.mpDesc">The MP figure the GM is given as the baseline.</small></div>
             <div class="set-control"><input type="number" id="gr-default-mp" aria-describedby="gr-default-mp-help" class="img-gen-input set-input" data-field="defaultMaxMp" min="0" max="9999" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-rules>
+          <div class="set-row" data-style="numbers" data-parlor="hide" data-rules>
             <div class="set-text"><label class="set-name" for="gr-dice-diff" data-i18n="webview.settings.dice">How hard the dice are</label><small id="gr-dice-diff-help" data-i18n="webview.settings.diceDesc">Tells the GM how strictly to judge rolls. Used when HP and MP are on.</small></div>
             <div class="set-control"><select id="gr-dice-diff" aria-describedby="gr-dice-diff-help" class="img-gen-input set-input" data-field="diceDifficulty">
                 <option value="Easy" data-i18n="webview.settings.diceEasy">Easy</option>
@@ -1283,7 +1292,7 @@
             <div class="set-text"><label class="set-name" for="gr-skill-commentary" data-i18n="webview.settings.skillVoice">Skills speak up</label><small id="gr-skill-commentary-help" data-i18n="webview.settings.skillVoiceDesc">Your skills comment on the scene as voices in your head.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-skill-commentary" aria-describedby="gr-skill-commentary-help" data-field="skillCommentary" /></div>
           </div>
-          <div class="set-row" data-parlor="hide" data-rules>
+          <div class="set-row" data-style="numbers" data-parlor="hide" data-rules>
             <div class="set-text"><label class="set-name" for="gr-story-combat" data-i18n="webview.settings.battle">Battle screen</label><small id="gr-story-combat-help" data-i18n="webview.settings.battleDesc">When the GM marks that the story has turned to a fight, a battle screen opens.</small></div>
             <div class="set-control"><input type="checkbox" id="gr-story-combat" aria-describedby="gr-story-combat-help" data-field="enableStoryCombat" /></div>
           </div>
@@ -1803,6 +1812,7 @@
     <textarea id="quickstart-prompt" rows="4" aria-describedby="quickstart-error" data-i18n-placeholder="webview.quickstart.placeholder" placeholder="A harbor town where it never stops raining. I am a letter carrier who cannot swim."></textarea>
     <p class="start-note" data-i18n="webview.quickstart.examples">Or start from an example</p>
     <div class="start-chips" id="quickstart-examples"></div>
+    <fieldset id="quickstart-style" class="play-style"></fieldset>
     <label class="start-check"><input type="checkbox" id="quickstart-overwrite-cb"> <span data-i18n="webview.quickstart.overwrite">Replace the adventure in this folder without asking</span></label>
     <p id="quickstart-error" class="start-error" role="alert"></p>
     <p id="quickstart-loading" class="start-note" role="status" hidden data-i18n="webview.quickstart.loading">Making the world and the hero. This can take a few minutes.</p>

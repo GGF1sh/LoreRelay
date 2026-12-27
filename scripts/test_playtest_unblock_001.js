@@ -151,6 +151,7 @@ function runStartHubBehaviorTest() {
     const windowListeners = new Map();
     const windowStub = {
         LoreRelay: {},
+        LoreRelayPlayStyle: { begin: shown => postedMessages.push({ type: 'playStyleBegun', shown }), reset() {}, chosen: () => 'techniques' },
         speechSynthesis: { cancel() {} },
         addEventListener(type, handler) {
             if (!windowListeners.has(type)) {
@@ -334,6 +335,10 @@ function runStartHubBehaviorTest() {
     homeBtn.click();
     interviewBtn.click();
     const interviewPosts = postedMessages.filter((message) => message.type === 'freeInput');
+    if (postedMessages.filter((message) => message.type === 'playStyleBegun' && message.shown === true).length !== 1) {
+        fail('world interview should record the way to play that is on screen');
+        return;
+    }
     if (interviewPosts.length !== 1) {
         fail('world interview should submit exactly once from the Start Hub button');
         return;

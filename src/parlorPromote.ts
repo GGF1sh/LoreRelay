@@ -1,11 +1,10 @@
 import * as fs from 'fs';
-import * as path from 'path';
 import * as vscode from 'vscode';
 import { t, getConfiguredLocale } from './i18n';
 import type { GameRules } from './gameRules';
 import { getActiveCharacterProfile, getCharacters } from './characterManager';
 import { cardCharName, expandCardText, playerWord } from './characterCardCore';
-import { getGameStatePath, getWorkspacePath, writeJsonAtomic } from './workspacePaths';
+import { getGameStatePath, getWorkspacePath } from './workspacePaths';
 import { loadParlorSession } from './parlorSession';
 import { getCharacterParlorSessionFilename } from './parlorSessionCore';
 import { loadPlayerPersona } from './persona';
@@ -17,11 +16,9 @@ import {
     type ParlorPromoteIntent,
 } from './parlorPromoteCore';
 import { loadExperienceConfig, saveExperienceConfig } from './experience';
+import { promoteProblem, savePromotedAdventure, type PromoteProblem } from './parlorPromoteSave';
+import { resetGmBridgeSessions } from './gmBridgeRunner';
 import { validateGameState } from './validateGameState';
-import { saveGameRules } from './gameRules';
-import { commitGameState } from './stateManager';
-import { setGameEntryHistoryWithSeenIds, saveHistoryToDisk } from './gameStateSync';
-import type { GameEntry } from './types/GameState';
 import { demoteToParlorMode, sendExperienceProfileToWebview } from './parlorBridge';
 import { getGameEntryHistory } from './gameStateSync';
 
@@ -33,6 +30,16 @@ export interface PromoteParlorResult {
 export interface PromoteParlorOptions {
     /** Webview/command intent. Default auto preserves QuickPick frozen choice. */
     intent?: ParlorPromoteIntent;
+}
+
+/** Says why, and what became of the adventure that is there. */
+function refusePromotion(problem: PromoteProblem, rescue?: string): PromoteParlorResult {
+    const reason = t(`extension.parlorPromote.why.${problem.kind}`, 'file' in problem ? { file: problem.file } : {});
+    // In a box of its own: a passing notice cuts off the part about the adventure that is there.
+    void vscode.window.showErrorMessage(rescue
+        ? t('extension.error.parlorPromoteNotRestored', { reason, folder: rescue })
+        : t('extension.error.parlorPromoteFailed', { reason }), { modal: true });
+    return { ok: false, error: problem.kind };
 }
 
 async function confirmOverwriteCampaign(): Promise<boolean> {
@@ -155,6 +162,12 @@ export async function promoteParlorToCampaign(
         return { ok: false, error: 'empty_session' };
     }
 
+    // Before the questions, so that nobody answers them for nothing.
+    const refused = promoteProblem(ws);
+    if (refused) {
+        return refusePromotion(refused);
+    }
+
     const defaultTitle = `${character.name} — Campaign`;
     const title = await vscode.window.showInputBox({
         title: t('extension.parlorPromote.title'),
@@ -232,29 +245,24 @@ export async function promoteParlorToCampaign(
         console.error('[LoreRelay] Parlor promote validation:', validationErrors.slice(0, 5).join('; '));
     }
 
-    // First, while nothing has been replaced yet: without its rules the new adventure would not be played the way just chosen.
-    if (!saveGameRules(output.gameRules as Partial<GameRules>)) {
-        vscode.window.showErrorMessage(t('extension.error.scenarioWriteFailed', { error: 'game_rules.json' }));
-        return { ok: false, error: 'rules-not-saved' };
-    }
-
-    const entries = (output.gameState.entries as GameEntry[]) || [];
-    setGameEntryHistoryWithSeenIds(entries);
-    saveHistoryToDisk();
-    commitGameState(output.gameState, { createBackup: true });
-
-    const scenarioPath = path.join(ws, 'scenario.json');
-    writeJsonAtomic(scenarioPath, output.scenario, true);
-
-    saveExperienceConfig({
-        profile: 'campaign',
-        campaign: { frozenAt: null },
-        lastParlorSnapshot: {
-            promotedAt: new Date().toISOString(),
-            parlorSessionPath: getCharacterParlorSessionFilename(character.id),
-            characterId: character.id,
+    const saved = await savePromotedAdventure(ws, {
+        gameState: output.gameState,
+        gameRules: output.gameRules as Partial<GameRules>,
+        scenario: output.scenario,
+        experience: {
+            profile: 'campaign',
+            campaign: { frozenAt: null },
+            lastParlorSnapshot: {
+                promotedAt: new Date().toISOString(),
+                parlorSessionPath: getCharacterParlorSessionFilename(character.id),
+                characterId: character.id,
+            },
         },
     });
+    if (!saved.ok) {
+        return refusePromotion(saved.problem, saved.rescue);
+    }
+    resetGmBridgeSessions();
 
     sendExperienceProfileToWebview();
     vscode.window.showInformationMessage(t('extension.info.parlorPromoteDone', { title: title.trim() }));

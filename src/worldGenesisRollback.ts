@@ -3,11 +3,20 @@ import * as path from 'path';
 
 /** Snapshot only files written by world adoption, including their backup slots. */
 export function captureWorldGenesisRollback(workspace: string): () => void {
-    const files = ['world_forge.json', 'npc_registry.json', 'world_state.json', 'game_rules.json'];
+    return captureRollback(workspace, ['world_forge.json', 'npc_registry.json', 'world_state.json', 'game_rules.json'], 'World adoption');
+}
+
+/** Keeps the files and their backup slots as they are now. The function returned puts all of them back, or throws naming those it could not.
+ *  With `rescueFolder`, what was there is also written to that folder first, for the player to find should putting back fail. */
+export function captureRollback(workspace: string, files: string[], label: string, rescueFolder?: string): () => void {
     const snapshot = files.flatMap(name => [name, `${name}.bak`]).map(name => {
         const target = path.join(workspace, name);
         return { target, bytes: fs.existsSync(target) ? fs.readFileSync(target) : undefined };
     });
+    if (rescueFolder) {
+        fs.mkdirSync(rescueFolder, { recursive: true });
+        for (const { target, bytes } of snapshot) if (bytes) fs.writeFileSync(path.join(rescueFolder, path.basename(target)), bytes);
+    }
     return () => {
         const failures: string[] = [];
         for (const { target, bytes } of snapshot) {
@@ -19,6 +28,6 @@ export function captureWorldGenesisRollback(workspace: string): () => void {
                 else fs.writeFileSync(target, bytes);
             } catch (error) { failures.push(`${path.basename(target)}: ${String(error)}`); }
         }
-        if (failures.length) throw new Error(`World adoption rollback failed: ${failures.join('; ')}`);
+        if (failures.length) throw new Error(`${label} rollback failed: ${failures.join('; ')}`);
     };
 }

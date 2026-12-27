@@ -16,6 +16,10 @@
 - **Lift the limits** (`techniqueLimitsOff`, off at first): set harm, rest, reach and certain success freely for each technique, and meet hordes.
 - Finished fights appear in the story so far.
 
+### Fixed
+- Making a Parlor talk into an adventure now saves everything or nothing. If a file cannot be saved, the adventure that was there is put back and the reason is shown. Before, it could say "done" with only some files changed.
+- An adventure made over another one no longer holds the story and records of the one it replaced.
+
 ## [2.1.0] - 2026-12-26
 
 Towns on the world map can be seen in 3D. Saves and settings are read as they are.

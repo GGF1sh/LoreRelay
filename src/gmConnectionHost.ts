@@ -45,17 +45,28 @@ export function initializeGmConnectionHost(value: vscode.ExtensionContext, gate:
     getGameplayLease = gameplayLease;
     value.subscriptions.push({ dispose: cancelGmConnection },
         onExperienceProfileChanged(cancelGmConnection),
-        vscode.workspace.onDidChangeWorkspaceFolders(cancelGmConnection),
+        vscode.workspace.onDidChangeWorkspaceFolders(settingsChanged),
         vscode.workspace.onDidChangeConfiguration(event => {
-            if (event.affectsConfiguration('textAdventure.workspaceFolder') || event.affectsConfiguration('textAdventure.gmBridge.provider')) cancelGmConnection();
+            if (event.affectsConfiguration('textAdventure.workspaceFolder') || event.affectsConfiguration('textAdventure.gmBridge.provider')) settingsChanged();
         }));
+}
+
+/** The reply being waited for, and the adventure it was asked for. A set-up in progress is not one. */
+let asked: { workspace: string | undefined; moved?: true } | undefined;
+
+/** The settings of VS Code can be changed at any time. A reply on its way was asked with the ones before and is kept; the new ones
+ *  serve the next. Only another adventure must not get it. */
+function settingsChanged(): void {
+    if (asked && asked.workspace === getWorkspacePath()) return;
+    if (asked) asked.moved = true;
+    cancelGmConnection();
 }
 
 export function cancelGmConnection(): void {
     cancellationGeneration++;
     // The reply is refused from here on, so nothing has to wait for a GM that is slow to stop.
     endReplyWait();
-    activeClient?.dispose(); activeClient = undefined;
+    activeClient?.dispose(); activeClient = undefined; asked = undefined;
 }
 
 export function isGmConnectionBusy(): boolean { return activeClient !== undefined; }
@@ -85,17 +96,19 @@ export async function runConnectedGmChat(prompt: string, provider: ConnectedGmPr
     const generation = cancellationGeneration;
     const workspace = getWorkspacePath();
     const isCurrent = () => generation === cancellationGeneration && workspace === getWorkspacePath();
+    const own: typeof asked = asked = { workspace };
     let client: GmConnectionAdapter | undefined;
     try {
         client = makeClient(profile, provider); activeClient = client;
         if (await client.initialize() !== 'ready') { throw new Error(provider === 'deepseek-api' ? 'deepseek_key_required' : provider === 'grok-acp' ? 'grok_login_required' : provider === 'codex-app-server' ? 'codex_login_required' : provider === 'antigravity-cli' ? 'antigravity_login_required' : 'claude_login_required'); }
         const text = await client.generate(prompt, () => {});
-        if (!isCurrent()) { return { ok: false, text: '' }; }
+        if (!isCurrent()) { if (own.moved) noteGmFailure('moved'); return { ok: false, text: '' }; }
         return { ok: true, text, model: profile.model, isCurrent };
     } catch (error) {
-        if (generation === cancellationGeneration) noteGmFailure(gmFailureKind(error));
+        if (own.moved) noteGmFailure('moved');
+        else if (generation === cancellationGeneration) noteGmFailure(gmFailureKind(error));
         return { ok: false, text: '' };
-    } finally { client?.dispose(); if (activeClient === client) activeClient = undefined; }
+    } finally { client?.dispose(); if (activeClient === client) activeClient = undefined; if (asked === own) asked = undefined; }
 }
 
 function connectionDirectories(provider: ConnectedGmProvider) {
@@ -425,6 +438,7 @@ export async function runConnectedGmCandidate(prompt: string, normalize: (reply:
     };
     const initialHash = stateHash();
     const endWait = beginReplyWait();
+    const own: typeof asked = asked = { workspace };
     let client: GmConnectionAdapter | undefined;
     try {
         client = makeClient(profile, provider); activeClient = client;
@@ -452,5 +466,9 @@ export async function runConnectedGmCandidate(prompt: string, normalize: (reply:
         if (result.value.kind !== 'newlyAccepted') { throw new Error(result.value.reason ?? result.value.kind); }
         if (result.value.persistence === 'partial') { throw new Error('GM turn accepted; partial persistence requires inspection. Do not replay.'); }
         return true;
-    } finally { gate.cancel(); client?.dispose(); if (activeClient === client) activeClient = undefined; endWait(); }
+    } catch (error) {
+        // What was accepted is told as such, wherever the page looks now.
+        if (own.moved && !(error instanceof Error && error.message.startsWith('GM turn accepted'))) throw new Error('gm_folder_changed');
+        throw error;
+    } finally { gate.cancel(); client?.dispose(); if (activeClient === client) activeClient = undefined; if (asked === own) asked = undefined; endWait(); }
 }

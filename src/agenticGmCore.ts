@@ -1,6 +1,6 @@
 // Pure helpers for Phase 9 split-role GM (no vscode/fs/spawn imports).
 
-import { isValidEntryId } from './entryId';
+import { isValidEntryId, nextVscodeLmTurnIdFromEntries } from './entryId';
 import { MAX_ENTRY_CONTENT_LEN } from './gameStateSanitize';
 import type {
     CartographyReveal,
@@ -67,6 +67,8 @@ export interface NarratorResultCandidate {
     gmEntry?: TurnGmEntryMeta;
     media?: TurnMediaRequest;
     triggeredLore?: string[];
+    fight?: TurnResult['fight'];
+    technique?: TurnResult['technique'];
 }
 
 export interface AgenticMergeResult {
@@ -156,30 +158,21 @@ Required JSON shape:
 }
 `.trim();
 
-export function suggestNextTurnId(entries: unknown): string {
-    if (!Array.isArray(entries) || entries.length === 0) {
-        return 'turn-1';
-    }
-    const last = entries[entries.length - 1];
-    if (typeof last !== 'object' || last === null) {
-        return 'turn-1';
-    }
-    const lastId = (last as { id?: unknown }).id;
-    if (typeof lastId !== 'string') {
-        return 'turn-1';
-    }
-    const m = /turn-(\d+)$/.exec(lastId);
-    if (m) {
-        return `turn-${parseInt(m[1], 10) + 1}`;
-    }
-    return 'turn-1';
-}
+/** The other stage GMs may fall back to one that hears the player's words alone, and the page says fights do not work with them. */
+const tellsFights = (provider?: AgenticGmProvider): boolean => provider === 'grok' || provider === 'vscode-lm';
+/** The context asks for a report, or tells how a turn of a fight has been decided. */
+const hasFight = (input: { basePrompt: string; provider?: AgenticGmProvider }): boolean =>
+    tellsFights(input.provider) && /^\[Fights\]$|^\[Fight, turn \d+\]$|turn_result\.(?:fight|technique)\b/m.test(input.basePrompt);
+
+/** The message being answered comes last, so the number follows the last reply, as with a GM that works in one stage. */
+export const suggestNextTurnId = nextVscodeLmTurnIdFromEntries;
 
 export function buildRefereePrompt(input: {
     basePrompt: string;
     playerAction: string;
     suggestedTurnId: string;
     diceLedger?: DiceLedgerEntry[];
+    provider?: AgenticGmProvider;
 }): string {
     const diceBlock = input.diceLedger?.length
         ? `\n\n[Dice ledger for this turn]\n${JSON.stringify(input.diceLedger, null, 2)}`
@@ -187,6 +180,7 @@ export function buildRefereePrompt(input: {
     return [
         input.basePrompt,
         REFEREE_INSTRUCTIONS,
+        ...(hasFight(input) ? ['\n[Fights] The program decides the moves of a fight and keeps who is hurt. Do not patch that, and leave out "fight" and "technique": the Narrator reports them.'] : []),
         `\n[Suggested turnId] ${input.suggestedTurnId}`,
         `\n[Player action] ${input.playerAction}`,
         diceBlock,
@@ -197,7 +191,9 @@ export function buildNarratorPrompt(input: {
     basePrompt: string;
     playerAction: string;
     referee: RefereeResultCandidate;
+    provider?: AgenticGmProvider;
 }): string {
+    const fights = hasFight(input);
     const patchSummary = input.referee.statePatch?.length
         ? JSON.stringify(input.referee.statePatch, null, 2)
         : '[]';
@@ -209,7 +205,8 @@ export function buildNarratorPrompt(input: {
         `\n[Referee turnId] ${input.referee.turnId}`,
         `\n[Referee statePatch summary]\n${patchSummary}`,
         `\n[Referee notes]\n${notes}`,
-        '\nWrite narration only. Do not modify mechanics.',
+        ...(fights ? ['\n[Fights] Tell the fight as the context above says it was decided. Where it asks for turn_result.fight or turn_result.technique, add that object yourself, as "fight" or "technique" at the top level of your JSON. A "quote" must be exact words of your narration.'] : []),
+        fights ? '\nApart from that report, write narration only. Do not modify mechanics.' : '\nWrite narration only. Do not modify mechanics.',
     ].join('\n');
 }
 
@@ -524,6 +521,12 @@ export function parseNarratorResultJson(text: string): NarratorResultCandidate |
             candidate.triggeredLore = lore;
         }
     }
+    // A report may come nested, as the whole-turn GM writes it. What it says is checked when the turn is stored.
+    const nested = doc.turn_result && typeof doc.turn_result === 'object' ? doc.turn_result as Record<string, unknown> : {};
+    const report = (key: string): object | undefined => [nested[key], doc[key]].find((v): v is object => Boolean(v) && typeof v === 'object' && !Array.isArray(v));
+    const fight = report('fight'), technique = report('technique');
+    if (fight) candidate.fight = fight as TurnResult['fight'];
+    if (technique) candidate.technique = technique as TurnResult['technique'];
     return candidate;
 }
 
@@ -632,6 +635,11 @@ export function mergeAgenticTurnResult(input: {
     }
     if (narrator?.triggeredLore?.length) {
         result.triggeredLore = narrator.triggeredLore;
+    }
+    // Only from the stage whose words are the reply: a fight begins where they show it, and is counted once.
+    if (tellsFights(input.provider)) {
+        if (narrator?.fight) result.fight = narrator.fight;
+        if (narrator?.technique) result.technique = narrator.technique;
     }
 
     return { ok: true, result };

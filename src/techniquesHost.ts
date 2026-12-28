@@ -17,7 +17,7 @@ import { cancelGmConnection } from './gmConnectionHost';
 import { takeGmFailure } from './gmStatus';
 import { getConfiguredLocale, t } from './i18n';
 import { applyTechniqueAction, HERO, readTechniqueDraft, reconcileNarrativeTechniques, techniqueDraftPrompt, techniqueForce, techniquesOf, type Technique, type TechniqueAction } from './techniquesCore';
-import { ALLY_STAMINA, fightAtHand, fightEnd, fightHelpers, fightNow, foeLook, headsLeft, heroLook, leaveFight, lookOf, moveFacts, movesAfter, openFight, placeScene, playOut, quickMove, readScene,
+import { ALLY_STAMINA, canTakeBack, fightAbsent, fightAtHand, fightEnd, fightHelpers, fightNow, foeLook, headsLeft, heroLook, leaveFight, lookOf, moveFacts, movesAfter, openFight, placeScene, playOut, quickMove, readScene,
     reconcileNarrativeFight, restLeft, sceneMoves, scenePrompt, takeBackMove, talkChance, untoldTurns, type TalkFight } from './talkFightCore';
 import type { DeterministicWorkspaceMutationGate } from './deterministicWorkspaceMutationGate';
 
@@ -67,7 +67,7 @@ export function techniquesView(workspace: string): Record<string, unknown> {
             return { ...i, force: { ...force, rest: Number.isFinite(force.rest) ? force.rest : -1, targets: Number.isFinite(force.targets) ? force.targets : -1 } };
         }),
         ...(fight && now ? { fight: {
-            id: fight.id, round: now.round, hero: heroLook(now), ...(over ? { over } : {}), moves: movesOf(fight), back: untoldTurns(fight).length > 0, talk: talkChance(fight, now) !== undefined,
+            id: fight.id, round: now.round, hero: heroLook(now), ...(over ? { over } : {}), moves: movesOf(fight), back: canTakeBack(fight), ...(over ? {} : { absent: fightAbsent(state, doc.items, ctx, fight).map(p => p.name).slice(0, 6) }), talk: talkChance(fight, now) !== undefined,
             foes: fight.foes.map((f, i) => ({ name: f.name, look: foeLook(fight, now, i), heads: headsLeft(f, now.foes[i]), held: now.held.includes(i) && now.foes[i] > 0 })),
             allies: Object.entries(now.allies).map(([id, left]) => ({ name: people.find(p => p.id === id)?.name ?? '', look: lookOf(left, ALLY_STAMINA) })).filter(a => a.name),
             buttons: over ? [] : [...techniquesOf(doc, HERO.id).map(i => button(i, HERO)),
@@ -76,7 +76,7 @@ export function techniquesView(workspace: string): Record<string, unknown> {
         ...(canAskGmOnce() ? {} : { noScenes: true }), ...(scene?.workspace === workspace ? { scene: { fight: scene.fight, from: scene.from, to: scene.to } } : {}),
         scenes: fights.flatMap(f => f.scenes ?? []).map(({ turnId, from, to }) => ({ turnId, from, to })),
         records: fights.filter(f => f !== fight && f.turns.some(x => x.quick)).slice(-3).map(f => ({ id: f.id, turnId: f.turnId, foes: f.foes.map(x => x.name), moves: movesOf(f) })).filter(f => f.moves.length > 0),
-        ended: fights.filter(f => f !== fight).flatMap((f) => { const end = fightEnd(f), last = f.turns[f.turns.length - 1]; return end ? [{ turnId: last?.turnId ?? f.turnId, end, foes: f.foes.map(x => x.name), rounds: last?.after.round ?? 0 }] : []; }).slice(-10),
+        ended: fights.filter(f => f !== fight).flatMap((f) => { const end = fightEnd(f), last = f.turns[f.turns.length - 1]; return end ? [{ turnId: last?.turnId ?? (f.faded && f.leftAt || f.turnId), end, ...(f.faded ? { faded: true } : {}), foes: f.foes.map(x => x.name), rounds: last?.after.round ?? 0 }] : []; }).slice(-10),
     };
 }
 

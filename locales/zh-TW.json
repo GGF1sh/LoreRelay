@@ -2428,6 +2428,8 @@
   "webview.techniques.goOnWords": "（繼續）",
   "webview.techniques.goOnHint": "可以先選擇喜歡的場面再繼續。輸入欄中的話語也會一起傳送。",
   "webview.techniques.noFight": "戰鬥已經結束。",
+  "webview.techniques.absent": "{names}不在場，無法使用其招式。",
+  "webview.techniques.faded": "正處於與{foes}戰鬥的途中。這是很久以前的戰鬥，當時的進展已沒有記錄。故事可以從這裡繼續。",
   "webview.techniques.cannotUse": "現在無法使用這一手。",
   "webview.techniques.moveInScene": "這一手已被描寫成場面。請先復原該場面。",
   "webview.techniques.nothingBack": "沒有可退回的一手。",

@@ -15,7 +15,7 @@ const on = { on: true, npcNames: { ren: 'レン' }, companions: {} }, REN = { id
 const user = (n, content) => ({ id: `u-${n}`, role: 'user', sender: 'P', content }), gm = (id, content) => ({ id, role: 'gm', sender: 'GM', content });
 const tech = (name, extra = {}) => ({ id: name, name, look: '', acts: ['harm'], reach: 'one', size: 'small', kind: 'body', by: [HERO], ...extra });
 const BOSS = [{ name: '竜', size: 'boss' }], S = (power = 3, speed = 3, guard = 3, heart = 3) => ({ power, speed, guard, heart });
-const begin = (id, stats, items = [], foes = BOSS, extra = {}) => ({ entries: [user(1, '森へ'), gm('t-1', 'レンがいる。竜が来た。')], narrativeTechniques: { version: 1, items, offers: [] }, narrativeFight: { version: 1, fights: [{ id, turnId: 't-1', foes, turns: [], ...(stats ? { stats } : {}), ...extra }] } });
+const begin = (id, stats, items = [], foes = BOSS, extra = {}) => ({ entries: [user(1, '森へ'), gm('t-1', 'レンがいる。竜が来た。')], narrativeTechniques: { version: 1, items, offers: [] }, narrativeFight: { version: 1, fights: [{ id, turnId: 't-1', foes, turns: [], with: ['レン'], ...(stats ? { stats } : {}), ...extra }] } });
 const go = (s, move, ctx = on) => { const r = F.quickMove(s, move, ctx); assert.equal(r.error, undefined, JSON.stringify(move)); return { ...s, narrativeFight: r.doc }; };
 const last = s => s.narrativeFight.fights.at(-1), turn = s => last(s).turns.at(-1);
 const KIT = [tech('突き'), tech('一閃', { size: 'large' }), tech('叫び', { kind: 'mind', size: 'medium' }), tech('火', { kind: 'arcane' }), tech('星読み', { by: [REN] })];

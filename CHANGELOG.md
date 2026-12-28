@@ -18,6 +18,8 @@
 - Finished fights appear in the story so far.
 
 ### Fixed
+- In a fight, someone who was only spoken of can no longer lend a technique. Companions can as before, and so can those the GM names as standing by. The page says whose techniques cannot be used because they are not there.
+- Going back into the middle of an older fight keeps the fight as it stood then. Before, a fight three or more fights back was gone. Of fights saved before this, only the last move may be left; then the page says so.
 - Making a Parlor talk into an adventure now saves everything or nothing. If a file cannot be saved, the adventure that was there is put back and the reason is shown. Before, it could say "done" with only some files changed.
 - An adventure made over another one no longer holds the story and records of the one it replaced.
 - Loading a scenario or a sample also saves everything or nothing. Before, a file that could not be saved left a mix of two adventures, and the GM's replies were refused until it was repaired.

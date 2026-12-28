@@ -2428,6 +2428,8 @@
   "webview.techniques.goOnWords": "(Go on.)",
   "webview.techniques.goOnHint": "Pick any scenes first if you like. What you write in the text field goes along.",
   "webview.techniques.noFight": "The fight is over already.",
+  "webview.techniques.absent": "Not here, so their techniques cannot be used: {names}.",
+  "webview.techniques.faded": "In the middle of the fight with {foes}. It is an old fight, and how it stood is no longer recorded. The story can go on from here.",
   "webview.techniques.cannotUse": "That move cannot be made now.",
   "webview.techniques.moveInScene": "A scene tells this move. Undo the scene first.",
   "webview.techniques.nothingBack": "There is no move to take back.",

@@ -470,6 +470,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_quick_fights.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_play_style.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_hero_stats.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_fight_helpers_and_history.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_reply_wait.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_saga_privacy.py', runner: 'python' },
     { category: 'unit', file: 'test_git_timeline.js', consumesCompiledOutput: true },

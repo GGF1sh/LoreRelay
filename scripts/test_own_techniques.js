@@ -120,7 +120,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert.equal(turn(empty, 1, 'x', START, { on: false }).narrativeFight, undefined);
     assert.equal(turn(empty, 1, 'x', { ...START, foes: [{ name: '兵', size: 'horde', count: 200 }] }).narrativeFight.fights[0].foes[0].size, 'strong', 'no hordes unless the limits are lifted');
     let s = make(make(empty, '一閃', { size: 'large' }), '星読みの一矢', {}, false, { only: true, owner: REN });
-    s = turn(s, 1, '森へ', START);
+    s = turn(s, 1, '森へ', { ...START, with: ['レン'] });
     assert.equal(F.fightNow(live(s)).round, 0);
 
     // The GM is told what is then stored, and the same words give the same outcome however they are asked again.
@@ -137,7 +137,7 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     // A companion's own technique needs the companion here.
     assert.equal(F.readFightOrder(s, '〔レン: 星読みの一矢〕', live(s), on).by.id, REN.id);
     assert.equal(F.readFightOrder(s, '〔星読みの一矢〕', live(s), on).technique, undefined);
-    assert.equal(F.readFightOrder({ ...s, world: { currentLocationId: 'port' } }, '〔レン: 星読みの一矢〕', live(s), { ...on, npcLocations: { ren: 'tower' } }).technique, undefined);
+    assert.equal(F.readFightOrder({ ...s, world: { currentLocationId: 'port' } }, '〔レン: 星読みの一矢〕', { ...live(s), with: undefined }, { ...on, npcLocations: { ren: 'tower' } }).technique, undefined);
 
     // A choice the GM offered names the technique without brackets.
     assert.equal(F.readFightOrder(s, '2. 一閃で斬りこむ', live(s), on).technique?.name, '一閃');
@@ -184,10 +184,10 @@ const live = s => F.openFight(F.reconcileNarrativeFight(s.narrativeFight, s.entr
     assert(['won', 'lost'].includes(end), end);
     assert.equal(live(done), undefined);
 
-    // Old fights keep their last turn only; without it there is nothing left to stand on.
+    // Fights further back stay whole.
     let many = s;
     for (let i = 0; i < 5; i++) { many = turn(many, `${i}a`, '構える', {}); if (live(many)) many = { ...many, narrativeFight: F.playOut(many, on).doc }; many = turn(many, `${i}c`, '進む', START); }
-    assert(many.narrativeFight.fights.slice(0, -3).every(f => f.turns.length === 1));
+    assert(many.narrativeFight.fights.every(f => f.turns.every((t, n) => t.after.round === n + 1)), 'older fights keep their moves; test_fight_helpers_and_history.js holds how many');
     assert(JSON.stringify(many.narrativeFight).length < 20000);
 }
 {

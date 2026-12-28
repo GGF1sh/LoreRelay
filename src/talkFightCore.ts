@@ -68,6 +68,8 @@ export interface TalkFight {
     scenes?: FightScene[];
     /** Replies that were told of the quick moves up to a round. */
     told?: { turnId: string; upTo: number }[];
+    /** The story went back into its middle, of which only the last move had been kept: how it stood is not known. */
+    faded?: true;
 }
 export interface NarrativeFight { version: 1; fights: TalkFight[] }
 
@@ -81,7 +83,9 @@ const BLOW: Record<FoeSize, Record<FightGrade, number>> = {
     strong: { great: .1, good: .45, partly: .9, miss: 1 }, boss: { great: .1, good: .3, partly: .6, miss: .9 },
     horde: { great: .1, good: .45, partly: .9, miss: 1 },
 };
-const MAX_FOES = 3, MAX_FIGHTS = 60, FULL_FIGHTS = 3, AUTO_LIMIT = 60, SUMMARY_LIMIT = 12;
+const MAX_FOES = 3, MAX_FIGHTS = 60, AUTO_LIMIT = 60, SUMMARY_LIMIT = 12;
+/** Moves kept in full, newest fights first. The last three fights are always whole; beyond this many moves, older ones keep their last alone. */
+const FULL_MOVES = 480, FULL_FIGHTS = 3;
 export const SCENE_MOVES = 6, MOVE_WORDS = 80;
 /** Chance to settle by words with foes who are still fresh. It grows as they weaken. */
 const TALK: Record<FoeSize, number> = { weak: .3, tough: .2, strong: .1, boss: .05, horde: .05 };
@@ -113,20 +117,27 @@ export function readNarrativeFight(raw: unknown): NarrativeFight {
         const scenes = (Array.isArray(f.scenes) ? f.scenes : []).filter((x: any) => line(x?.turnId, 128)).map((x: any): FightScene => ({ turnId: line(x.turnId, 128), from: whole(x.from, 1, 9999), to: whole(x.to, 1, 9999), ...(line(x.wish, 300) ? { wish: line(x.wish, 300) } : {}) }));
         const told = (Array.isArray(f.told) ? f.told : []).filter((x: any) => line(x?.turnId, 128)).map((x: any) => ({ turnId: line(x.turnId, 128), upTo: whole(x.upTo, 0, 9999) }));
         fights.push({ id, turnId, foes, ...(f.limitsOff === true ? { limitsOff: true as const } : {}), ...(f.stats && typeof f.stats === 'object' ? { stats: readStatValues(f.stats) } : {}), turns, ...(line(f.leftAt, 128) ? { leftAt: line(f.leftAt, 128) } : {}),
-            ...(Array.isArray(f.with) ? { with: names(f.with) } : {}), ...(scenes.length ? { scenes } : {}), ...(told.length ? { told } : {}) });
+            ...(Array.isArray(f.with) ? { with: names(f.with) } : {}), ...(scenes.length ? { scenes } : {}), ...(told.length ? { told } : {}), ...(f.faded === true ? { faded: true as const } : {}) });
     }
     return { version: 1, fights: fights.slice(-MAX_FIGHTS) };
 }
 
+/** Its first moves were dropped to keep the save small. */
+const cutShort = (f: TalkFight): boolean => f.turns.length > 0 && f.turns[0].after.round > 1;
+/** It stays as one that broke off, rather than begin anew as if nobody had been hurt. */
+function fade(f: TalkFight, at: string | undefined): TalkFight {
+    const { told: _told, leftAt: _leftAt, scenes, ...rest } = f;
+    return { ...rest, turns: [], leftAt: at ?? f.turnId, ...(scenes?.length ? { scenes } : {}), faded: true };
+}
 /** A fight goes with the reply that began it, and each move with the reply it is tied to. */
 export function reconcileNarrativeFight(raw: unknown, entries: ReturnType<typeof narrativeEntries>): NarrativeFight {
     const doc = readNarrativeFight(raw), ids = new Set(entries.map(e => e.id));
     return { version: 1, fights: doc.fights.filter(f => ids.has(f.turnId)).flatMap((f) => {
         const lost = f.turns.findIndex(t => !ids.has(t.turnId)), turns = lost < 0 ? f.turns : f.turns.slice(0, lost);
         const { leftAt, scenes, told, ...rest } = f, last = turns[turns.length - 1]?.after.round ?? 0;
+        // Of a long past fight only the last move is kept. Once that is taken back, nobody knows how it stood.
+        if (f.faded || turns.length === 0 && cutShort(f)) return [fade({ ...f, scenes: scenes?.filter(x => ids.has(x.turnId)) }, leftAt && ids.has(leftAt) ? leftAt : anchor(entries))];
         const seen = scenes?.filter(x => ids.has(x.turnId) && x.to <= last), known = told?.filter(x => ids.has(x.turnId) && x.upTo <= last);
-        // Of an old fight only the last turn is kept. Once that is taken back, nobody knows how it stood.
-        if (turns.length === 0 && f.turns.length > 0 && f.turns[0].after.round > 1) return [];
         return [{ ...rest, turns, ...(leftAt && ids.has(leftAt) ? { leftAt } : {}), ...(seen?.length ? { scenes: seen } : {}), ...(known?.length ? { told: known } : {}) }];
     }) };
 }
@@ -177,9 +188,9 @@ export function fightWords(state: State, playerAction: string): string | undefin
     return said === '' || /(?:^|\n)\[(?:thought|direction|whisper:[^\]\n]+)\]/.test(said) ? undefined : said;
 }
 
-/** Who can lend a technique: the party, and those the GM named as standing by when the fight began. A fight from before that was asked
- *  goes by the people the last reply or the player just spoke of, unless they are known to be elsewhere. */
-export function fightHelpers(state: State, words: string, people: readonly PersonRef[], ctx: FightContext, fight?: Pick<TalkFight, 'with'>): PersonRef[] {
+/** Who can lend a technique: the party, and those the GM named as standing by when the fight began. Where the GM named nobody either way,
+ *  those the last reply or the player speaks of who are at the protagonist's place by the records. A name alone is not enough. */
+export function fightHelpers(state: State, words: string, people: readonly PersonRef[], ctx: FightContext, fight?: Pick<TalkFight, 'with'> & { foes?: readonly Foe[] }): PersonRef[] {
     const party = ctx.companions ?? {}, all = [...Object.values(party), ...Object.values(ctx.npcNames ?? {})];
     const last = [...narrativeEntries(state)].reverse().find(e => e.role === 'gm' && !isFightScene(e.id) && e.excludedFromPrompt !== true), here = state.world?.currentLocationId;
     return people.filter((p) => {
@@ -187,9 +198,15 @@ export function fightHelpers(state: State, words: string, people: readonly Perso
         if (p.id in party) return true;
         if (fight?.with) return p.name !== '' && fight.with.some(n => looseText(n) === looseText(p.name));
         const at = p.id.startsWith('npc:') ? ctx.npcLocations?.[p.id.slice(4)] : undefined;
-        if (typeof here === 'string' && at && at !== here) return false;
+        if (typeof here !== 'string' || !at || at !== here || fight?.foes?.some(x => looseText(x.name) === looseText(p.name))) return false;
         return p.name !== '' && [last ? evidenceText(last) : '', words].some(text => speaksOf(text, p.name, all));
     });
+}
+
+/** Those who have a technique ready and are not at the scene, for the page to say so. */
+export function fightAbsent(state: State, items: readonly Technique[], ctx: FightContext, fight: Parameters<typeof fightHelpers>[4]): PersonRef[] {
+    const owners = items.flatMap(t => t.by.filter(p => p.id !== HERO.id && p.name !== '' && !t.away?.includes(p.id))), here = new Set(fightHelpers(state, '', owners, ctx, fight).map(p => p.id));
+    return owners.filter((p, i) => !here.has(p.id) && owners.findIndex(x => x.id === p.id) === i);
 }
 
 export interface FightOrder { technique?: Technique; by?: PersonRef; /** A name in the brackets that nobody here can use now. */ unusable?: string; words: string; /** Chosen by button. */ act?: QuickAct; aim?: number }
@@ -403,10 +420,12 @@ export function playOut(state: State, ctx: FightContext): Changed {
     if (fight) fight.turns[fight.turns.length - 1].end = 'left';
     return { doc };
 }
+/** The last move is one by button that no reply tells yet, and how it stood before is known. */
+export const canTakeBack = (f: TalkFight): boolean => untoldTurns(f).length > 0 && (Boolean(f.leftAt) || f.turns.length > 1 || !cutShort(f));
 /** Takes the last quick move back, unless a reply or a scene already tells it. */
 export function takeBackMove(state: State): Changed {
     const { doc } = openWith(state), fight = doc.fights[doc.fights.length - 1], last = fight?.turns[fight.turns.length - 1];
-    if (!fight || !last || !untoldTurns(fight).includes(last)) return { error: 'nothingBack' };
+    if (!fight || !last || !canTakeBack(fight) || !untoldTurns(fight).includes(last)) return { error: 'nothingBack' };
     if (fight.leftAt) { delete fight.leftAt; return { doc }; }
     if (fight.scenes?.some(x => x.to >= roundOf(last))) return { error: 'moveInScene' };
     fight.turns.pop();
@@ -415,12 +434,17 @@ export function takeBackMove(state: State): Changed {
 /** The story goes back to this message: what followed it by button goes too. At a scene, the moves up to the last one told stay. */
 export function rewindFight(raw: unknown, entries: ReturnType<typeof narrativeEntries>): NarrativeFight {
     const doc = reconcileNarrativeFight(raw, entries), at = anchor(entries), scene = isFightScene(entries[entries.length - 1]?.id ?? '');
-    for (const f of doc.fights) {
-        const told = Math.max(0, ...(f.scenes ?? []).map(x => x.to));
-        f.turns = f.turns.filter(t => !t.quick || t.turnId !== at || roundOf(t) <= told);
-        if (!scene && f.leftAt === at) delete f.leftAt;
-    }
-    return doc;
+    return { ...doc, fights: doc.fights.map((f) => {
+        const told = Math.max(0, ...(f.scenes ?? []).map(x => x.to)), cut = cutShort(f), turns = f.turns.filter(t => !t.quick || t.turnId !== at || roundOf(t) <= told);
+        if (turns.length === 0 && (f.faded || cut)) {
+            // Right where it began, nobody was hurt yet.
+            if (at !== f.turnId || told > 0) return fade(f, at);
+            const { faded: _faded, leftAt: _leftAt, ...fresh } = f;
+            return { ...fresh, turns };
+        }
+        const { leftAt, ...rest } = f;
+        return { ...rest, turns, ...(leftAt && (scene || leftAt !== at) ? { leftAt } : {}) };
+    }) };
 }
 /** Quick moves that would go if this reply were written anew. */
 export const movesAfter = (state: State, replyId: string): boolean => openWith(state).doc.fights.some(f => f.turns.some(t => t.quick && t.turnId === replyId));
@@ -469,11 +493,12 @@ export function recordFightReport(before: State, after: State, report: unknown, 
     } else {
         if (doc.fights.length > 0) tell(doc.fights[doc.fights.length - 1], turnId);
         const foes = readFoes(raw.foes, ctx.limitsOff === true), quote = line(raw.quote, 200);
-        if (foes.length > 0 && shows(reply, quote)) doc.fights.push({ id: 'fight_' + narrativeDigest([turnId, foes]).slice(0, 16), turnId, foes, ...(ctx.limitsOff ? { limitsOff: true as const } : {}), ...(ctx.stats ? { stats: readStatValues(ctx.stats) } : {}), turns: [], ...(Array.isArray(raw.with) ? { with: names(raw.with) } : {}) });
+        if (foes.length > 0 && shows(reply, quote)) doc.fights.push({ id: 'fight_' + narrativeDigest([turnId, foes]).slice(0, 16), turnId, foes, ...(ctx.limitsOff ? { limitsOff: true as const } : {}), ...(ctx.stats ? { stats: readStatValues(ctx.stats) } : {}), turns: [], ...(Array.isArray(raw.with) || line(raw.with, 40) ? { with: names([raw.with].flat()) } : {}) });
         else if (before.narrativeFight === undefined) return undefined;
     }
     doc.fights = doc.fights.slice(-MAX_FIGHTS);
-    doc.fights.slice(0, -FULL_FIGHTS).forEach((f) => { f.turns = f.turns.slice(-1); });
+    let moves = 0;
+    [...doc.fights].reverse().forEach((f, i) => { moves += f.turns.length; if (i >= FULL_FIGHTS && moves > FULL_MOVES) f.turns = f.turns.slice(-1); });
     return doc;
 }
 
@@ -559,7 +584,8 @@ export function formatFightPrompt(state: State, playerAction: string, ctx: Fight
     if (!ctx.on) return '';
     const entries = narrativeEntries(state), fight = openFight(reconcileNarrativeFight(state.narrativeFight, entries));
     const known = [buildLine(fight ? fight.stats : ctx.stats), formatTechniques(reconcileNarrativeTechniques(state.narrativeTechniques, entries))].filter(Boolean).join('\n');
-    const all = reconcileNarrativeFight(state.narrativeFight, entries).fights, past = all.length > 0 ? summary(all[all.length - 1]) : '';
+    const all = reconcileNarrativeFight(state.narrativeFight, entries).fights, newest = all[all.length - 1];
+    const past = !newest ? '' : !newest.faded ? summary(newest) : newest.leftAt !== anchor(entries) ? '' : `[Fight broken off]\nThe story went back into the middle of a fight with ${newest.foes.map(f => f.name).join(', ')}, and it is not known how it stood. Go on from the story as it is told above. If they still fight, report the fight as one that begins now.`;
     if (!fight) return [past && past + '\n', START.replace('HORDE', ctx.limitsOff ? '|"horde", "count": heads of a horde' : ''), TECHNIQUE_REPORT_INSTRUCTION, known].filter(Boolean).join('\n');
     const order = readFightOrder(state, playerAction, fight, ctx), now = fightNow(fight);
     if (!order) return `${past && past + '\n\n'}[Fight, turn ${now.round + 1}]\nThe fight stands still for this message. ${describe(fight, now)}. Nobody is hurt in this reply.\n\n${known}`.trim();

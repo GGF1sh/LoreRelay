@@ -2428,6 +2428,8 @@
   "webview.techniques.goOnWords": "（继续）",
   "webview.techniques.goOnHint": "可以先选择喜欢的场面再继续。输入栏中的话语也会一起发送。",
   "webview.techniques.noFight": "战斗已经结束。",
+  "webview.techniques.absent": "{names}不在场，无法使用其招式。",
+  "webview.techniques.faded": "正处于与{foes}战斗的途中。这是很久以前的战斗，当时的进展已没有记录。故事可以从这里继续。",
   "webview.techniques.cannotUse": "现在无法使用这一手。",
   "webview.techniques.moveInScene": "这一手已被描写成场面。请先撤销该场面。",
   "webview.techniques.nothingBack": "没有可退回的一手。",

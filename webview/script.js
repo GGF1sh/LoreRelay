@@ -8287,7 +8287,7 @@ function escapeHtml(str) {
                 e.className = 'small-btn fight-technique'; e.dataset.fightKey = b.id + ' ' + b.who; row.append(e);
             }
             for (const a of ['harm', 'hinder', 'talk', 'flee']) row.append(act(L('quick.' + a), () => move('move', { act: a }), a === 'talk' && !f.talk, a === 'talk' && !f.talk ? L('noTalk') : ''));
-            more.append(node('small', L(f.buttons.length ? 'hint' : 'hintNone')), act(L('playOut'), () => move('playOut')), act(L('leave'), () => send('leave')));
+            more.append(node('small', L(f.buttons.length ? 'hint' : 'hintNone')), ...(f.absent?.length ? [node('small', L('absent', { names: f.absent.join('・') }))] : []), act(L('playOut'), () => move('playOut')), act(L('leave'), () => send('leave')));
         }
         if (f.back) more.append(act(L('back'), () => move('back')));
         root.replaceChildren(sides, list, ask, row, more, ...(view.gmCannot ? [node('p', L('gmCannot'), 'fight-cannot')] : []));
@@ -8302,7 +8302,7 @@ function escapeHtml(str) {
             box.append(node('summary', L('record', { foes: f.foes.join('・') })), ...record(f.id, f.moves));
             document.getElementById('msg-' + f.turnId)?.append(box);
         }
-        for (const f of view.ended) document.getElementById('msg-' + f.turnId)?.append(node('div', L('ends.' + f.end, { foes: f.foes.join('・') }) + ' ' + L('rounds', { n: f.rounds }), 'fight-end'));
+        for (const f of view.ended) document.getElementById('msg-' + f.turnId)?.append(node('div', f.faded ? L('faded', { foes: f.foes.join('・') }) : L('ends.' + f.end, { foes: f.foes.join('・') }) + ' ' + L('rounds', { n: f.rounds }), 'fight-end'));
         if (low) log.scrollTop = log.scrollHeight;
     }
     function drawOffers() {

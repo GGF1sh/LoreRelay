@@ -2428,6 +2428,8 @@
   "webview.techniques.goOnWords": "（続きへ）",
   "webview.techniques.goOnHint": "好きな場面を選んでから進めます。入力欄に書いた言葉も一緒に送れます。",
   "webview.techniques.noFight": "戦いはもう終わっています。",
+  "webview.techniques.absent": "{names}はこの場にいないので、その技は使えません。",
+  "webview.techniques.faded": "{foes}との戦いの途中です。古い戦いなので、どこまで進んでいたかの記録は残っていません。物語はこのまま続けられます。",
   "webview.techniques.cannotUse": "今はその手を使えません。",
   "webview.techniques.moveInScene": "この手は場面に描写されています。先に場面を「戻す」で消してください。",
   "webview.techniques.nothingBack": "戻せる手がありません。",

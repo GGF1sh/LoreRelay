@@ -196,6 +196,7 @@ export async function promoteParlorToCampaign(
         [
             { label: t('webview.playStyle.techniques'), description: t('extension.parlorPromote.withoutHp'), detail: t('webview.playStyle.techniquesDesc'), playStyle: 'techniques' as const, rpg: false },
             { label: t('webview.playStyle.techniques'), description: t('extension.parlorPromote.withHp'), detail: t('webview.playStyle.techniquesDesc'), playStyle: 'techniques' as const, rpg: true },
+            { label: t('webview.playStyle.stats'), description: t('extension.parlorPromote.withoutHp'), detail: `${t('webview.playStyle.statsDesc')} ${t('webview.stats.later')}`, playStyle: 'stats' as const, rpg: false },
             { label: t('webview.playStyle.story'), detail: t('webview.playStyle.storyDesc'), playStyle: 'story' as const, rpg: false },
         ],
         { title: t('webview.playStyle.title') }

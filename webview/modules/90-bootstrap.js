@@ -763,7 +763,7 @@ function initStartHub() {
     worldGenesisApplyBtn.addEventListener('click', () => {
       if (!worldGenesisPreviewAccepted || worldGenesisApplying) return;
       setWorldGenesisApplying(true);
-      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft(), playStyle: window.LoreRelayPlayStyle.chosen() });
+      vscode.postMessage({ type: 'applyWorldGenesis', ...collectWorldGenesisDraft(), playStyle: window.LoreRelayPlayStyle.chosen(), stats: window.LoreRelayPlayStyle.stats() });
     });
   }
 

@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { getConfiguredLocale } from './i18n';
+import { statsInPlay } from './heroStatsCore';
 import { loadRulesInPlay } from './gameRules';
 import { loadNpcRegistry } from './npcRegistry';
 import { peopleContext } from './narrativePeopleHost';
@@ -14,7 +15,7 @@ export function fightContext(): FightContext {
     // The battle screen takes over the fights of the story when it is on.
     if (rules.talkFights !== true || rules.enableStoryCombat) return { on: false, limitsOff: rules.techniqueLimitsOff === true };
     const { companions, npcNames } = peopleContext();
-    return { on: true, limitsOff: rules.techniqueLimitsOff === true, japanese: getConfiguredLocale() === 'ja', companions, npcNames,
+    return { on: true, limitsOff: rules.techniqueLimitsOff === true, ...(rules.playStyle === 'stats' ? { stats: statsInPlay(rules.heroStats, rules.techniqueLimitsOff === true) } : {}), japanese: getConfiguredLocale() === 'ja', companions, npcNames,
         npcLocations: Object.fromEntries(Object.entries(loadNpcRegistry().npcs).map(([id, n]) => [id, n.locationId])) };
 }
 

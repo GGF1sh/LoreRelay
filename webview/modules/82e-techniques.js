@@ -43,13 +43,17 @@
     window.sceneWaits = () => { if (view.scene) say(L('sceneBusy')); return Boolean(view.scene); };
     function moveText(m) {
         const who = m.who || L('you'), parts = [m.technique ? L('moves.technique', { who, name: m.technique }) : L('moves.' + (m.act || 'none'), { who }), L('grades.' + m.grade)];
+        const felt = names => { for (const x of m.felt ?? []) if (names.includes(x.slice(0, -1))) parts.push(L('felt.' + x.slice(0, -1) + (x.endsWith('+') ? 'Up' : 'Down'))); };
+        felt(['speed', 'heart']);
         if (m.words) parts.splice(1, 0, L('moves.words', { words: m.words }));
         if (m.help) parts.push(L(m.help.landed ? 'moves.helped' : 'moves.helpMissed', { names: m.help.names.join('・') }));
         for (const f of m.foes) {
             if (f.harmed) parts.push(f.look === 'down' ? L('moves.fell', { name: f.name }) : f.heads ? L('moves.heads', { name: f.name, n: f.heads }) : L('moves.harmed', { name: f.name, look: L('looks.' + f.look) }));
             if (f.held) parts.push(L('moves.held', { name: f.name })); else if (f.slowed) parts.push(L('moves.slowed', { name: f.name }));
         }
+        felt(['power', 'mind']);
         if (m.hit !== undefined) parts.push(L('moves.hit', { name: m.hit || L('you') }));
+        felt(['guard']);
         return parts.join('');
     }
     function pick(fight, n) {

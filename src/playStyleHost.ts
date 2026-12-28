@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { getGameRulesPath, loadGameRules, saveGameRules } from './gameRules';
-import { newAdventureRules, shownPlayStyle, type ChosenPlayStyle } from './gameRulesCore';
+import { newAdventureRules, shownPlayStyle, type ChosenPlayStyle, type GameRules } from './gameRulesCore';
+import { statsInPlay } from './heroStatsCore';
 import { getGameEntryHistory } from './gameStateSync';
 import { fightAtHandNow } from './techniquesHost';
 import { getWorkspacePath } from './workspacePaths';
@@ -11,6 +12,12 @@ export function playStyleHeld(next: unknown, battleRunning: boolean): boolean {
     return next !== (rules.playStyle ?? 'unset') && next !== shownPlayStyle(rules) && (battleRunning || fightAtHandNow());
 }
 
+/** The protagonist's stats stay as they are just as long. */
+export function heroStatsHeld(next: GameRules['heroStats']): boolean {
+    const { heroStats, techniqueLimitsOff } = loadGameRules(), now = (s: GameRules['heroStats']) => JSON.stringify(statsInPlay(s, techniqueLimitsOff === true));
+    return now(next) !== now(heroStats) && fightAtHandNow();
+}
+
 /** Rules written before there was a choice: that adventure goes on as it did until its player chooses. */
 function rulesFromBefore(): boolean {
     const file = getGameRulesPath();
@@ -19,15 +26,18 @@ function rulesFromBefore(): boolean {
 }
 
 /** `shown`: the choice was on screen when the player went on. `touched`: the player picked it. */
-export interface PlayStyleChoice { shown: boolean; touched: boolean }
+export interface PlayStyleChoice { shown: boolean; touched: boolean; /** The stats set beside it, for 'stats'. */ stats?: unknown }
 
 /** What was chosen on the start screen, recorded as the adventure begins. A story under way changes only when its player picked a way and
  *  went on from there; a choice nobody saw only fills a gap. False when a fight holds it. */
-export function beginWithPlayStyle(style: ChosenPlayStyle, { shown, touched }: PlayStyleChoice, battleRunning: boolean): boolean {
+export function beginWithPlayStyle(style: ChosenPlayStyle, { shown, touched, stats }: PlayStyleChoice, battleRunning: boolean): boolean {
     if (!getWorkspacePath()) return true;
-    if (getGameEntryHistory().length > 0) { if (!shown || !touched) return true; }
+    const underWay = getGameEntryHistory().length > 0;
+    if (underWay) { if (!shown || !touched) return true; }
     else if (!shown && !touched && ((loadGameRules().playStyle ?? 'unset') !== 'unset' || rulesFromBefore())) return true;
     if (playStyleHeld(style, battleRunning)) return false;
-    saveGameRules(newAdventureRules(style));
+    const { heroStats, ...rules } = newAdventureRules(style, stats);
+    // The protagonist of a story under way keeps the stats, unless new ones were just set.
+    saveGameRules(underWay && style !== 'stats' ? rules : { ...rules, heroStats });
     return true;
 }

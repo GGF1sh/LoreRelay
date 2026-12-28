@@ -1,6 +1,7 @@
 // Pure game_rules normalization (no vscode/fs). Shared by load, save, and tests.
 
 import { CHARACTER_ID_PATTERN } from './characterId';
+import { readHeroStats, readStatValues, type HeroStats } from './heroStatsCore';
 import { normalizeWorldPacing, type WorldPacingSettings } from './worldPacingCore';
 import {
     INITIATIVE_LEVELS,
@@ -27,11 +28,14 @@ export type EconomyProfile = 'abundant' | 'plentiful' | 'normal' | 'scarce' | 'b
 
 /** How fights are played. 'unset' (also when absent): an adventure from before the choice, which goes by its single settings. */
 export type PlayStyle = 'unset' | ChosenPlayStyle;
-export type ChosenPlayStyle = 'story' | 'techniques';
+/** 'stats' is 'techniques' with the protagonist's four stats. */
+export type ChosenPlayStyle = 'story' | 'techniques' | 'stats';
 
 export interface GameRules {
     /** Lies over the settings for fights, HP and MP without changing them, so going back finds them as they were. */
     playStyle?: PlayStyle;
+    /** Set by the player alone. Kept while another way to play is chosen. All ordinary when absent. */
+    heroStats?: HeroStats;
     narrativeMemoryMode?: 'auto' | 'review';
     /** Off when absent, so older adventures keep their prompts. */
     npcInitiative?: InitiativeLevel;
@@ -366,8 +370,10 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
             .slice(0, 200);
     }
 
+    const heroStats = readHeroStats(src.heroStats) ?? base.heroStats;
     const normalized: GameRules = {
         playStyle: PLAY_STYLES.find((style) => style === src.playStyle) ?? base.playStyle ?? 'unset',
+        ...(heroStats ? { heroStats } : {}),
         narrativeMemoryMode: src.narrativeMemoryMode === 'review' || src.narrativeMemoryMode === 'auto'
             ? src.narrativeMemoryMode : base.narrativeMemoryMode ?? 'auto',
         npcInitiative: INITIATIVE_LEVELS.find((level) => level === src.npcInitiative) ?? base.npcInitiative ?? 'off',
@@ -437,24 +443,24 @@ export function normalizeGameRules(raw: unknown, base: GameRules = DEFAULT_GAME_
     return normalizeGuildRuleFlags(normalized);
 }
 
-const PLAY_STYLES: readonly PlayStyle[] = ['unset', 'story', 'techniques'];
-export const asChosenPlayStyle = (raw: unknown): ChosenPlayStyle => raw === 'story' ? 'story' : 'techniques';
+const PLAY_STYLES: readonly PlayStyle[] = ['unset', 'story', 'techniques', 'stats'];
+export const asChosenPlayStyle = (raw: unknown): ChosenPlayStyle => raw === 'story' || raw === 'stats' ? raw : 'techniques';
 
 /** The rules as they work. The saved ones keep what was set for each switch. */
 export function rulesInPlay(rules: GameRules): GameRules {
     if (rules.playStyle === 'story') return { ...rules, talkFights: false, enableRpgMechanics: false, enableStoryCombat: false };
-    return rules.playStyle === 'techniques' ? { ...rules, talkFights: true } : rules;
+    return rules.playStyle === 'techniques' || rules.playStyle === 'stats' ? { ...rules, talkFights: true } : rules;
 }
 
 /** The way to play to show: the one chosen, else the one the single settings amount to, else none. */
 export function shownPlayStyle(rules: GameRules): PlayStyle {
-    if (rules.playStyle === 'story' || rules.playStyle === 'techniques') return rules.playStyle;
+    if (rules.playStyle && rules.playStyle !== 'unset') return rules.playStyle;
     if (rules.enableStoryCombat) return 'unset';
     return rules.talkFights ? 'techniques' : rules.enableRpgMechanics ? 'unset' : 'story';
 }
 
-/** What a new adventure starts with, whatever the folder held before. */
-export const newAdventureRules = (style: ChosenPlayStyle): Partial<GameRules> => ({ playStyle: style, talkFights: true });
+/** What a new adventure starts with, whatever the folder held before: its protagonist is a new one, too. */
+export const newAdventureRules = (style: ChosenPlayStyle, stats?: unknown): Partial<GameRules> => ({ playStyle: style, talkFights: true, heroStats: { base: readStatValues(style === 'stats' ? stats : undefined) } });
 
 export type EventKind = 'domain' | 'guild' | 'audience';
 

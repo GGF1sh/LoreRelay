@@ -140,6 +140,8 @@ const ask = text => prompt.buildGmPromptContext(text);
     class Node {
         constructor(tag = 'div') { Object.assign(this, { tag, dataset: {}, children: [], on: {}, textContent: '', value: '', hidden: false, disabled: false }); }
         append(...all) { this.children.push(...all); }
+        replaceChildren(...all) { this.children = all; }
+        setAttribute() {}
         addEventListener(type, run) { this.on[type] = run; }
         querySelectorAll(tag) { return this.children.flatMap(c => [...(c.tag === tag ? [c] : []), ...c.querySelectorAll(tag)]); }
         querySelector() { return this.old; }
@@ -152,7 +154,7 @@ const ask = text => prompt.buildGmPromptContext(text);
     vm.runInNewContext(fs.readFileSync(path.join(root, 'webview/modules/84e-play-style.js'), 'utf8'), page);
     const radios = id => nodes[id].querySelectorAll('input'), picked = id => radios(id).find(i => i.checked).value;
     assert.deepEqual([picked('start-style'), picked('quickstart-style')], ['techniques', 'techniques']);
-    radios('start-style')[1].on.change();
+    radios('start-style').find(i => i.value === 'story').on.change();
     assert.equal(picked('quickstart-style'), 'story', 'both places show one choice');
     page.LoreRelayPlayStyle.begin();
     assert.deepEqual(posts.pop(), { type: 'newAdventurePlayStyle', style: 'story', shown: false, touched: true });
@@ -176,7 +178,7 @@ const ask = text => prompt.buildGmPromptContext(text);
     assert.equal(nodes['gr-play-style-refused'].textContent, 'not now');
 
     const keys = l => Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'locales', `${l}.json`), 'utf8'))).filter(k => k.startsWith('webview.playStyle.')).sort();
-    assert.equal(keys('ja').length, 11);
+    assert.equal(keys('ja').length, 14);
     for (const l of ['en', 'zh-CN', 'zh-TW']) assert.deepEqual(keys(l), keys('ja'));
 }
 console.log('Play style: all passed');

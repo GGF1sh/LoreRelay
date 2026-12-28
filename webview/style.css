@@ -9668,15 +9668,30 @@ body[data-presentation] #start-hub.hidden { display: none; }
 .start-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* The way to play, chosen before an adventure begins */
-.play-style { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
+.play-style { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
 .play-style legend { margin-bottom: 6px; padding: 0; color: var(--lk-soft); font-size: 13px; }
-.play-style label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 9px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--lk-line); border-radius: 8px; color: var(--lk-ink); cursor: pointer; }
+.play-style label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 9px; align-items: baseline; align-content: start; padding: 10px 12px; border: 1px solid var(--lk-line); border-radius: 8px; color: var(--lk-ink); cursor: pointer; }
 .play-style label:has(:checked) { border-color: var(--lk-key); background: var(--lk-me); box-shadow: inset 0 0 0 1px var(--lk-key); }
 .play-style label:has(:focus-visible) { outline: 2px solid var(--lk-key); outline-offset: 2px; }
 .play-style input { margin: 0; accent-color: var(--lk-key); }
 .play-style small { grid-column: 2; color: var(--lk-soft); font-size: 13px; }
 .play-style:disabled label { cursor: default; opacity: .6; }
 body[data-play-style="story"] :is([id="status-block-hp" i], [id="status-block-mp" i]) { display: none; }
+.stat-box { display: grid; gap: 4px; max-width: 460px; }
+.stat-box[hidden], #hero-stats[hidden] { display: none; }
+.play-style .stat-box { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 6px 28px; max-width: none; padding: 4px 2px; }
+.stat-box small { grid-column: auto; }
+.stat-box .stat-note { grid-column: 1 / -1; }
+.stat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 2ch auto; gap: 8px; align-items: center; }
+.stat-name { display: grid; color: var(--lk-ink); }
+.stat-name small, .stat-note { color: var(--lk-soft); font-size: 13px; }
+.stat-row output { text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--lk-ink); }
+.stat-step { width: 32px; height: 32px; padding: 0; border: 1px solid var(--lk-line); border-radius: 8px; background: none; color: var(--lk-ink); font: inherit; cursor: pointer; }
+.stat-step:hover:enabled { border-color: var(--lk-key); }
+.stat-step:focus-visible { outline: 2px solid var(--lk-key); outline-offset: 2px; }
+.stat-step:disabled { opacity: .4; cursor: default; }
+#hero-stats { display: grid; gap: 8px; margin-bottom: 20px; }
+#hero-stats :is(h3, p) { margin: 0; }
 #gr-play-style-refused { color: var(--lk-red, var(--lk-ink)); font-weight: 600; }
 #gr-play-style-refused:empty, #gr-play-style-now:empty { display: none; }
 

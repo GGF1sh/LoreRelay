@@ -6,6 +6,7 @@ import { isFightScene, narrativeDigest, narrativeEntries } from './narrativeMemo
 import { evidenceText } from './narrativeKnowledgeCore';
 import { looseText } from './narrativeInitiativeCore';
 import { speaksOf, type PersonRef } from './narrativePeopleCore';
+import { HERO_STATS, ORDINARY, readStatValues, type HeroStat, type HeroStatValues } from './heroStatsCore';
 import { formatTechniques, HERO, reconcileNarrativeTechniques, saysTechnique, TECHNIQUE_REPORT_INSTRUCTION, techniqueForce, techniquesOf, type Technique } from './techniquesCore';
 
 export const FOE_SIZES = ['weak', 'tough', 'strong', 'boss', 'horde'] as const;
@@ -16,6 +17,9 @@ export type FightGrade = 'great' | 'good' | 'partly' | 'miss';
 export const FIGHT_ACTS = ['harm', 'hinder', 'flee', 'talk', 'none'] as const;
 export type FightAct = typeof FIGHT_ACTS[number];
 export type FightEnd = 'won' | 'lost' | 'fled' | 'settled' | 'left';
+/** `power`/`mind`: the wound went deeper or less deep, by strength or by heart; `speed`: the move went better or worse; `guard`: a blow missed or landed; `heart`: words worked better or worse. */
+export const FELT = ['power+', 'power-', 'mind+', 'mind-', 'speed+', 'speed-', 'guard+', 'guard-', 'heart+', 'heart-'] as const;
+export type Felt = typeof FELT[number];
 export interface FightState {
     round: number;
     /** What each foe can still take. */
@@ -48,11 +52,15 @@ export interface FightTurn {
     help?: { names: string[]; landed: boolean };
     /** Who the foes hit: '' is the protagonist. */
     hit?: string;
+    /** Where the protagonist's stats made it come out otherwise than ordinary ones would have. */
+    felt?: Felt[];
 }
 /** Moves are named by their round, which stays the same when old ones are dropped. */
 export interface FightScene { turnId: string; from: number; to: number; wish?: string }
 export interface TalkFight {
     id: string; turnId: string; foes: Foe[]; limitsOff?: true; turns: FightTurn[];
+    /** The protagonist's stats as they were when it began. Absent: played without them. */
+    stats?: HeroStatValues;
     /** Ended by hand after this message. */
     leftAt?: string;
     /** Others at the scene who stand with the protagonist, as the GM named them when it began. */
@@ -100,10 +108,11 @@ export function readNarrativeFight(raw: unknown): NarrativeFight {
             turnId: line(t.turnId, 128), after: readState(t.after, foes.length), ...(line(t.by, 120) ? { by: line(t.by, 120) } : {}), ...(line(t.technique, 60) ? { technique: line(t.technique, 60) } : {}),
             ...(['won', 'lost', 'fled', 'settled', 'left'].includes(t.end) ? { end: t.end } : {}), ...(t.quick === true ? { quick: true as const } : {}),
             ...(FIGHT_ACTS.includes(t.act) ? { act: t.act } : {}), ...(GRADES.includes(t.grade) ? { grade: t.grade } : {}), ...(line(t.words, MOVE_WORDS) ? { words: line(t.words, MOVE_WORDS) } : {}),
-            ...(names(t.help?.names).length ? { help: { names: names(t.help.names), landed: t.help.landed === true } } : {}), ...(typeof t.hit === 'string' ? { hit: line(t.hit, 120) } : {}) }));
+            ...(names(t.help?.names).length ? { help: { names: names(t.help.names), landed: t.help.landed === true } } : {}), ...(typeof t.hit === 'string' ? { hit: line(t.hit, 120) } : {}),
+            ...(Array.isArray(t.felt) && t.felt.some((x: any) => FELT.includes(x)) ? { felt: FELT.filter(x => t.felt.includes(x)) } : {}) }));
         const scenes = (Array.isArray(f.scenes) ? f.scenes : []).filter((x: any) => line(x?.turnId, 128)).map((x: any): FightScene => ({ turnId: line(x.turnId, 128), from: whole(x.from, 1, 9999), to: whole(x.to, 1, 9999), ...(line(x.wish, 300) ? { wish: line(x.wish, 300) } : {}) }));
         const told = (Array.isArray(f.told) ? f.told : []).filter((x: any) => line(x?.turnId, 128)).map((x: any) => ({ turnId: line(x.turnId, 128), upTo: whole(x.upTo, 0, 9999) }));
-        fights.push({ id, turnId, foes, ...(f.limitsOff === true ? { limitsOff: true as const } : {}), turns, ...(line(f.leftAt, 128) ? { leftAt: line(f.leftAt, 128) } : {}),
+        fights.push({ id, turnId, foes, ...(f.limitsOff === true ? { limitsOff: true as const } : {}), ...(f.stats && typeof f.stats === 'object' ? { stats: readStatValues(f.stats) } : {}), turns, ...(line(f.leftAt, 128) ? { leftAt: line(f.leftAt, 128) } : {}),
             ...(Array.isArray(f.with) ? { with: names(f.with) } : {}), ...(scenes.length ? { scenes } : {}), ...(told.length ? { told } : {}) });
     }
     return { version: 1, fights: fights.slice(-MAX_FIGHTS) };
@@ -145,6 +154,8 @@ export interface FightContext {
     /** The rule is on. */
     on: boolean;
     limitsOff?: boolean;
+    /** The protagonist's stats, when the adventure is played with them. */
+    stats?: HeroStatValues;
     /** The adventure is played in Japanese, where kanji side by side are one word even without kana. */
     japanese?: boolean;
     /** Travelling along, so always at the scene. */
@@ -235,27 +246,45 @@ export interface FightOutcome {
     help?: { names: string[]; landed: boolean };
     /** Who the foes hit: '' is the protagonist. */
     hit?: string;
+    felt: Felt[];
     end?: FightEnd;
 }
 const standing = (s: FightState): number[] => s.foes.flatMap((hp, i) => hp > 0 ? [i] : []);
 const endOf = (s: FightState): FightEnd | undefined => standing(s).length === 0 ? 'won' : s.hero <= 0 ? 'lost' : undefined;
 
+/** What a point above or below the ordinary 3 does. Measured with scripts/fight_balance.js; see docs/OWN_TECHNIQUES_DESIGN.md. */
+const PER_POINT = { deeper: .25, speed: .035, guard: .12, heart: .05 };
+/** Points above or below ordinary: 0 without stats. */
+const above = (fight: Pick<TalkFight, 'stats'>, stat: HeroStat): number => (fight.stats?.[stat] ?? ORDINARY) - ORDINARY;
+
 /** Undefined when words reach none of them, or not all: a fight is settled with everyone or not at all. */
 export function talkChance(fight: TalkFight, now: FightState): number | undefined {
     const up = standing(now), full = fight.foes.reduce((n, f) => n + TOUGHNESS[f.size], 0);
     if (up.length === 0 || up.some(i => fight.foes[i].mute)) return undefined;
-    return Math.min(...up.map(i => TALK[fight.foes[i].size])) + (1 - now.foes.reduce((a, b) => a + b, 0) / full) * .5 + (now.edge ? .15 : 0);
+    const p = Math.min(...up.map(i => TALK[fight.foes[i].size])) + (1 - now.foes.reduce((a, b) => a + b, 0) / full) * .5 + (now.edge ? .15 : 0);
+    return Math.max(.03, Math.min(1, p + above(fight, 'heart') * PER_POINT.heart));
 }
 
 function oneTurn(fight: TalkFight, order: FightOrder, before: FightState, party: Record<string, string> = {}): FightOutcome {
     const now: FightState = structuredClone(before), t = order.technique, by = order.by?.id ?? HERO.id, limitsOff = fight.limitsOff === true;
     now.round++;
-    const next = chances(fight.id, now.round, t?.id ?? '', by, looseText(order.words).slice(0, 400), order.act ?? '', order.aim ?? '');
-    const force = t ? techniqueForce(t, limitsOff) : undefined, roll = next();
-    let at = roll < .15 ? 0 : roll < .65 ? 1 : roll < .9 ? 2 : 3;
-    if (now.edge && at > 0) at--;
-    if (force?.sure && at > 1) at = 1;
-    if (order.act === 'talk') { const p = talkChance(fight, before) ?? 0; at = roll < p ? 1 : roll < p + .25 ? 2 : 3; }
+    const seed = [fight.id, now.round, t?.id ?? '', by, looseText(order.words).slice(0, 400), order.act ?? '', order.aim ?? ''], next = chances(...seed);
+    const force = t ? techniqueForce(t, limitsOff) : undefined, roll = next(), felt: Felt[] = [];
+    // The stats are the protagonist's: a companion acts as an ordinary person does. `f` without stats tells what ordinary ones would have done.
+    const gradeAt = (f: TalkFight): number => {
+        if (order.act === 'talk') { const p = talkChance(f, before) ?? 0; return roll < p ? 1 : roll < p + .25 ? 2 : 3; }
+        const r = roll - (by === HERO.id ? above(f, 'speed') * PER_POINT.speed : 0);
+        let at = r < .15 ? 0 : r < .65 ? 1 : r < .9 ? 2 : 3;
+        if (now.edge && at > 0) at--;
+        if (force?.sure && at > 1) at = 1;
+        return at;
+    };
+    const at = gradeAt(fight), plain = gradeAt({ ...fight, stats: undefined });
+    if (at !== plain) felt.push(`${order.act === 'talk' ? 'heart' : 'speed'}${at < plain ? '+' : '-'}`);
+    // Drawn apart from the rest, so that ordinary stats leave every other number as it was.
+    const depth = by !== HERO.id ? undefined : !t || t.kind === 'body' ? 'power' as const : t.kind === 'mind' ? 'heart' as const : undefined;
+    const reach = depth ? above(fight, depth) * PER_POINT.deeper : 0, steps = Math.floor(Math.abs(reach)) + (reach % 1 !== 0 && chances('stats', ...seed)() < Math.abs(reach) % 1 ? 1 : 0);
+    const deeper = Math.sign(reach) * steps;
     const grade = GRADES[at], well = grade === 'great' || grade === 'good', up = standing(now);
     delete now.edge;
     // 城門の兵 is meant, not the 兵 in it.
@@ -265,8 +294,9 @@ function oneTurn(fight: TalkFight, order: FightOrder, before: FightState, party:
     let guard = 1, blow = 0, hit = false, hurt: string | undefined;
     const strike = (s: FightState, power: number, foes: readonly number[], fell = false, crowd = false): void => {
         if (grade === 'miss') return;
-        const base = grade === 'partly' ? Math.ceil(power / 2) : grade === 'great' && power > 0 ? power + 1 : power;
-        for (const i of foes) s.foes[i] = fell ? 0 : Math.max(0, s.foes[i] - base - (crowd && fight.foes[i].size === 'horde' && base > 0 ? 2 : 0));
+        const usual = grade === 'partly' ? Math.ceil(power / 2) : grade === 'great' && power > 0 ? power + 1 : power, base = usual > 0 ? Math.max(0, usual + deeper) : usual;
+        if (!fell && base !== usual && foes.length > 0) felt.push(`${depth === 'heart' ? 'mind' : 'power'}${base > usual ? '+' : '-'}`);
+        for (const i of foes) s.foes[i] = fell ? 0 : Math.max(0, s.foes[i] - base - (crowd && fight.foes[i].size === 'horde' && usual > 0 ? 2 : 0));
     };
     if (t && force) {
         if (force.rest > 0) now.rest[restKey(t, by)] = Number.isFinite(force.rest) ? now.round + force.rest + 1 : -1;
@@ -293,16 +323,18 @@ function oneTurn(fight: TalkFight, order: FightOrder, before: FightState, party:
     const left = standing(now).filter(i => !stopped.has(i));
     if (left.length > 0) {
         const chance = Math.max(...left.map(i => BLOW[fight.foes[i].size][grade] * (slowed.has(i) || lasting.has(i) ? .5 : 1))) + (left.length - 1) * .15;
-        const side = (hit = next() < Math.min(1, chance) * guard, next());
-        if (hit) hurt = by !== HERO.id && side < .5 ? order.by!.name : '';
+        const luck = next(), side = next(), usual = Math.min(1, chance) * guard, mate = by !== HERO.id && side < .5;
+        hit = luck < (mate ? usual : usual * Math.max(0, 1 - above(fight, 'guard') * PER_POINT.guard));
+        if (hit !== luck < usual) felt.push(hit ? 'guard-' : 'guard+');
+        if (hit) hurt = mate ? order.by!.name : '';
         blow = hit ? Math.max(...left.map(i => fight.foes[i].size === 'boss' ? 2 : 1)) : 0;
         for (const s of ifHarm ? [now, ifHarm] : [now]) {
-            if (by !== HERO.id && side < .5) s.allies[by] = Math.max(0, (s.allies[by] ?? ALLY_STAMINA) - blow);
+            if (mate) s.allies[by] = Math.max(0, (s.allies[by] ?? ALLY_STAMINA) - blow);
             else s.hero = Math.max(0, s.hero - blow);
         }
     }
     for (const s of ifHarm ? [now, ifHarm] : [now]) { s.held = [...stopped]; s.slowed = [...slowed]; }
-    return { grade, after: now, ...(ifHarm ? { ifHarm } : {}), aim, ...(help ? { help } : {}), ...(hurt !== undefined ? { hit: hurt } : {}), ...(endOf(now) ? { end: endOf(now) } : {}) };
+    return { grade, after: now, ...(ifHarm ? { ifHarm } : {}), aim, ...(help ? { help } : {}), ...(hurt !== undefined ? { hit: hurt } : {}), felt, ...(endOf(now) ? { end: endOf(now) } : {}) };
 }
 
 /** Decides the turn. Called when the GM is asked and again when the reply is stored; both give the same answer. */
@@ -319,10 +351,12 @@ function closeTurn(out: FightOutcome, act: FightAct, quick: boolean): { after: F
     const end = away ?? endOf(after);
     return { after, ...(end ? { end } : {}) };
 }
+/** Only an attack has a depth. */
+const isDepth = (x: Felt): boolean => x.startsWith('power') || x.startsWith('mind');
 function turnOf(turnId: string, order: FightOrder, out: FightOutcome, act: FightAct, quick: boolean): FightTurn {
-    const words = quick ? line(order.words, MOVE_WORDS) : '', attack = act === 'harm' || !out.ifHarm;
+    const words = quick ? line(order.words, MOVE_WORDS) : '', attack = act === 'harm' || !out.ifHarm, felt = attack ? out.felt : out.felt.filter(x => !isDepth(x));
     return { turnId, ...closeTurn(out, act, quick), ...(order.by && order.by.id !== HERO.id ? { by: order.by.name } : {}), ...(order.technique ? { technique: order.technique.name } : { act }),
-        ...(quick ? { quick: true as const } : {}), grade: out.grade, ...(words ? { words } : {}), ...(out.help && attack ? { help: out.help } : {}), ...(out.hit !== undefined ? { hit: out.hit } : {}) };
+        ...(quick ? { quick: true as const } : {}), grade: out.grade, ...(words ? { words } : {}), ...(out.help && attack ? { help: out.help } : {}), ...(out.hit !== undefined ? { hit: out.hit } : {}), ...(felt.length ? { felt } : {}) };
 }
 
 /** A move by button. With a technique, its ID and who uses it; without one, the kind of action. */
@@ -435,7 +469,7 @@ export function recordFightReport(before: State, after: State, report: unknown, 
     } else {
         if (doc.fights.length > 0) tell(doc.fights[doc.fights.length - 1], turnId);
         const foes = readFoes(raw.foes, ctx.limitsOff === true), quote = line(raw.quote, 200);
-        if (foes.length > 0 && shows(reply, quote)) doc.fights.push({ id: 'fight_' + narrativeDigest([turnId, foes]).slice(0, 16), turnId, foes, ...(ctx.limitsOff ? { limitsOff: true as const } : {}), turns: [], ...(Array.isArray(raw.with) ? { with: names(raw.with) } : {}) });
+        if (foes.length > 0 && shows(reply, quote)) doc.fights.push({ id: 'fight_' + narrativeDigest([turnId, foes]).slice(0, 16), turnId, foes, ...(ctx.limitsOff ? { limitsOff: true as const } : {}), ...(ctx.stats ? { stats: readStatValues(ctx.stats) } : {}), turns: [], ...(Array.isArray(raw.with) ? { with: names(raw.with) } : {}) });
         else if (before.narrativeFight === undefined) return undefined;
     }
     doc.fights = doc.fights.slice(-MAX_FIGHTS);
@@ -472,7 +506,7 @@ function describe(f: TalkFight, s: FightState, out?: FightOutcome): string {
 }
 
 /** What one move did, for the page and for the GM alike. Undefined for a turn from before moves were recorded. */
-export interface MoveFacts { n: number; who: string; quick: boolean; technique?: string; act?: FightAct; grade: FightGrade; words?: string; help?: { names: string[]; landed: boolean }; hit?: string; end?: FightEnd;
+export interface MoveFacts { n: number; who: string; quick: boolean; technique?: string; act?: FightAct; grade: FightGrade; words?: string; help?: { names: string[]; landed: boolean }; hit?: string; felt?: Felt[]; end?: FightEnd;
     foes: { name: string; look: FoeLook; heads?: number; harmed: boolean; held: boolean; slowed: boolean }[] }
 const stateBefore = (f: TalkFight, round: number): FightState | undefined => round === 1 ? startOf(f) : f.turns.find(t => roundOf(t) === round - 1)?.after;
 export function moveFacts(f: TalkFight, t: FightTurn): MoveFacts | undefined {
@@ -480,13 +514,23 @@ export function moveFacts(f: TalkFight, t: FightTurn): MoveFacts | undefined {
     if (!before || !t.grade) return undefined;
     const foes = f.foes.map((foe, i) => ({ name: foe.name, look: foeLook(f, t.after, i), heads: headsLeft(foe, t.after.foes[i]), harmed: t.after.foes[i] < before.foes[i], held: t.after.held.includes(i) && t.after.foes[i] > 0, slowed: t.after.slowed.includes(i) && t.after.foes[i] > 0 }))
         .filter(x => x.harmed || x.held || x.slowed);
-    return { n: roundOf(t), who: t.by ?? '', quick: t.quick === true, technique: t.technique, act: t.act, grade: t.grade, words: t.words, help: t.help, hit: t.hit, end: t.end, foes };
+    return { n: roundOf(t), who: t.by ?? '', quick: t.quick === true, technique: t.technique, act: t.act, grade: t.grade, words: t.words, help: t.help, hit: t.hit, felt: t.felt, end: t.end, foes };
+}
+const FELT_WORDS: Record<Felt, string> = {
+    'power+': 'strength drives the blow deeper', 'power-': 'the blow lacks strength', 'mind+': 'strength of heart makes it go deeper', 'mind-': 'it lacks strength of heart', 'speed+': 'quickness helps', 'speed-': 'slowness hinders',
+    'guard+': 'toughness and guard turn a blow aside', 'guard-': 'a weak guard lets a blow through', 'heart+': 'presence helps the words', 'heart-': 'the words lack presence' };
+const feltText = (felt: readonly Felt[]): string => felt.map(x => FELT_WORDS[x]).join(', ');
+const BUILD_WORDS: Record<HeroStat, [string, string]> = { power: ['strong', 'weak'], speed: ['quick', 'slow'], guard: ['hard to hurt', 'easy to hurt'], heart: ['strong of heart', 'faint of heart'] };
+/** In a few words, and only what is out of the ordinary. */
+function buildLine(stats: HeroStatValues | undefined): string {
+    const parts = HERO_STATS.flatMap(k => !stats || stats[k] === ORDINARY ? [] : [(Math.abs(stats[k] - ORDINARY) > 1 ? 'very ' : '') + BUILD_WORDS[k][stats[k] > ORDINARY ? 0 : 1]]);
+    return parts.length ? `The protagonist is ${parts.join(', ')}. The player set this; let it show in the telling, but never change it.` : '';
 }
 const ACT_WORDS: Record<FightAct, string> = { harm: 'attacks', hinder: 'tries to make an opening', talk: 'tries to settle it by words', flee: 'tries to get away', none: 'acts' };
 function moveLine(m: MoveFacts): string {
     const who = m.who || 'the protagonist', said = m.words ? ` (the player's words: ${JSON.stringify(m.words)})` : '';
     const foes = m.foes.map(x => `${x.name} ${[x.harmed ? `is hit and now ${x.heads === undefined ? LOOK_WORDS[x.look] : x.heads > 0 ? `about ${x.heads} strong` : 'routed'}` : '', x.held ? 'cannot act' : x.slowed ? 'is slowed' : ''].filter(Boolean).join(', ')}`);
-    return `${m.n}. ${who} ${m.technique ? `uses ${JSON.stringify(m.technique)}` : ACT_WORDS[m.act ?? 'none']}${said}: it ${GRADE_WORDS[m.grade]}. ${[m.help ? `${m.help.names.join(', ')} joined in${m.help.landed ? ' and landed a small blow' : ' without effect'}` : '', ...foes, m.hit === undefined ? 'nobody on the protagonist\'s side is hit' : `${m.hit || 'the protagonist'} is hit`].filter(Boolean).join('; ')}.`;
+    return `${m.n}. ${who} ${m.technique ? `uses ${JSON.stringify(m.technique)}` : ACT_WORDS[m.act ?? 'none']}${said}: it ${GRADE_WORDS[m.grade]}. ${[m.help ? `${m.help.names.join(', ')} joined in${m.help.landed ? ' and landed a small blow' : ' without effect'}` : '', ...foes, m.hit === undefined ? 'nobody on the protagonist\'s side is hit' : `${m.hit || 'the protagonist'} is hit`, m.felt ? feltText(m.felt) : ''].filter(Boolean).join('; ')}.`;
 }
 /** All of a short run of moves; of a long one, those where something turned. */
 function moveLines(f: TalkFight, turns: readonly FightTurn[]): string[] {
@@ -514,7 +558,7 @@ function summary(f: TalkFight): string {
 export function formatFightPrompt(state: State, playerAction: string, ctx: FightContext): string {
     if (!ctx.on) return '';
     const entries = narrativeEntries(state), fight = openFight(reconcileNarrativeFight(state.narrativeFight, entries));
-    const known = formatTechniques(reconcileNarrativeTechniques(state.narrativeTechniques, entries));
+    const known = [buildLine(fight ? fight.stats : ctx.stats), formatTechniques(reconcileNarrativeTechniques(state.narrativeTechniques, entries))].filter(Boolean).join('\n');
     const all = reconcileNarrativeFight(state.narrativeFight, entries).fights, past = all.length > 0 ? summary(all[all.length - 1]) : '';
     if (!fight) return [past && past + '\n', START.replace('HORDE', ctx.limitsOff ? '|"horde", "count": heads of a horde' : ''), TECHNIQUE_REPORT_INSTRUCTION, known].filter(Boolean).join('\n');
     const order = readFightOrder(state, playerAction, fight, ctx), now = fightNow(fight);
@@ -522,9 +566,10 @@ export function formatFightPrompt(state: State, playerAction: string, ctx: Fight
     const out = resolveFightTurn(fight, order, ctx), t = order.technique, who = order.by && order.by.id !== HERO.id ? order.by.name : 'the protagonist';
     const hurt = (s: FightState): string => s.hero < now.hero ? 'The protagonist is hit.' : Object.keys(s.allies).some(id => s.allies[id] < (now.allies[id] ?? ALLY_STAMINA)) ? `${who} is hit instead.` : 'The protagonist is not hit.';
     const help = out.help ? `${out.help.names.join(', ')} ${out.help.names.length > 1 ? 'help' : 'helps'}, and the help ${out.help.landed ? 'lands a small blow' : 'does not land'}.` : '';
-    const told = t ? [`${who} uses ${JSON.stringify(t.name)}: it ${GRADE_WORDS[out.grade]}. ${help ? help + ' ' : ''}${hurt(out.after)} Now: ${describe(fight, out.after, out)}.`, out.end ? END_WORDS[out.end] : '']
-            : [`${order.unusable ? `${JSON.stringify(order.unusable)} cannot be used now, so the technique does not happen. ` : ''}The protagonist acts without a technique, and it ${GRADE_WORDS[out.grade]}. ${hurt(out.after)}`,
-                `If the action is an attack, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.${out.end ? ' ' + END_WORDS[out.end] : ''}${out.grade === 'miss' ? '' : ` If it is "hinder", ${fight.foes[out.aim].name} is slowed too.`}`,
+    const [depth, other] = [out.felt.filter(isDepth), out.felt.filter(x => !isDepth(x))].map(x => x.length ? ` (${feltText(x)})` : '');
+    const told = t ? [`${who} uses ${JSON.stringify(t.name)}: it ${GRADE_WORDS[out.grade]}${depth}${other}. ${help ? help + ' ' : ''}${hurt(out.after)} Now: ${describe(fight, out.after, out)}.`, out.end ? END_WORDS[out.end] : '']
+            : [`${order.unusable ? `${JSON.stringify(order.unusable)} cannot be used now, so the technique does not happen. ` : ''}The protagonist acts without a technique, and it ${GRADE_WORDS[out.grade]}${other}. ${hurt(out.after)}`,
+                `If the action is an attack${depth}, then: ${help ? help + ' ' : ''}${describe(fight, out.ifHarm!, out)}.${endOf(out.ifHarm!) ? ' ' + END_WORDS[endOf(out.ifHarm!)!] : ''} If it is not: ${describe(fight, out.after, out)}.${out.end ? ' ' + END_WORDS[out.end] : ''}${out.grade === 'miss' ? '' : ` If it is "hinder", ${fight.foes[out.aim].name} is slowed too.`}`,
                 `Add turn_result.fight {"act": "harm" (an attack), "hinder" (gets in a foe's way), "talk" (ends the fight by words), "flee" (gets away) or "none"}: what the action came to.${out.grade === 'miss' ? ' It failed, so nobody flees or settles this turn.' : out.grade === 'partly' ? ' It worked only in part, so words do not settle the fight this turn.' : ''}`];
     return [past && past + '\n', `[Fight, turn ${now.round + 1}]`, 'The program has decided this turn. Tell it as a scene in your own words, without numbers or these terms. Do not change who is hurt, who is beaten or who won, and do not start the next turn.',
         ...told, known ? '\n' + known : ''].filter(Boolean).join('\n');

@@ -33,6 +33,23 @@ Arrive in a town on the world map and press “See the town”. Its 3D view is b
 
 <p align="center"><sub>An adventure prepared for this recording. Drawing the town makes no AI calls.</sub></p>
 
+<a id="fights"></a>
+
+## Fight without waiting, then pick the scenes worth telling
+
+When the story turns to a fight, buttons appear below the text. Press one and the move is decided at once, with a short line for what happened. There is no waiting for the AI. Pick the moves you liked from the record and ask for a scene, and the GM writes just that part. You can keep fighting while it writes.
+
+<p align="center"><a href="docs/assets/screen-2.2/en/fight.png"><img src="docs/assets/screen-2.2/en/fight.png" width="760" alt="A fight below the story: how the guard, the thug and you are doing, a record of each move, a button to tell moves 2 to 3 as a scene, and buttons for techniques and actions." /></a></p>
+
+<p align="center"><sub>A fight prepared for this picture. The opening text is ours, and no AI was connected.</sub></p>
+
+- **Make techniques in words.** Under People, write what a technique is like and let the AI draft it, or fill in the form yourself. Keep it for one person only, or teach it to companions.
+- **Your own words work too.** The GM writes the moves you send as text. You can also talk your way out, flee, take one move back, or play it to the end in one go. Losing does not kill your hero.
+- **“Go on” when it is over.** The GM gets a summary of every move, told or not, and carries the story on. You can add a line of your own.
+- **Lift the limits.** Decide freely how much harm each technique does and whether it always works. Off at first.
+
+Fights in the conversation work with ChatGPT, Claude, Gemini, Grok, DeepSeek and the AI in VS Code. The AI in VS Code cannot be asked for a single scene. Only Grok has actually been tried; a scene or the story after a fight took it about 60 to 90 seconds.
+
 <a id="how-to-play"></a>
 
 ## Start your first adventure
@@ -54,7 +71,7 @@ The opening text comes with the sample, so you can read it before connecting an 
 | --- | --- |
 | The line at the top | Where you are and what time it is |
 | **Now** (right) | Belongings, condition, objective. You can also save your place here |
-| **People** (right) | Those you have met, your hero and companions |
+| **People** (right) | Those you have met, your hero and companions, techniques and stats |
 | **Map** (right) | The world map. Trade and powers appear in adventures that use them |
 | **Memories** (right) | Shelf, story so far, world lines, going back to a saved place |
 | Below the newest reply | **Undo** · **Rewrite** · **Another story from here** · **Keep** · **Picture** |
@@ -88,6 +105,16 @@ Curious about another choice? “Another story from here” starts a second line
 | **See more samples** | **Harbor mystery** (talk and investigate), **A merchant's day** (buying, selling, travel), **The underground temple** (exploration), **Life among the ruins** (salvage and appraisal) |
 
 On your first visit, the large “Try a sample” button starts “Harbor mystery” right away. “See more samples” also has a test ground for makers. Other bundled scenarios, such as the cyberpunk `neon-rain`, can be loaded with the `LoreRelay: Load Scenario Pack` command. SillyTavern character cards and lorebooks are supported.
+
+“Start a new adventure” also asks **how fights go**. You can change it later under Settings › Game systems, except during a fight.
+
+| How fights go | What it means |
+| --- | --- |
+| **Fight with techniques** | Choose techniques and actions with buttons and see the result at once. The first choice |
+| **Fight with stats** | As above, and your hero's strength, speed, guard and heart count too |
+| **Story only** | Fights are told in text and suggestions, and the GM decides who wins |
+
+<p align="center"><a href="docs/assets/screen-2.2/en/new.png"><img src="docs/assets/screen-2.2/en/new.png" width="620" alt="The Start a new adventure screen: three ways for fights to go at the top, four ways to begin below." /></a></p>
 
 ### Make a world from a map
 
@@ -129,7 +156,7 @@ A simple 3D diorama also shows where walls, gates and buildings stand. The image
 
 ### Plan how your party moves (experimental)
 
-The combat simulator and Battle View show ally and enemy HP, gambits, movement orders and the combat log. **Combat currently starts from a command.** The GM does not yet move from the story into combat by itself. [Feature status](docs/FEATURE_MATRIX.md) · [Combat design and limits](docs/COMBAT_SYSTEM_DESIGN.md)
+The combat simulator and Battle View show ally and enemy HP, gambits, movement orders and the combat log. Start it from a command, or turn on “Battle screen” in the settings to have it open when the story turns to a fight. It is separate from [fights in the conversation](#fights) and off at first. [Feature status](docs/FEATURE_MATRIX.md) · [Combat design and limits](docs/COMBAT_SYSTEM_DESIGN.md)
 
 You can also join or watch over your LAN with **Remote Play**. It is not designed for exposing the game to the public internet.
 
@@ -149,7 +176,7 @@ LoreRelay can use supported subscription clients, metered APIs or local LLMs as 
 | **Claude** | Claude Code | Supported Claude subscription authentication | Implemented; unverified |
 | **DeepSeek** | OpenAI-compatible API | API key; metered billing | Implemented; unverified |
 
-The verification snapshot is **1.85.2 as of 2026-09-08**. The first three providers completed three turns plus a stop case in both Campaign and conversation-only play using an isolated real Host/Webview. This does not guarantee every model or environment. [Tested models, client versions and connection steps](docs/AI_CONNECTIONS.md)
+The verification snapshot is **1.85.2 as of 2026-09-08**. The first three providers completed three turns plus a stop case in both Campaign and conversation-only play using an isolated real Host/Webview. For the present version, including the fights of 2.2.0, replies have been checked only on Windows with Grok. This does not guarantee every model or environment. [Tested models, client versions and connection steps](docs/AI_CONNECTIONS.md)
 
 **Pick the GM with “Choose the GM” on the start screen.** The list is ChatGPT, Claude, Gemini, Grok, DeepSeek, the AI in VS Code, Copy and paste, and Something else. You can change it later under Settings > Connecting the GM. Connections that use an official app need you to log in first.
 
@@ -192,6 +219,8 @@ VS Code **1.93 or later** is all you need; Node.js and Git are not required.
 2. In VS Code, open the Extensions view, choose “Install from VSIX...” from the **…** menu at its top right, and pick the file.
 3. Go on with [your first adventure](#how-to-play).
 
+**Before you open an adventure from an earlier version, copy its folder.** It loads as it is, and its fights stay as they were set until you choose another way.
+
 ### Run from current source
 
 Prepare VS Code **1.93 or later**, Node.js / npm, and Git.
@@ -231,7 +260,7 @@ AI-connection verification demonstrates real-service behavior in finite test sce
 
 The user has reported completing one real-device round trip for Scene Composer V1: compose the scene prompt → generate an image with an external AI → import it into LoreRelay → adopt it → close and reopen. This is a scoped check of the scene-image workflow, not a claim that long-form Campaign human play has been completed.
 
-The 2.0 screens shown here were captured on 2026-12-26 in a VS Code instance isolated from normal settings, using bundled samples and a newly made world. No AI was connected, so the story text is the text that ships with the samples. The images do not verify AI replies or long play. [Image provenance](docs/assets/README.md)
+The fight and “Start a new adventure” screens were captured on 2026-12-28 from the 2.2.0 candidate, using an adventure prepared for the pictures. The other, 2.0 screens were captured on 2026-12-26 in a VS Code instance isolated from normal settings, using bundled samples and a newly made world. No AI was connected, so the story text is the text that ships with the samples. The images do not verify AI replies or long play. [Image provenance](docs/assets/README.md)
 
 The included `debug-sandbox` scenario is intended for development and verification. `npm run test:console` or `LoreRelay_Test_Console.bat` opens the dashboard that selects related tests from changed files. The project does not rerun the full suite for every small edit.
 

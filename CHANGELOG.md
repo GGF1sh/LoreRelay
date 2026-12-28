@@ -9,21 +9,37 @@
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-28
+
+Fights you play without waiting for the AI, techniques you make in words, and three ways for fights to go. Adventures and settings from 2.1.0 are read as they are.
+
 ### Added
-- **Choose how fights go** (`playStyle`) when you start an adventure, or later under Settings › Game systems. "Fight with techniques" is the first choice. With "Story only" the GM tells fights and decides who wins; HP and MP and the battle screen rest, and their settings and your techniques are kept. It cannot change during a fight. Adventures from before stay as they are until you choose.
-- **Fight with stats** (`playStyle: "stats"`): fights as with techniques, and the hero's strength, speed, guard and heart count too. Set them where you choose how fights go, or later under People › You and your companions; twelve points in all, or up to 10 each with the limits lifted. With all four at 3, fights come out exactly as with techniques alone. The record of a fight says when a stat made the difference. The GM cannot change them, and they cannot change during a fight.
+- **Fights in the conversation.** The GM says that a fight begins; you press a technique or an action, and the move is decided at once with a short line for what happened. No AI is called for it. Talking, fleeing, taking a move back, playing it to the end and dropping the fight all work. The protagonist does not die from losing.
+- **Pick the scenes worth telling.** Choose moves from the record and the GM writes just that part, during the fight or after it. You can keep fighting while it writes. A move you send in your own words is written by the GM as well.
+- **Go on.** After a fight, one button carries the story on, with a line of your own if you like. The GM gets a summary of every move, told or not.
 - **Techniques of your own.** Under People › Characters, write what a technique is like and let the AI draft it, or fill in the form yourself. A technique can belong to one person only, or be taught to companions. When the story shows someone learning one, you are asked whether to keep it.
-- **Fights in the conversation** (`talkFights`, Settings › World). The GM says that a fight begins; the program decides each turn, and the GM tells it. Pick a technique or write any action. Talking, fleeing, skipping to the outcome and dropping the fight all work. Rewriting a reply keeps its result, and taking it back undoes the turn. The protagonist does not die from losing. New adventures have it on; existing adventures and the samples do not.
+- **Choose how fights go** (`playStyle`) when you start an adventure, or later under Settings › Game systems. It cannot change during a fight.
+  - **Fight with techniques** is the first choice, also in the samples.
+  - **Fight with stats:** the hero's strength, speed, guard and heart count too. Twelve points in all, or up to 10 each with the limits lifted. With all four at 3, fights come out exactly as with techniques alone. The record says when a stat made the difference. The GM cannot change them.
+  - **Story only:** the GM tells fights and decides who wins. HP and MP and the battle screen rest; their settings and your techniques are kept.
 - **Lift the limits** (`techniqueLimitsOff`, off at first): set harm, rest, reach and certain success freely for each technique, and meet hordes.
 - Finished fights appear in the story so far.
 
+### Changed
+- While the GM is writing, what would make its reply go to waste, such as editing messages or changing some settings, is held back with the reason shown. Stopping the reply always works.
+
 ### Fixed
-- In a fight, someone who was only spoken of can no longer lend a technique. Companions can as before, and so can those the GM names as standing by. The page says whose techniques cannot be used because they are not there.
-- Going back into the middle of an older fight keeps the fight as it stood then. Before, a fight three or more fights back was gone. Of fights saved before this, only the last move may be left; then the page says so.
 - Making a Parlor talk into an adventure now saves everything or nothing. If a file cannot be saved, the adventure that was there is put back and the reason is shown. Before, it could say "done" with only some files changed.
 - An adventure made over another one no longer holds the story and records of the one it replaced.
 - Loading a scenario or a sample also saves everything or nothing. Before, a file that could not be saved left a mix of two adventures, and the GM's replies were refused until it was repaired.
 - A scenario with a world of its own no longer keeps the people, events, kit and map picture of the old world. Their files are put aside with `.bak` at the end.
+
+### Good to know
+- Adventures from before keep their settings: fights stay as they were until you choose a way for them to go. Copy the adventure folder before you open it in a new version.
+- Fights in the conversation do not work with Ollama, KoboldCPP, OpenRouter, a command or copy and paste. The AI in VS Code cannot be asked for a single scene.
+- Replies have been checked only on Windows with Grok. A scene took about a minute to a minute and a half.
+- An option set in VS Code's own settings page, such as the GM, can still be changed while the GM is writing, and that reply is then lost.
+
 
 ## [2.1.0] - 2026-12-26
 

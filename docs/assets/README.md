@@ -51,6 +51,15 @@ These earlier files are kept in the repository. Existing assets are retained wit
 
 `screen-2.0/{ja,en,zh-CN,zh-TW}/{start,story,now,book,trade,genesis}.png` are the screens featured in the four READMEs, each in its own language. Captured on 2026-12-26 from source `b7645fc` in an isolated VS Code (temporary user data, extensions and workspace), through the Webview over local CDP. Only the game's buttons were pressed, and the window was sized to 1180 × 860; no content was replaced. No AI was connected: story text is what the bundled samples (`harbor-mist`, `trade-routes`) ship with, and the world preview was generated on the spot. The trade screen shows expected values before a purchase; nothing was confirmed.
 
+## Fights and ways to play — `screen-2.2/`
+
+`screen-2.2/{ja,en,zh-CN,zh-TW}/{fight,new}.png` were captured on 2026-12-28 from the 2.2.0 candidate (screens as at `af31b37`) in an isolated VS Code (temporary user data and workspace), at the size of the 2.0 screens. No content was replaced on the page.
+
+- `fight.png`: a small adventure prepared for the picture. The opening text, the two foes and the techniques are ours; the moves were made with the real buttons and decided by the program. No AI was connected.
+- `new.png`: "Start a new adventure" as it opens.
+
+The 2.0 screens were compared with the 2.2.0 candidate on the same day and still show the present layout.
+
 ## Moving scenes — `scenes-2.1/`
 
 `scenes-2.1/{ja,en,zh-CN,zh-TW}/{whisper,town}.webp` are silent, looping recordings of the real game screen, made on 2026-12-26 from source `c5c6890` (2.1.0) in an isolated VS Code (temporary user data and workspace). Frames are cropped to the game's page and scaled down; nothing in them was drawn over or replaced.

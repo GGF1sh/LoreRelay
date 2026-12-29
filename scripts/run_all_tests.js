@@ -473,6 +473,7 @@ const MANIFEST = [
     { category: 'unit', file: 'test_fight_helpers_and_history.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_reply_wait.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_gm_settings_while_waiting.js', consumesCompiledOutput: true },
+    { category: 'unit', file: 'test_split_role_reports.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_saga_privacy.py', runner: 'python' },
     { category: 'unit', file: 'test_git_timeline.js', consumesCompiledOutput: true },
     { category: 'unit', file: 'test_world_lines_store.js', consumesCompiledOutput: true },

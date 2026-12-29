@@ -3,7 +3,6 @@
 import { isValidEntryId, nextVscodeLmTurnIdFromEntries } from './entryId';
 import { MAX_ENTRY_CONTENT_LEN } from './gameStateSanitize';
 import type {
-    CartographyReveal,
     DiceLedgerEntry,
     StatePatchOp,
     TurnGmEntryMeta,
@@ -18,7 +17,9 @@ import { clampElapsedWorldTurns } from './narrativeTimePassageCore';
 import { parseDomainOps } from './domainCore';
 import { parseDiscoveryOps } from './discoveryTurnOpsCore';
 import { isValidEventId } from './worldEventLogCore';
+import { NARRATIVE_MEMORY_INSTRUCTION } from './narrativeMemoryCore';
 import { parseEncounterTurnOps } from './combatEncounterTurnOpsCore';
+import { REFEREE_REPORTS, STORY_REPORTS, reportOf, takeStoryReports, type RefereeReport, type ReportKey, type StoryReport } from './turnReportsCore';
 
 export type AgenticStage = 'referee' | 'narrator';
 
@@ -45,30 +46,20 @@ export interface AgenticConfigSnapshot {
     stageTimeoutMs: number;
 }
 
-export interface RefereeResultCandidate {
+export interface RefereeResultCandidate extends Pick<TurnResult, RefereeReport> {
     turnId: string;
     playerAction?: string;
     diceLedger?: DiceLedgerEntry[];
     statePatch?: StatePatchOp[];
-    resolvedQuests?: string[];
     media?: TurnMediaRequest;
     refereeNotes?: string;
-    cartographyReveal?: CartographyReveal;
-    elapsedWorldTurns?: number;
-    tradeOps?: TurnResult['tradeOps'];
-    npcAgencyOps?: TurnResult['npcAgencyOps'];
-    domainOps?: TurnResult['domainOps'];
-    discoveryOps?: TurnResult['discoveryOps'];
-    encounterOps?: TurnResult['encounterOps'];
 }
 
-export interface NarratorResultCandidate {
+export interface NarratorResultCandidate extends Pick<TurnResult, StoryReport> {
     narration: string;
     gmEntry?: TurnGmEntryMeta;
     media?: TurnMediaRequest;
     triggeredLore?: string[];
-    fight?: TurnResult['fight'];
-    technique?: TurnResult['technique'];
 }
 
 export interface AgenticMergeResult {
@@ -158,11 +149,13 @@ Required JSON shape:
 }
 `.trim();
 
-/** The other stage GMs may fall back to one that hears the player's words alone, and the page says fights do not work with them. */
-const tellsFights = (provider?: AgenticGmProvider): boolean => provider === 'grok' || provider === 'vscode-lm';
+/** The other GMs report nothing of this when they write a turn in one stage, and the page says fights do not work with them. */
+const reportsStory = (provider?: AgenticGmProvider): boolean => provider === 'grok' || provider === 'vscode-lm';
 /** The context asks for a report, or tells how a turn of a fight has been decided. */
 const hasFight = (input: { basePrompt: string; provider?: AgenticGmProvider }): boolean =>
-    tellsFights(input.provider) && /^\[Fights\]$|^\[Fight, turn \d+\]$|turn_result\.(?:fight|technique)\b/m.test(input.basePrompt);
+    reportsStory(input.provider) && /^\[Fights\]$|^\[Fight, turn \d+\]$|turn_result\.(?:fight|technique)\b/m.test(input.basePrompt);
+const askedFor = <K extends ReportKey>(keys: readonly K[], context: string): K[] => keys.filter(key => new RegExp(`(?:turn_result\\.|output )${key}\\b`).test(context));
+const quoted = (keys: readonly string[]): string => keys.map(key => `"${key}"`).join(', ');
 
 /** The message being answered comes last, so the number follows the last reply, as with a GM that works in one stage. */
 export const suggestNextTurnId = nextVscodeLmTurnIdFromEntries;
@@ -177,10 +170,14 @@ export function buildRefereePrompt(input: {
     const diceBlock = input.diceLedger?.length
         ? `\n\n[Dice ledger for this turn]\n${JSON.stringify(input.diceLedger, null, 2)}`
         : '';
+    const more = askedFor(REFEREE_REPORTS, input.basePrompt).filter(key => !REFEREE_INSTRUCTIONS.includes(`"${key}"`));
+    const story = reportsStory(input.provider) ? askedFor(STORY_REPORTS, input.basePrompt) : [];
     return [
         input.basePrompt,
         REFEREE_INSTRUCTIONS,
-        ...(hasFight(input) ? ['\n[Fights] The program decides the moves of a fight and keeps who is hurt. Do not patch that, and leave out "fight" and "technique": the Narrator reports them.'] : []),
+        ...(more.length ? [`\n[More reports] Where the context above asks for ${quoted(more)}, add it at the top level of your JSON, by the rules given there.`] : []),
+        ...(story.length ? [`\n[Story reports] Leave out ${quoted(story)}: the Narrator reports them.`] : []),
+        ...(hasFight(input) ? ['\n[Fights] The program decides the moves of a fight and keeps who is hurt. Do not patch that.'] : []),
         `\n[Suggested turnId] ${input.suggestedTurnId}`,
         `\n[Player action] ${input.playerAction}`,
         diceBlock,
@@ -193,20 +190,23 @@ export function buildNarratorPrompt(input: {
     referee: RefereeResultCandidate;
     provider?: AgenticGmProvider;
 }): string {
-    const fights = hasFight(input);
+    // The AI of VS Code is asked for memories by its one-stage instructions, which the stages do not get.
+    const context = input.provider === 'vscode-lm' ? `${input.basePrompt}\n${NARRATIVE_MEMORY_INSTRUCTION}` : input.basePrompt;
+    const story = reportsStory(input.provider) ? askedFor(STORY_REPORTS, context) : [];
     const patchSummary = input.referee.statePatch?.length
         ? JSON.stringify(input.referee.statePatch, null, 2)
         : '[]';
     const notes = input.referee.refereeNotes?.trim() || '(none)';
     return [
-        input.basePrompt,
+        context,
         NARRATOR_INSTRUCTIONS,
         `\n[Player action] ${input.playerAction}`,
         `\n[Referee turnId] ${input.referee.turnId}`,
         `\n[Referee statePatch summary]\n${patchSummary}`,
         `\n[Referee notes]\n${notes}`,
-        ...(fights ? ['\n[Fights] Tell the fight as the context above says it was decided. Where it asks for turn_result.fight or turn_result.technique, add that object yourself, as "fight" or "technique" at the top level of your JSON. A "quote" must be exact words of your narration.'] : []),
-        fights ? '\nApart from that report, write narration only. Do not modify mechanics.' : '\nWrite narration only. Do not modify mechanics.',
+        ...(hasFight(input) ? ['\n[Fights] Tell the fight as the context above says it was decided.'] : []),
+        ...(story.length ? [`\n[Story reports] Where the context above asks for ${quoted(story)}, add it yourself at the top level of your JSON, by the rules given there. A "quote" from your reply must be exact words of your narration. Leave the other reports to the Referee.`] : []),
+        story.length ? '\nApart from those reports, write narration only. Do not modify mechanics.' : '\nWrite narration only. Do not modify mechanics.',
     ].join('\n');
 }
 
@@ -415,6 +415,29 @@ export function extractJsonObject(text: string): unknown | null {
     return parseJsonObjectWithRecovery(text).value;
 }
 
+const filled = <T>(list: T[]): T[] | undefined => list.length > 0 ? list : undefined;
+/** Checked where they are stored, as when one stage writes the turn. */
+const ops = <T>(v: unknown): T | undefined => Array.isArray(v) && v.length > 0 ? v as T : undefined;
+const object = <T>(v: unknown): T | undefined => v && typeof v === 'object' && !Array.isArray(v) ? v as T : undefined;
+const REFEREE_CLEAN: { readonly [K in RefereeReport]: (v: unknown) => TurnResult[K] } = {
+    resolvedQuests: v => Array.isArray(v) ? filled(v.filter((id): id is string => typeof id === 'string' && isValidEventId(id)).slice(0, 20)) : undefined,
+    cartographyReveal: v => parseCartographyReveal(v) ?? undefined,
+    elapsedWorldTurns: v => clampElapsedWorldTurns(v, 100) || undefined,
+    tradeOps: v => filled(parseTradeOps(v)),
+    npcAgencyOps: v => filled(parseNpcAgencyOps(v)),
+    domainOps: v => parseDomainOps(v) ?? undefined,
+    discoveryOps: v => filled(parseDiscoveryOps(v)),
+    encounterOps: v => { const parsed = parseEncounterTurnOps(v); return parsed.ok ? filled(parsed.ops) : undefined; },
+    reputationOps: ops,
+    relationshipOps: ops,
+    campaignResourceOps: ops,
+    settlementOps: ops,
+    vehicleOps: ops,
+    mobileBaseOps: ops,
+    guildOps: object,
+    playerCharacter: object,
+};
+
 export function parseRefereeResultJson(text: string): RefereeResultCandidate | null {
     const raw = extractJsonObject(text);
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -439,14 +462,6 @@ export function parseRefereeResultJson(text: string): RefereeResultCandidate | n
     if (statePatch) {
         candidate.statePatch = statePatch;
     }
-    if (Array.isArray(doc.resolvedQuests)) {
-        const resolved = doc.resolvedQuests
-            .filter((id): id is string => typeof id === 'string' && isValidEventId(id))
-            .slice(0, 20);
-        if (resolved.length > 0) {
-            candidate.resolvedQuests = resolved;
-        }
-    }
     const media = parseMedia(doc.media);
     if (media) {
         candidate.media = media;
@@ -455,33 +470,9 @@ export function parseRefereeResultJson(text: string): RefereeResultCandidate | n
     if (refereeNotes) {
         candidate.refereeNotes = refereeNotes;
     }
-    const cartographyReveal = parseCartographyReveal(doc.cartographyReveal);
-    if (cartographyReveal) {
-        candidate.cartographyReveal = cartographyReveal;
-    }
-    const elapsedWorldTurns = clampElapsedWorldTurns(doc.elapsedWorldTurns, 100);
-    if (elapsedWorldTurns > 0) {
-        candidate.elapsedWorldTurns = elapsedWorldTurns;
-    }
-    const tradeOps = parseTradeOps(doc.tradeOps);
-    if (tradeOps.length > 0) {
-        candidate.tradeOps = tradeOps;
-    }
-    const npcAgencyOps = parseNpcAgencyOps(doc.npcAgencyOps);
-    if (npcAgencyOps.length > 0) {
-        candidate.npcAgencyOps = npcAgencyOps;
-    }
-    const domainOps = parseDomainOps(doc.domainOps);
-    if (domainOps) {
-        candidate.domainOps = domainOps;
-    }
-    const discoveryOps = parseDiscoveryOps(doc.discoveryOps);
-    if (discoveryOps.length > 0) {
-        candidate.discoveryOps = discoveryOps;
-    }
-    const encounterOps = parseEncounterTurnOps(doc.encounterOps);
-    if (encounterOps.ok && encounterOps.ops.length > 0) {
-        candidate.encounterOps = encounterOps.ops;
+    for (const key of REFEREE_REPORTS) {
+        const value = REFEREE_CLEAN[key](reportOf(doc, key));
+        if (value) Object.assign(candidate, { [key]: value });
     }
     return candidate;
 }
@@ -521,12 +512,7 @@ export function parseNarratorResultJson(text: string): NarratorResultCandidate |
             candidate.triggeredLore = lore;
         }
     }
-    // A report may come nested, as the whole-turn GM writes it. What it says is checked when the turn is stored.
-    const nested = doc.turn_result && typeof doc.turn_result === 'object' ? doc.turn_result as Record<string, unknown> : {};
-    const report = (key: string): object | undefined => [nested[key], doc[key]].find((v): v is object => Boolean(v) && typeof v === 'object' && !Array.isArray(v));
-    const fight = report('fight'), technique = report('technique');
-    if (fight) candidate.fight = fight as TurnResult['fight'];
-    if (technique) candidate.technique = technique as TurnResult['technique'];
+    Object.assign(candidate, takeStoryReports(doc));
     return candidate;
 }
 
@@ -602,29 +588,9 @@ export function mergeAgenticTurnResult(input: {
     if (referee.statePatch?.length) {
         result.statePatch = referee.statePatch;
     }
-    if (referee.resolvedQuests?.length) {
-        result.resolvedQuests = referee.resolvedQuests;
-    }
-    if (referee.cartographyReveal) {
-        result.cartographyReveal = referee.cartographyReveal;
-    }
-    if (referee.elapsedWorldTurns && referee.elapsedWorldTurns > 0) {
-        result.elapsedWorldTurns = referee.elapsedWorldTurns;
-    }
-    if (referee.tradeOps?.length) {
-        result.tradeOps = referee.tradeOps;
-    }
-    if (referee.npcAgencyOps?.length) {
-        result.npcAgencyOps = referee.npcAgencyOps;
-    }
-    if (referee.domainOps) {
-        result.domainOps = referee.domainOps;
-    }
-    if (referee.discoveryOps?.length) {
-        result.discoveryOps = referee.discoveryOps;
-    }
-    if (referee.encounterOps?.length) {
-        result.encounterOps = referee.encounterOps;
+    // Each report from its own stage only. The story's come from the stage whose words are the reply.
+    for (const key of REFEREE_REPORTS) {
+        if (referee[key]) Object.assign(result, { [key]: referee[key] });
     }
     const media = mergeAgenticMedia(referee.media, narrator?.media);
     if (media) {
@@ -636,10 +602,10 @@ export function mergeAgenticTurnResult(input: {
     if (narrator?.triggeredLore?.length) {
         result.triggeredLore = narrator.triggeredLore;
     }
-    // Only from the stage whose words are the reply: a fight begins where they show it, and is counted once.
-    if (tellsFights(input.provider)) {
-        if (narrator?.fight) result.fight = narrator.fight;
-        if (narrator?.technique) result.technique = narrator.technique;
+    if (reportsStory(input.provider)) {
+        for (const key of STORY_REPORTS) {
+            if (narrator?.[key] !== undefined) Object.assign(result, { [key]: narrator[key] });
+        }
     }
 
     return { ok: true, result };

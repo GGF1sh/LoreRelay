@@ -390,6 +390,8 @@ export interface ContactBody extends FieldBody {
     footing: 0 | 1 | 2 | 3;
     /** Walking under a move order: friends let it through instead of blocking it. */
     travelling: boolean;
+    /** Light-footed and on the move: slips between enemies too. */
+    slipping?: boolean;
 }
 
 /**
@@ -415,6 +417,7 @@ export function separateBodies(field: CompiledBattlefield, bodies: readonly Cont
                 const squared = dx * dx + dy * dy;
                 if (squared >= need * need) continue;
                 if (a.team === b.team && (a.travelling || b.travelling)) continue;
+                if (a.team !== b.team && (a.slipping || b.slipping)) continue;
                 const aHolds = holds(a, b);
                 const bHolds = holds(b, a);
                 if (last && aHolds === bHolds) continue;

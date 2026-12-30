@@ -35,7 +35,18 @@ export interface WeaponMount {
     blastEdge?: number;
     /** Lobbed over walls. Otherwise solid ground (`#`) in between stops the shot. */
     arcing?: boolean;
+    /** Swings through a fan this wide (360: all around), out to `range`, at every enemy in it. */
+    sweepDegrees?: number;
+    /** Shown before a sweep lands. The unit stands still meanwhile; its death, or being knocked back, calls the sweep off. */
+    windupSeconds?: number;
+    /** Never used on its own, only by fire_at. */
+    manual?: boolean;
+    /** How far a hit throws people back. Default 0. */
+    knockback?: number;
 }
+
+/** A fan: `dirX`, `dirY` is the unit vector down its middle. */
+export interface Fan { dirX: number; dirY: number; degrees: number; }
 
 /** What a weapon remembers between ticks. `aim` is relative to the carrier: x ahead, y to the right. */
 export interface WeaponState { timer: number; aimX: number; aimY: number; }
@@ -53,6 +64,9 @@ export interface PendingBlast {
     damage: number;
     startTick: number;
     impactTick: number;
+    /** Set for a sweep: only this part of the circle, and only the other side, is hit. */
+    fan?: Fan;
+    knockback?: number;
 }
 
 export class WeaponError extends Error {
@@ -85,6 +99,7 @@ export function directionAt(degrees: number): FieldPoint {
 const OPTIONAL_BOUNDS: ReadonlyArray<readonly [keyof WeaponMount, number, number]> = [
     ['minRange', 0, 1e4], ['mountDegrees', -360, 360], ['arcDegrees', 1, 360], ['turnDegrees', 1, 36_000],
     ['flightSeconds', 0, 30], ['blastRadius', 0, 1e3], ['blastEdge', 0, 1],
+    ['sweepDegrees', 1, 360], ['windupSeconds', 0, 30], ['knockback', 0, 1e3],
 ];
 
 export function validateWeapons(raw: unknown, unit: string): void {
@@ -102,6 +117,7 @@ export function validateWeapons(raw: unknown, unit: string): void {
         }
         if ((weapon.minRange ?? 0) >= weapon.range) throw bad('minRange');
         if ((weapon.flightSeconds ?? 0) > 0 && !((weapon.blastRadius ?? 0) > 0)) throw bad('blastRadius');
+        if (weapon.sweepDegrees !== undefined ? weapon.flightSeconds !== undefined || weapon.blastRadius !== undefined : (weapon.windupSeconds ?? 0) > 0) throw bad('sweepDegrees');
     }
 }
 
@@ -151,6 +167,43 @@ export function traverse(weapon: WeaponMount, aim: FieldPoint, wanted: FieldPoin
 export function blastShare(radius: number, edge: number, gap: number): number {
     if (gap > radius) return 0;
     return 1 - (1 - edge) * (Math.max(0, gap) / radius);
+}
+
+/** Does a body at `at` touch the circle, or the fan cut from it? What is drawn and what is hit both come from here. */
+export function touchesBlast(blast: Pick<PendingBlast, 'x' | 'y' | 'radius' | 'fan'>, at: FieldPoint, bodyRadius: number): boolean {
+    const dx = at.x - blast.x;
+    const dy = at.y - blast.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (distance - bodyRadius > blast.radius) return false;
+    const { fan } = blast;
+    if (!fan || fan.degrees >= 360 || distance <= bodyRadius) return true;
+    const half = directionAt(fan.degrees / 2);
+    const ahead = dx * fan.dirX + dy * fan.dirY;
+    const aside = Math.abs(dy * fan.dirX - dx * fan.dirY);
+    if (ahead >= half.x * distance) return true;
+    // Outside the edge line, but the body may still overlap it.
+    return ahead * half.x + aside * half.y > 0 && aside * half.x - ahead * half.y <= bodyRadius;
+}
+
+/** Shortest way out for a body inside: a unit vector, or null when it stands on the very centre of a circle. */
+export function wayOut(blast: Pick<PendingBlast, 'x' | 'y' | 'radius' | 'fan'>, at: FieldPoint, bodyRadius: number): FieldPoint | null {
+    const dx = at.x - blast.x;
+    const dy = at.y - blast.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    const { fan } = blast;
+    if (fan && fan.degrees < 360) {
+        const half = directionAt(fan.degrees / 2);
+        const right = dy * fan.dirX - dx * fan.dirY;
+        const side = right < 0 ? -1 : 1;
+        const ahead = dx * fan.dirX + dy * fan.dirY;
+        const acrossEdge = bodyRadius - (Math.abs(right) * half.x - ahead * half.y);
+        // Straight across the nearer edge of the fan, if that edge lies beside the body at all.
+        const beside = ahead * half.x + Math.abs(right) * half.y >= 0;
+        if (distance === 0 || (beside && acrossEdge < blast.radius + bodyRadius - distance)) {
+            return toWorld({ x: fan.dirX, y: fan.dirY }, { x: -half.y, y: side * half.x });
+        }
+    }
+    return distance > 0 ? { x: dx / distance, y: dy / distance } : null;
 }
 
 export function restingWeapon(weapon: WeaponMount): WeaponState {

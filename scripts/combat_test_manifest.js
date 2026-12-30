@@ -47,6 +47,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatWeaponsV1.test.js'],
     },
     {
+        id: 'combat:musou',
+        description: 'Sweeps shown before they land, steering one hero by hand, knockback, and the one-against-a-hundred scene',
+        files: ['combatMusouV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

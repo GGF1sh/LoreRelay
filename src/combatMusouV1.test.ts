@@ -1,0 +1,119 @@
+import { strict as assert } from 'node:assert';
+import test from 'node:test';
+import { BattlefieldV1 } from './combatBattlefieldCore';
+import { musouSpec } from './combatMusouScene';
+import { CommandInputEvent } from './combatRtsCommandInputCore';
+import { PendingBlast, touchesBlast, validateWeapons, wayOut, WeaponError, WeaponMount } from './combatWeaponsCore';
+import { BattleSpec, CombatState, createCombatState, createCombatStepContext, resolveCombat, stableCombatOutputBytes, stepCombat } from './gambitCombatCore';
+
+const OPEN: BattlefieldV1 = { version: 1, cell: 10, cells: Array.from({ length: 50 }, () => '.'.repeat(50)) };
+const IDLE = [{ cond: 'never', action: 'none' }];
+const unit = (name: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+    name, role: 'Frontline', max_hp: 1000, hp: 1000, attack: 10, defense: 0, heal_power: 0, move_speed: 60,
+    attack_range: 6, attack_cooldown: 1, radius: 8, pos_x: x, pos_y: y, gambits: IDLE, ...extra,
+});
+type Unit = ReturnType<typeof unit>;
+type Order = Partial<CommandInputEvent>;
+const CLEAVE: WeaponMount = { id: 'cleave', damage: 40, range: 60, cooldownSeconds: 5, sweepDegrees: 90, windupSeconds: 1 };
+const WHIRL: WeaponMount = { id: 'whirl', damage: 50, range: 80, cooldownSeconds: 5, sweepDegrees: 360, manual: true, knockback: 30 };
+const brute = (x = 250, y = 200) => unit('brute', x, y, { weapons: [CLEAVE] });
+function battle(allies: Unit[], enemies: Unit[], orders: Order[] = []): BattleSpec {
+    return {
+        activePreset: 'musou', deltaSeconds: 1 / 30, viewport: { width: 500, height: 500 }, field: OPEN,
+        participantOrder: [...allies, ...enemies].map(u => u.name), initialState: { units: { allies, enemies } },
+        ...(orders.length ? { command: { schemaVersion: 'combat-command-input-v2', tickRate: 30, events: orders.map((o, seq) => ({ tick: 1, seq, issuerTeam: 0, unitIds: ['hero'], ...o }) as CommandInputEvent) } } : {}),
+    };
+}
+function run(spec: BattleSpec, ticks: number, state: CombatState = createCombatState(spec)): CombatState {
+    const ctx = createCombatStepContext(spec, spec.viewport);
+    while (state.tick < ticks) state = stepCombat(state, ctx).state;
+    return state;
+}
+const lost = (state: CombatState, name: string) => state.units[name].max_hp - state.units[name].hp;
+
+test('a fan touches what overlaps it, and the way out really leads out', () => {
+    for (const degrees of [24, 90, 140, 180, 270]) {
+        const blast = { x: 0, y: 0, radius: 70, fan: { dirX: 0, dirY: 1, degrees } };
+        assert.ok(touchesBlast(blast, { x: 0, y: 60 }, 8));
+        assert.ok(touchesBlast(blast, { x: 0, y: 77 }, 8) && !touchesBlast(blast, { x: 0, y: 79 }, 8));
+        assert.equal(touchesBlast(blast, { x: 0, y: -40 }, 8), false, `${degrees}: behind`);
+        for (const start of [{ x: 0, y: 40 }, { x: 5, y: 60 }, { x: -20, y: 45 }]) {
+            if (!touchesBlast(blast, start, 8)) continue;
+            const out = wayOut(blast, start, 8);
+            assert.ok(out && Math.abs(Math.hypot(out.x, out.y) - 1) < 1e-5);
+            let steps = 0;
+            while (steps < 90 && touchesBlast(blast, { x: start.x + out.x * steps, y: start.y + out.y * steps }, 8)) steps++;
+            assert.ok(steps <= 48, `${degrees}: ${steps} units to get out`);
+        }
+    }
+});
+
+test('a wind-up is shown first, holds its owner still, and spares its own side', () => {
+    const spec = battle([unit('hero', 250, 250)], [brute(), unit('mate', 270, 240)]);
+    const early = run(spec, 15);
+    const shown = early.pending?.[0] as PendingBlast;
+    assert.deepEqual([shown.startTick, shown.impactTick, shown.radius, shown.fan?.degrees], [1, 31, 68, 90]);
+    assert.equal(lost(early, 'hero'), 0);
+    const late = run(spec, 31);
+    assert.equal(lost(late, 'hero'), 40);
+    assert.equal(lost(late, 'mate'), 0);
+    assert.equal(late.units.brute.pos_y, 200);
+});
+
+test('stepping aside by hand or by gambit avoids it', () => {
+    const steered = run(battle([unit('hero', 250, 250)], [brute()], [{ command: 'steer', point: { x: 330, y: 250 } }]), 40);
+    assert.equal(lost(steered, 'hero'), 0);
+    const wary = run(battle([unit('hero', 250, 250, { gambits: [{ cond: 'danger_here', action: 'leave_danger' }] })], [brute()]), 40);
+    assert.equal(lost(wary, 'hero'), 0);
+});
+
+test('a steered hero stays where it was sent, strikes on its own, and leaves again on resume_gambit', () => {
+    const chase = [{ cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
+    const steer: Order = { command: 'steer', point: { x: 250, y: 300 } };
+    const held = run(battle([unit('hero', 250, 350, { gambits: chase })], [unit('far', 250, 100)], [steer]), 200);
+    assert.deepEqual([held.units.hero.pos_x, held.units.hero.pos_y, held.orders.hero?.command], [250, 300, 'steer']);
+    assert.ok(lost(run(battle([unit('hero', 250, 350)], [unit('near', 250, 280)], [steer]), 100), 'near') > 0);
+    const freed = run(battle([unit('hero', 250, 350, { gambits: chase })], [unit('far', 250, 100)], [steer, { command: 'resume_gambit', tick: 100 }]), 200);
+    assert.ok(freed.units.hero.pos_y < 250);
+});
+
+test('only the light-footed run through a crowd', () => {
+    const wall = Array.from({ length: 30 }, (_, i) => unit(`w${i}`, 10 + i * 16.5, 200, { move_speed: 0, attack: 0 }));
+    const order: Order = { command: 'steer', point: { x: 250, y: 100 } };
+    assert.ok(run(battle([unit('hero', 250, 300, { lightFooted: true })], wall, [order]), 150).units.hero.pos_y < 110);
+    assert.ok(run(battle([unit('hero', 250, 300)], wall, [order]), 150).units.hero.pos_y > 200);
+});
+
+test('the big sweep waits for its order, throws people back, and breaks wind-ups', () => {
+    const hero = unit('hero', 250, 250, { weapons: [WHIRL] });
+    assert.equal(lost(run(battle([hero], [brute()]), 20), 'brute'), 0, 'never on its own');
+    const spec = battle([hero], [brute()], [{ command: 'fire_at', point: { x: 250, y: 240 }, tick: 10 }]);
+    const after = run(spec, 12);
+    assert.equal(lost(after, 'brute'), 50);
+    assert.ok(after.units.brute.pos_y <= 171, `${after.units.brute.pos_y}`);
+    assert.equal(after.pending?.length, 0);
+    assert.equal(lost(run(spec, 60), 'hero'), 0);
+});
+
+test('a sweep dies with its owner, and a save in mid wind-up resumes', () => {
+    const killer = unit('hero', 250, 250, { weapons: [{ ...WHIRL, damage: 5000 }] });
+    assert.equal(lost(run(battle([killer, unit('friend', 280, 250)], [brute(), unit('z', 20, 20)], [{ command: 'fire_at', point: { x: 250, y: 240 }, tick: 10 }]), 60), 'friend'), 0);
+    const spec = battle([unit('hero', 250, 250)], [brute()]);
+    const saved = JSON.parse(JSON.stringify(run(spec, 15))) as CombatState;
+    assert.deepEqual(JSON.parse(JSON.stringify(run(spec, 90, saved))), JSON.parse(JSON.stringify(run(spec, 90))));
+});
+
+test('weapon data that makes no sense is refused', () => {
+    for (const bad of [{ sweepDegrees: 0 }, { windupSeconds: -1 }, { blastRadius: 5 }, { flightSeconds: 1, blastRadius: 5 }, { sweepDegrees: undefined }, { knockback: Number.NaN }]) {
+        assert.throws(() => validateWeapons([{ ...CLEAVE, ...bad }], 'u'), WeaponError, JSON.stringify(bad));
+    }
+});
+
+test('the hundred: a hundred enemies, all of it repeatable, and gambits alone use every trick', () => {
+    const spec = musouSpec(1);
+    assert.ok(spec.initialState.units.enemies.length >= 100);
+    const first = resolveCombat(spec);
+    assert.equal(stableCombatOutputBytes(resolveCombat(musouSpec(1))), stableCombatOutputBytes(first));
+    assert.ok(first.shots?.some(shot => shot.unit === 'hero' && shot.weapon === 'whirl'));
+    assert.ok(first.decisions.some(entry => entry.unit === 'hero' && JSON.stringify(entry).includes('退避')));
+});

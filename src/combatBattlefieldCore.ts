@@ -39,7 +39,7 @@ export const MAX_FIELD_TIME_LIMIT_TICKS = 18_000;
 const MAX_CACHED_ROUTES = 256;
 const CONTACT_PASSES = 2;
 
-/** `.` open ground, `#` solid, `~` water. Both `#` and `~` stop walking; they differ for later line-of-fire rules. */
+/** `.` open ground, `#` solid, `~` water. Both `#` and `~` stop walking; only `#` stops shots. */
 export interface BattlefieldV1 {
     version: typeof BATTLEFIELD_VERSION;
     /** Side of one square cell, in world units. */
@@ -101,6 +101,8 @@ export interface CompiledBattlefield {
     readonly width: number;
     readonly height: number;
     readonly blocked: Uint8Array;
+    /** Cells that stop shots, or undefined when there are none. */
+    readonly opaque?: Uint8Array;
     readonly objects: readonly FieldObject[];
     readonly spawns: readonly FieldSpawn[];
     readonly objective: FieldObjective;
@@ -183,6 +185,7 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
     if (cols === 0 || cols > MAX_FIELD_CELLS_PER_SIDE) throw new BattlefieldError('INVALID_FIELD_SIZE', 'columns');
     const rows = cells.length;
     const blocked = new Uint8Array(cols * rows);
+    const opaque = new Uint8Array(cols * rows);
     for (let row = 0; row < rows; row++) {
         const line = cells[row];
         if (typeof line !== 'string' || line.length !== cols) throw new BattlefieldError('INVALID_FIELD_ROW', `row ${row}`);
@@ -190,6 +193,7 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
             const code = line[col];
             if (code !== '.' && code !== '#' && code !== '~') throw new BattlefieldError('INVALID_FIELD_CODE', `row ${row}, column ${col}`);
             if (code !== '.') blocked[row * cols + col] = 1;
+            if (code === '#') opaque[row * cols + col] = 1;
         }
     }
     if (timeLimitTicks !== undefined && !isTick(timeLimitTicks)) throw new BattlefieldError('INVALID_FIELD_TIME_LIMIT', String(timeLimitTicks));
@@ -198,6 +202,7 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
     const objects = compileObjects(rawObjects, width, height);
     return {
         cols, rows, cell, width, height, blocked, objects,
+        ...(opaque.includes(1) ? { opaque } : {}),
         spawns: compileSpawns(spawns),
         objective: compileObjective(objective, objects),
         ...(timeLimitTicks !== undefined ? { timeLimitTicks } : {}),
@@ -335,6 +340,19 @@ export function clearWalk(field: CompiledBattlefield, radius: number, from: Fiel
     return true;
 }
 
+/** Is there no solid cell on the straight line between two points? Bodies do not stop shots. */
+export function clearShot(field: CompiledBattlefield, from: FieldPoint, to: FieldPoint): boolean {
+    if (!field.opaque) return true;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const steps = Math.ceil(Math.sqrt(dx * dx + dy * dy) / (field.cell / 4));
+    for (let i = 1; i < steps; i++) {
+        const index = cellAt(field, from.x + (dx * i) / steps, from.y + (dy * i) / steps);
+        if (index >= 0 && field.opaque[index]) return false;
+    }
+    return true;
+}
+
 /** The point to walk towards this tick: straight at the goal when nothing is in the way, else the next cell of the route. */
 export function nextWaypoint(field: CompiledBattlefield, body: FieldBody, wanted: FieldPoint): FieldPoint {
     const goal = reachablePoint(field, body, wanted);
@@ -365,10 +383,11 @@ export function placeOnGround(field: CompiledBattlefield, body: FieldBody, x: nu
 
 export interface ContactBody extends FieldBody {
     /**
-     * How firmly it stands: 0 walking, 1 paused, 2 told to stand here. The firmer of two
-     * enemies keeps its place unless the other is much heavier.
+     * How firmly it stands: 0 walking, 1 paused, 2 told to stand here, 3 built into the
+     * ground. The firmer of two enemies keeps its place unless the other is much heavier;
+     * nothing and nobody moves a 3.
      */
-    footing: 0 | 1 | 2;
+    footing: 0 | 1 | 2 | 3;
     /** Walking under a move order: friends let it through instead of blocking it. */
     travelling: boolean;
 }
@@ -380,7 +399,8 @@ export interface ContactBody extends FieldBody {
 export function separateBodies(field: CompiledBattlefield, bodies: readonly ContactBody[]): void {
     const mass = (body: ContactBody) => body.radius * body.radius;
     const holds = (body: ContactBody, against: ContactBody) =>
-        body.team !== against.team && body.footing > against.footing && mass(against) < mass(body) * BATTLEFIELD_TUNING.shoveMassRatio;
+        body.footing > against.footing && (body.footing === 3
+            || (body.team !== against.team && mass(against) < mass(body) * BATTLEFIELD_TUNING.shoveMassRatio));
     for (let pass = 0; pass <= CONTACT_PASSES; pass++) {
         const last = pass === CONTACT_PASSES;
         for (let i = 0; i < bodies.length; i++) {

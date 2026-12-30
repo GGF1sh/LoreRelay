@@ -51,10 +51,10 @@ export const RTS_COMMANDS = [
 
 /**
  * Verbs only a v2 log may carry (docs/RTS_BATTLE_DESIGN.md §2). Unlike the five
- * above they leave gambits working: `take_post` says where to stand, and
- * `set_stance` how far to stray from there.
+ * above they leave gambits working: `take_post` says where to stand, `set_stance`
+ * how far to stray from there, and `fire_at` where to lob the next shell.
  */
-export const RTS_POST_COMMANDS = ['take_post', 'set_stance'] as const;
+export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at'] as const;
 
 export type RtsCommand = typeof RTS_COMMANDS[number] | typeof RTS_POST_COMMANDS[number];
 
@@ -62,7 +62,7 @@ export const RTS_STANCES = ['hold', 'chase'] as const;
 export type RtsStance = typeof RTS_STANCES[number];
 
 /** Commands that require a destination point. */
-const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move', 'take_post']);
+const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move', 'take_post', 'fire_at']);
 /** Commands that require a target unit. */
 const TARGET_COMMANDS: ReadonlySet<string> = new Set(['attack_target']);
 const COMMAND_SET: ReadonlySet<string> = new Set(RTS_COMMANDS);
@@ -138,7 +138,7 @@ export interface CommandInputEvent {
     /** Non-empty. Original order preserved. */
     unitIds: string[];
     command: RtsCommand;
-    /** Present only for `move_to` / `attack_move` / `take_post`. */
+    /** Present only for `move_to` / `attack_move` / `take_post` / `fire_at`. */
     point?: CommandPoint;
     /** Present only for `attack_target`. */
     targetId?: string;

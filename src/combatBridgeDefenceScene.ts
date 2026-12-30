@@ -39,9 +39,9 @@ interface Kind {
     cooldown: number; speed: number; targets?: number; heal?: number; frontGuard?: number; gambits: object[];
 }
 
-const FIGHT = [{ cond: 'enemy_in_range', action: 'attack_nearest' }, { cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
+export const FIGHT = [{ cond: 'enemy_in_range', action: 'attack_nearest' }, { cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
 /** Goes for the gate, and turns on whoever comes within `sight` on the way. */
-const raid = (sight: number) => [
+export const raid = (sight: number) => [
     { cond: 'enemy_in_range', action: 'attack_nearest' },
     { cond: 'enemy_too_close', param: sight, action: 'attack_nearest' },
     { cond: 'objective_standing', action: 'assault_objective' },
@@ -59,7 +59,7 @@ const KINDS = {
     spear: { role: 'Raider', radius: 8.5, hp: 75, attack: 13, defense: 2, range: 16, cooldown: 1.3, speed: 26, gambits: raid(45) },
     archer: { role: 'Raider', radius: 7.5, hp: 34, attack: 8, defense: 0, range: 104, cooldown: 1.7, speed: 28, gambits: raid(0) },
 } satisfies Record<string, Kind>;
-type KindId = keyof typeof KINDS;
+export type KindId = keyof typeof KINDS;
 
 const WAVES: ReadonlyArray<{ atSecond: number; units: ReadonlyArray<readonly [KindId, number]> }> = [
     { atSecond: 0, units: [['grunt', 16]] },
@@ -82,7 +82,7 @@ function strike(id: string, kind: Kind, effect: 'damage' | 'heal', magnitude: nu
     };
 }
 
-function member(name: string, kindId: KindId, x: number, y: number) {
+export function member(name: string, kindId: KindId, x: number, y: number) {
     const kind: Kind = KINDS[kindId];
     return {
         name, role: kind.role, max_hp: kind.hp, hp: kind.hp, attack: kind.attack, defense: kind.defense,
@@ -95,7 +95,7 @@ function member(name: string, kindId: KindId, x: number, y: number) {
 }
 
 /** Repeatable scatter in [0, 1). Integer arithmetic only, so every machine agrees. */
-function scatter(seed: number): () => number {
+export function scatter(seed: number): () => number {
     let a = seed | 0;
     return () => {
         a = (a + 0x6d2b79f5) | 0;

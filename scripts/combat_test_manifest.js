@@ -42,6 +42,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatPostsAndGoalsV1.test.js'],
     },
     {
+        id: 'combat:weapons',
+        description: 'Mounted weapons: arcs, traverse, minimum range, line of fire, shells in the air, blasts and dodging them',
+        files: ['combatWeaponsV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

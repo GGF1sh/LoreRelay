@@ -117,6 +117,11 @@ Implementation status below was checked against `23760fe`. This note does not au
 >
 > エースコンバットのノービス操作みたいなもんって言えば分かりやすいか…
 
+戦場の高低差について（戦闘画面の写真を見ながら）:
+
+> こうやって凸凹も有って射線とかもあるからねえガンパレ
+> まあRTSだと一時停止駆使しないと大変そうだけど
+
 これらをどう足すかは `docs/RTS_BATTLE_DESIGN.md` の6章。
 
 ### 試作 `gunbitrts` のメモ（2026-06-15）

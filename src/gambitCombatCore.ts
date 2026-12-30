@@ -9,8 +9,12 @@ import {
 } from './combatRtsCommandInputCore';
 import {
     BATTLEFIELD_TUNING, BattlefieldError, BattlefieldV1, CompiledBattlefield, ContactBody, FieldObject, FieldPoint,
-    canStandAt, clearWalk, compileBattlefield, isInFront, nearestPointOn, nextWaypoint, placeOnGround, reachablePoint, separateBodies,
+    canStandAt, clearShot, clearWalk, compileBattlefield, isInFront, nearestPointOn, nextWaypoint, placeOnGround, reachablePoint, separateBodies,
 } from './combatBattlefieldCore';
+import {
+    PendingBlast, WeaponMount, WeaponState,
+    blastShare, restingWeapon, toCarrier, toWorld, traverse, validateWeapons, withinArc,
+} from './combatWeaponsCore';
 
 export type CombatMode = 'legacy_gambit' | 'mechanics_v1';
 
@@ -47,6 +51,10 @@ export interface CombatUnitState {
     /** Only set when the battle has a `field`: where the unit faces (not normalized). */
     face_x?: number;
     face_y?: number;
+    /** Only read when the battle has a `field`: weapons that aim and fire by themselves, besides attack_range / attack. */
+    weapons?: WeaponMount[];
+    /** One entry per weapon, replaced whole each tick. */
+    _weapons?: WeaponState[];
 
     // internal state
     _cooldown_timer: number;
@@ -127,6 +135,9 @@ export interface CombatExpectedOutput {
     commandReceipts?: CommandReceipt[];
     /** Blows on field objects. Present only when the field has objects. */
     objectHits?: ObjectHitEvent[];
+    /** Present only when somebody carries weapons. */
+    shots?: ShotEvent[];
+    blasts?: BlastEvent[];
     finalState: {
         /** Units whose wave had not come when the battle ended are left out. */
         units: { name: string; hp: number; pos_x: number; pos_y: number }[];
@@ -222,6 +233,27 @@ export interface ObjectHitEvent {
     hp: number;
 }
 
+/** A mounted weapon went off. `impactTick` is later than `tick` when the shell is still in the air. */
+export interface ShotEvent {
+    tick: number;
+    unit: string;
+    weapon: string;
+    fromX: number;
+    fromY: number;
+    x: number;
+    y: number;
+    impactTick: number;
+}
+
+export interface BlastEvent {
+    tick: number;
+    unit: string;
+    weapon: string;
+    x: number;
+    y: number;
+    radius: number;
+}
+
 export type CommandReceiptKind =
     | 'order_accepted' | 'order_rejected' | 'order_started'
     | 'order_completed' | 'order_superseded' | 'order_interrupted' | 'order_timeout';
@@ -236,7 +268,9 @@ export type CommandReceiptKind =
 export type CommandRejectReason =
     | 'unit_not_found' | 'unit_dead' | 'not_your_team' | 'mode_forbids_command'
     | 'invalid_target' | 'target_not_found' | 'target_defeated'
-    | 'invalid_point' | 'unknown_command';
+    | 'invalid_point' | 'unknown_command'
+    /** fire_at: no weapon that lobs shells can bear on that point from here. */
+    | 'cannot_fire_there';
 
 export interface CommandReceipt {
     tick: number;
@@ -245,6 +279,21 @@ export interface CommandReceipt {
     kind: CommandReceiptKind;
     reason?: CommandRejectReason;
     detail?: string;
+}
+
+/** A mounted weapon's blow as an ability, so mechanics_v1 armour and barriers apply to it. */
+function weaponHit(id: string, magnitude: number): AbilityDefinition {
+    return {
+        id, name: id, tier: 'normal',
+        delivery: { shape: 'single_target', range: 1, maxTargets: 1, falloff: 1, dodgeable: false, blockedByCover: false, pierces: false },
+        effects: [{
+            kind: 'damage', vector: 'physical', magnitude, targetRequirement: [],
+            penetration: { barrier: 'blocked', armor: 'blocked', requiresBodyContact: false, requiresDamageDealt: false },
+        }],
+        auto: { cooldown: 0, gambitTags: [] },
+        scaleBehavior: { individual: 'full', huge: 'full', squad: 'full', fleet: 'full' },
+        counters: [], tags: [],
+    };
 }
 
 const DEFAULT_GAMBITS: Record<string, any[]> = {
@@ -324,6 +373,9 @@ export interface CombatStepEvents {
     commandReceipts: CommandReceipt[];
     /** Present only when the field has objects. */
     objectHits?: ObjectHitEvent[];
+    /** Present only when somebody carries weapons. */
+    shots?: ShotEvent[];
+    blasts?: BlastEvent[];
 }
 
 /**
@@ -349,6 +401,10 @@ export interface CombatState {
     posts?: Record<string, UnitPost>;
     /** Remaining hp of field objects by id. Absent when the field has none. */
     objects?: Record<string, number>;
+    /** Shells in the air. Absent until the first one. */
+    pending?: PendingBlast[];
+    /** Points given by fire_at and not yet fired upon. */
+    fireOrders?: Record<string, FieldPoint>;
 }
 
 /** Immutable per-battle configuration derived from the spec. Never mutated. */
@@ -372,6 +428,8 @@ export interface CombatStepContext {
     field?: CompiledBattlefield;
     /** Who joins when, from the field's spawns, in participantOrder within a tick. Empty without a field. */
     arrivals: ReadonlyArray<{ atTick: number; name: string; team: number }>;
+    /** Somebody carries weapons, and there is a field to use them on. */
+    armed: boolean;
 }
 
 /** Compiles spec.field and checks that everyone starts on ground that carries them. */
@@ -380,6 +438,7 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
     const field = compileBattlefield(spec.field);
     for (const unit of [...(spec.initialState.units.allies || []), ...(spec.initialState.units.enemies || [])]) {
         if (typeof unit.radius !== 'number' || !Number.isFinite(unit.radius) || unit.radius <= 0) throw new BattlefieldError('INVALID_UNIT_RADIUS', String(unit.name));
+        validateWeapons(unit.weapons, String(unit.name));
         if (!canStandAt(field, unit.radius, unit.pos_x, unit.pos_y)) throw new BattlefieldError('UNIT_OFF_GROUND', String(unit.name));
     }
     const { objective } = field;
@@ -613,6 +672,8 @@ export function createCombatStepContext(
         selectableMode: isCombatSelectableMode(spec.selectableMode) ? spec.selectableMode : 'command',
         ...(field ? { field } : {}),
         arrivals: arrivalsForSpec(spec, field),
+        armed: field !== undefined && [...(spec.initialState.units.allies || []), ...(spec.initialState.units.enemies || [])]
+            .some(unit => unit.weapons?.length > 0),
     };
 }
 
@@ -722,6 +783,8 @@ function cloneCombatState(state: CombatState): CombatState {
         // Entries are replaced, never mutated in place.
         ...(state.posts ? { posts: { ...state.posts } } : {}),
         ...(state.objects ? { objects: { ...state.objects } } : {}),
+        ...(state.pending ? { pending: [...state.pending] } : {}),
+        ...(state.fireOrders ? { fireOrders: { ...state.fireOrders } } : {}),
     };
 }
 
@@ -762,6 +825,16 @@ function orderRank(unitId: string, participantOrder: string[]): number {
     return index === -1 ? Number.POSITIVE_INFINITY : index;
 }
 
+const isLobbed = (weapon: WeaponMount): boolean => (weapon.flightSeconds ?? 0) > 0;
+
+/** Range and arc only: a lobbed shell clears walls when it is `arcing`, and the weapon phase checks the rest. */
+function canLobAt(unit: CombatUnitState, weapon: WeaponMount, point: FieldPoint): boolean {
+    const gap = dist(unit, { pos_x: point.x, pos_y: point.y }) - unit.radius;
+    if (gap > weapon.range || gap < (weapon.minRange ?? 0)) return false;
+    const face = { x: unit.face_x ?? 0, y: unit.face_y ?? (unit.team === 0 ? -1 : 1) };
+    return withinArc(weapon, toCarrier(face, { x: point.x - unit.pos_x, y: point.y - unit.pos_y }));
+}
+
 /**
  * Applies one normalized command event to every unit it targets, in
  * participantOrder rank — never the event's own unitIds order, which is a UI
@@ -788,6 +861,7 @@ function applyRtsCommandEvent(
     state: CombatState,
     selectableMode: CombatSelectableMode,
     receipts: CommandReceipt[],
+    field?: CompiledBattlefield,
 ): void {
     const { units, orders } = state;
     const orderedUnitIds = event.unitIds
@@ -851,6 +925,16 @@ function applyRtsCommandEvent(
             state.posts = { ...state.posts, [unitId]: { x: at.x, y: at.y, stance: event.stance } };
             receipts.push({ tick, unitId, command: event.command, kind: 'order_accepted' });
             receipts.push({ tick, unitId, command: event.command, kind: 'order_completed' });
+            continue;
+        }
+        if (event.command === 'fire_at' && event.point) {
+            const point = event.point;
+            if (!field || !(unit.weapons || []).some(weapon => isLobbed(weapon) && canLobAt(unit, weapon, point))) {
+                receipts.push({ tick, unitId, command: event.command, kind: 'order_rejected', reason: 'cannot_fire_there' });
+                continue;
+            }
+            state.fireOrders = { ...state.fireOrders, [unitId]: point };
+            receipts.push({ tick, unitId, command: event.command, kind: 'order_accepted' });
             continue;
         }
         if (event.command === 'take_post' && event.point) {
@@ -919,6 +1003,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const mechanicsReceipts: Array<CombatEvent & { receipt: MechanicsReceipt }> = [];
     const commandReceipts: CommandReceipt[] = [];
     const objectHits: ObjectHitEvent[] = [];
+    const shots: ShotEvent[] = [];
+    const blasts: BlastEvent[] = [];
     // Populated during the per-unit loop below when an attack_move holder is
     // within arrivalEpsilon of its destination with no living enemy in range
     // *at that unit's own turn*. Completion is only finalized by the end-of-
@@ -960,9 +1046,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             : attacker.attack_range;
     }
 
-    /** Can `attacker` hit `target` from where both stand? The one place for later rules: line of fire, firing arcs, minimum range. */
+    /** Can `attacker` hit `target` from where both stand? Solid ground in between stops it. */
     function inReach(attacker: CombatUnitState, target: CombatUnitState): boolean {
-        return dist(attacker, target) <= reachOf(attacker, target);
+        return dist(attacker, target) <= reachOf(attacker, target)
+            && (!field?.opaque || clearShot(field, { x: attacker.pos_x, y: attacker.pos_y }, { x: target.pos_x, y: target.pos_y }));
     }
 
     function facesAttacker(target: CombatUnitState, attacker: CombatUnitState): boolean {
@@ -1049,10 +1136,47 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const commandEvents = ctx.commandLog.events;
         let cursor = next.commandCursor;
         while (cursor < commandEvents.length && effectiveCommandTick(commandEvents[cursor]) === tickCount) {
-            applyRtsCommandEvent(commandEvents[cursor], tickCount, participantOrder, next, ctx.selectableMode, commandReceipts);
+            applyRtsCommandEvent(commandEvents[cursor], tickCount, participantOrder, next, ctx.selectableMode, commandReceipts, ctx.field);
             cursor++;
         }
         next.commandCursor = cursor;
+    }
+
+    /** Damage from a mounted weapon or a blast, through the same armour, guard and receipts as any other blow. */
+    const wound = (by: string, weapon: string, victim: CombatUnitState, amount: number, guard: number): void => {
+        let damage: number;
+        if (combatMode === 'mechanics_v1') {
+            const result = resolveMechanics({
+                ability: weaponHit(weapon, amount), attacker: mechanicsStates[by], target: mechanicsStates[victim.name],
+                statuses: spec.mechanics?.statuses || [], delivery: { engagement: guard },
+            });
+            mechanicsStates[victim.name] = result.target;
+            victim.hp = result.target.hp;
+            damage = result.damageDealt;
+            for (const receipt of result.receipts) mechanicsReceipts.push({ tick: tickCount, unit: by, target: victim.name, receipt });
+        } else {
+            damage = Math.max(1, Math.round((amount - victim.defense) * guard));
+            victim.hp -= damage;
+        }
+        attacks.push({ tick: tickCount, unit: by, target: victim.name, damage, weapon });
+        if (victim.hp <= 0) { victim.hp = 0; victim._dead = true; deaths.push({ tick: tickCount, unit: victim.name }); }
+    };
+    /** Hits everyone in the circle, friend or foe, harder the nearer to its centre. */
+    const burst = (blast: Pick<PendingBlast, 'unit' | 'weapon' | 'x' | 'y' | 'radius' | 'edge' | 'damage'>): void => {
+        blasts.push({ tick: tickCount, unit: blast.unit, weapon: blast.weapon, x: blast.x, y: blast.y, radius: blast.radius });
+        const centre = { pos_x: blast.x, pos_y: blast.y } as CombatUnitState;
+        for (const victim of roster) {
+            if (victim._dead) continue;
+            const share = blastShare(blast.radius, blast.edge, dist(centre, victim) - victim.radius);
+            if (share > 0) wound(blast.unit, blast.weapon, victim, Math.max(1, Math.round(blast.damage * share)), guardAgainst(victim, centre));
+        }
+    };
+
+    // ▸ Shells due this tick land before anyone acts, on the positions last shown.
+    if (next.pending?.length) {
+        const due = next.pending.filter(blast => blast.impactTick <= tickCount);
+        if (due.length) next.pending = next.pending.filter(blast => blast.impactTick > tickCount);
+        for (const blast of due) burst(blast);
     }
 
     // --- extracted tick body: unchanged from the original while-loop ----------
@@ -1128,10 +1252,22 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const coveredByPost = (eu: CombatUnitState): boolean => {
             if (inReach(u, eu)) return true;
             if (dist(postAt, eu) > roam + closeIn(eu)) return false;
-            return !field || post?.stance === 'chase' || clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, strikingPoint(eu));
+            if (!field || post?.stance === 'chase') return true;
+            const at = strikingPoint(eu);
+            return clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, at) && clearShot(field, at, { x: eu.pos_x, y: eu.pos_y });
         };
         const aliveEnemies = post ? aliveOnTeam(enemyTeam).filter(coveredByPost) : aliveOnTeam(enemyTeam);
         let returnToPost = false;
+        let leavingDanger = false;
+        /** The shell that lands soonest among those about to hit this unit where it stands. */
+        const dangerHere = (): PendingBlast | null => {
+            let soonest: PendingBlast | null = null;
+            for (const blast of next.pending || []) {
+                if (soonest && blast.impactTick >= soonest.impactTick) continue;
+                if (dist(u, { pos_x: blast.x, pos_y: blast.y }) - u.radius <= blast.radius) soonest = blast;
+            }
+            return soonest;
+        };
 
         const findNearestEnemy = () => {
             let nearest: string | null = null;
@@ -1261,6 +1397,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     return e2 !== null && dist(u, units[e2]) < param;
                 }
                 case "nearest_enemy_exists": return findNearestEnemy() !== null;
+                case "danger_here": return dangerHere() !== null;
                 case "objective_standing": return findObjectToBreak() !== null;
                 default: return false;
             }
@@ -1780,6 +1917,17 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 if (!en) { setAction("待機"); return; }
                 setAction("接近", en);
                 moveToward(en);
+            } else if (action === "leave_danger") {
+                const blast = dangerHere();
+                if (!blast) { setAction("待機"); return; }
+                setAction("退避");
+                if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
+                const d = dist(u, { pos_x: blast.x, pos_y: blast.y });
+                // Dead centre has no way out; any will do, so go back the way it faces from.
+                const away = d > 0 ? { x: (u.pos_x - blast.x) / d, y: (u.pos_y - blast.y) / d } : toWorld({ x: u.face_x ?? 0, y: u.face_y ?? 1 }, { x: -1, y: 0 });
+                u.pos_x = f(u.pos_x + away.x * u.move_speed * move_delta);
+                u.pos_y = f(u.pos_y + away.y * u.move_speed * move_delta);
+                leavingDanger = true;
             } else if (action === "assault_objective") {
                 const object = findObjectToBreak();
                 if (!object) { setAction("待機"); return; }
@@ -1838,8 +1986,69 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         if (post) {
             if (returnToPost) moveTowardPoint(post.x, post.y);
             const strayed = dist(u, postAt);
-            if (strayed > leash && strayed > dist(turnStart, postAt)) { u.pos_x = turnStart.pos_x; u.pos_y = turnStart.pos_y; }
+            if (!leavingDanger && strayed > leash && strayed > dist(turnStart, postAt)) { u.pos_x = turnStart.pos_x; u.pos_y = turnStart.pos_y; }
         }
+    }
+    // ▸ Mounted weapons, after everyone has moved: each picks its own target, turns, and fires once it bears.
+    if (field && ctx.armed) {
+        const startOf = new Map(roster.map((unit, index) => [unit, startOfTick[index]]));
+        roster.forEach(unit => {
+            if (unit._dead || !unit.weapons?.length) return;
+            const able = combatMode !== 'mechanics_v1' || canAct(mechanicsStates[unit.name]);
+            const face = { x: unit.face_x ?? 0, y: unit.face_y ?? 1 };
+            const here = { x: unit.pos_x, y: unit.pos_y };
+            const ordered = orders[unit.name]?.command === 'attack_target' ? orders[unit.name]?.targetId : undefined;
+            const before = unit._weapons ?? unit.weapons.map(restingWeapon);
+            unit._weapons = unit.weapons.map((weapon, slot) => {
+                const timer = Math.max(0, before[slot].timer - delta);
+                const aim = { x: before[slot].aimX, y: before[slot].aimY };
+                if (!able) return { timer, aimX: aim.x, aimY: aim.y };
+                const flightTicks = isLobbed(weapon) ? Math.max(1, Math.round((weapon.flightSeconds ?? 0) / delta)) : 0;
+                const radius = weapon.blastRadius ?? 0;
+                const bearing = (at: FieldPoint) => toCarrier(face, { x: at.x - here.x, y: at.y - here.y });
+                const usable = (at: FieldPoint, gap: number): boolean => gap <= weapon.range && gap >= (weapon.minRange ?? 0)
+                    && withinArc(weapon, bearing(at)) && (weapon.arcing === true || clearShot(field, here, at));
+
+                const told = isLobbed(weapon) ? next.fireOrders?.[unit.name] : undefined;
+                let at: FieldPoint | null = null;
+                let target: CombatUnitState | null = null;
+                if (told && usable(told, dist(unit, { pos_x: told.x, pos_y: told.y }) - unit.radius)) at = told;
+                if (!at) {
+                    let best = Infinity;
+                    for (const enemy of aliveOnTeam(1 - unit.team)) {
+                        // Shells are aimed where the enemy will be if it keeps walking.
+                        const start = startOf.get(enemy) as FieldPoint;
+                        const spot = flightTicks
+                            ? { x: f(enemy.pos_x + (enemy.pos_x - start.x) * flightTicks), y: f(enemy.pos_y + (enemy.pos_y - start.y) * flightTicks) }
+                            : { x: enemy.pos_x, y: enemy.pos_y };
+                        const gap = dist(unit, { pos_x: spot.x, pos_y: spot.y }) - unit.radius - (flightTicks ? 0 : enemy.radius);
+                        const rank = enemy.name === ordered ? -1 : gap;
+                        if (rank >= best || !usable(spot, gap)) continue;
+                        // Left to themselves, gunners do not drop shells on their own side. fire_at overrides that.
+                        if (radius > 0 && aliveOnTeam(unit.team).some(friend => dist(friend, { pos_x: spot.x, pos_y: spot.y }) - friend.radius <= radius)) continue;
+                        best = rank;
+                        at = spot;
+                        target = enemy;
+                    }
+                }
+                if (!at) return { timer, aimX: aim.x, aimY: aim.y };
+                const wanted = bearing(at);
+                const turned = traverse(weapon, aim, wanted, delta);
+                if (timer > 0 || turned !== wanted) return { timer, aimX: turned.x, aimY: turned.y };
+
+                const blast = { unit: unit.name, weapon: weapon.id, x: at.x, y: at.y, radius, edge: weapon.blastEdge ?? 0.25, damage: weapon.damage };
+                shots.push({ tick: tickCount, unit: unit.name, weapon: weapon.id, fromX: here.x, fromY: here.y, x: at.x, y: at.y, impactTick: tickCount + flightTicks });
+                if (flightTicks) {
+                    next.pending = [...(next.pending || []), { ...blast, fromX: here.x, fromY: here.y, startTick: tickCount, impactTick: tickCount + flightTicks }];
+                    if (told === at && next.fireOrders) {
+                        delete next.fireOrders[unit.name];
+                        commandReceipts.push({ tick: tickCount, unitId: unit.name, command: 'fire_at', kind: 'order_completed' });
+                    }
+                } else if (radius > 0) burst(blast);
+                else if (target && !target._dead) wound(unit.name, weapon.id, target, weapon.damage, guardAgainst(target, unit));
+                return { timer: weapon.cooldownSeconds, aimX: turned.x, aimY: turned.y };
+            });
+        });
     }
     if (combatMode === 'mechanics_v1') {
         // Anyone already dead is a defeated caster, so their lethal timers lift this tick.
@@ -1871,7 +2080,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             // Told to stand here (a held post, or `stop`) beats having merely paused to
             // strike, or the ranks behind an attacker would shove a held line back.
             const planted = order ? order.command === 'stop' : next.posts?.[unit.name]?.stance === 'hold';
-            const footing = planted ? 2 : moved ? 0 : 1;
+            const footing = unit.move_speed === 0 ? 3 : planted ? 2 : moved ? 0 : 1;
             if (moved) {
                 turnTo(unit, wantedX, wantedY);
                 placeOnGround(field, unit, wantedX, wantedY);
@@ -1977,6 +2186,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         events: {
             evaluations, decisions, attacks, heals, deaths, focusChanges, mechanicsReceipts, commandReceipts,
             ...(next.objects ? { objectHits } : {}),
+            ...(ctx.armed ? { shots, blasts } : {}),
         },
     };
 }
@@ -1994,6 +2204,8 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
     const mechanicsReceipts: Array<CombatEvent & { receipt: MechanicsReceipt }> = [];
     const commandReceipts: CommandReceipt[] = [];
     const objectHits: ObjectHitEvent[] = [];
+    const shots: ShotEvent[] = [];
+    const blasts: BlastEvent[] = [];
 
     while (state.tick <= ctx.timeoutTicks) {
         const terminal = combatTerminalOutcome(state, ctx);
@@ -2012,6 +2224,8 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
         mechanicsReceipts.push(...stepped.events.mechanicsReceipts);
         commandReceipts.push(...stepped.events.commandReceipts);
         objectHits.push(...(stepped.events.objectHits || []));
+        shots.push(...(stepped.events.shots || []));
+        blasts.push(...(stepped.events.blasts || []));
     }
 
     let outcome = state.outcome;
@@ -2040,6 +2254,7 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
         outcome
     };
     if (state.objects) output.objectHits = objectHits;
+    if (ctx.armed) { output.shots = shots; output.blasts = blasts; }
     if (ctx.combatMode === 'mechanics_v1') output.mechanicsReceipts = mechanicsReceipts;
     if (ctx.commandLog.events.length > 0) {
         output.commandReceipts = commandReceipts;

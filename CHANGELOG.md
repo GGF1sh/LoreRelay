@@ -32,13 +32,14 @@ Fights you play without waiting for the AI, techniques you make in words, and th
 - Making a Parlor talk into an adventure now saves everything or nothing. If a file cannot be saved, the adventure that was there is put back and the reason is shown. Before, it could say "done" with only some files changed.
 - An adventure made over another one no longer holds the story and records of the one it replaced.
 - Loading a scenario or a sample also saves everything or nothing. Before, a file that could not be saved left a mix of two adventures, and the GM's replies were refused until it was repaired.
-- A scenario with a world of its own no longer keeps the people, events, kit and map picture of the old world. Their files are put aside with `.bak` at the end.
+- A scenario with a world of its own no longer keeps the people, events, kit and map picture of the old world. Their files are put aside with `.bak` at the end. The record of old turns is put aside as well, so a recap no longer tells the old story as the new one's.
+- **Changing the GM in VS Code's own settings page while the GM is writing no longer loses the reply.** It arrives and is saved, and the new GM serves the next one. If the adventure's folder is changed instead, the reply is not saved, and the page says why and how to send again.
+- With the GM split into stages (`gmBridge.agentic`, off at first), fights in the conversation work with Grok (CLI) and the AI in VS Code, and what the GM reports about keepsakes, ties, places, news and the rest is no longer dropped. Replies there were always numbered as the first, which could replace an old reply and have the next refused.
 
 ### Good to know
 - Adventures from before keep their settings: fights stay as they were until you choose a way for them to go. Copy the adventure folder before you open it in a new version.
 - Fights in the conversation do not work with Ollama, KoboldCPP, OpenRouter, a command or copy and paste. The AI in VS Code cannot be asked for a single scene.
-- Replies have been checked only on Windows with Grok. A scene took about a minute to a minute and a half.
-- An option set in VS Code's own settings page, such as the GM, can still be changed while the GM is writing, and that reply is then lost.
+- Replies have been checked only on Windows with Grok. A scene took about a minute to a minute and a half. With the GM split into stages, a reply took about two and a half to four minutes.
 
 
 ## [2.1.0] - 2026-12-26

@@ -10,6 +10,7 @@
 import { BattlefieldV1 } from './combatBattlefieldCore';
 import { BRIDGE_TICK_RATE, FIGHT, member, scatter } from './combatBridgeDefenceScene';
 import { CommandInputLog } from './combatRtsCommandInputCore';
+import { SiegeGauge } from './combatSiegeCore';
 import { WeaponMount } from './combatWeaponsCore';
 import { BattleSpec } from './gambitCombatCore';
 
@@ -34,10 +35,14 @@ export const MUSOU_WEAPONS = {
     stomp: { id: 'stomp', damage: 55, range: 60, cooldownSeconds: 7, sweepDegrees: 360, windupSeconds: 1 },
 } satisfies Record<string, WeaponMount>;
 
+/** The small fry never strike: they crowd in, and this fills. */
+export const MUSOU_SIEGE: SiegeGauge = { reach: 34, loneSeconds: 2.5, drainSeconds: 1.5, relief: 0.05, damage: 30 };
+
 const CLOSE_IN = [{ cond: 'enemy_in_range', action: 'none' }, { cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
 /** Steps out of what is about to land, then fights: what the hero does with nobody at the controls. */
 const WARY = [
-    { cond: 'sweep_would_catch', param: 6, action: 'unleash_sweep' }, { cond: 'danger_here', action: 'leave_danger' }, ...FIGHT,
+    { cond: 'sweep_would_catch', param: 6, action: 'unleash_sweep' }, { cond: 'danger_here', action: 'leave_danger' },
+    { cond: 'siege_above', param: 0.6, action: 'break_away' }, ...FIGHT,
 ];
 
 type Foe = 'grunt' | 'captain' | 'pikeman' | 'bomber' | 'ogre';
@@ -63,7 +68,7 @@ function striking(base: ReturnType<typeof member>, attack: number, cooldown: num
 
 function foe(name: string, kind: Foe, x: number, y: number) {
     if (kind === 'grunt') {
-        return { ...striking(member(name, 'grunt', x, y), 5, 1.4), max_hp: 24, hp: 24, gambits: FIGHT };
+        return { ...member(name, 'grunt', x, y), max_hp: 24, hp: 24, attack_range: 6, gambits: CLOSE_IN, presses: true };
     }
     const heavy = HEAVIES[kind];
     return {
@@ -83,7 +88,7 @@ const WAVES: ReadonlyArray<{ atSecond: number; units: ReadonlyArray<readonly [Fo
 export function musouSpec(seed = 1, command?: CommandInputLog): BattleSpec {
     const allies = [{
         ...striking(member('hero', 'hero', 180, 330), 26, 0.4, 6), max_hp: 360, hp: 360, move_speed: 170, attack_range: 28,
-        gambits: WARY, lightFooted: true, weapons: [MUSOU_WEAPONS.whirl],
+        gambits: WARY, lightFooted: true, siege: MUSOU_SIEGE, weapons: [MUSOU_WEAPONS.whirl],
     }];
     const next = scatter(seed);
     const spawns: NonNullable<BattlefieldV1['spawns']> = [];

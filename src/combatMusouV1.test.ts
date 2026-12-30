@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { BattlefieldV1 } from './combatBattlefieldCore';
 import { musouSpec } from './combatMusouScene';
+import { stepSiege, validateSiegeGauge } from './combatSiegeCore';
 import { CommandInputEvent } from './combatRtsCommandInputCore';
 import { PendingBlast, touchesBlast, validateWeapons, wayOut, WeaponError, WeaponMount } from './combatWeaponsCore';
 import { BattleSpec, CombatState, createCombatState, createCombatStepContext, resolveCombat, stableCombatOutputBytes, stepCombat } from './gambitCombatCore';
@@ -120,6 +121,35 @@ test('the warning goes the moment its owner falls, but a shell in the air keeps 
     assert.equal(falls(brute(), 60), 0);
     const lob: WeaponMount = { id: 'lob', damage: 10, range: 200, cooldownSeconds: 9, flightSeconds: 2, blastRadius: 20, arcing: true };
     assert.equal(falls(unit('thrower', 250, 200, { weapons: [lob] }), 60), 1);
+});
+
+const GAUGE = { reach: 30, loneSeconds: 2, drainSeconds: 1, relief: 0.1, damage: 25 };
+const ringed = (count: number) => Array.from({ length: count }, (_, i) => unit(`p${i}`, 250 + [0, 30, 0, -30][i], 250 + [30, 0, -30, 0][i], { presses: true }));
+
+test('a crowd fills the gauge instead of striking: more foes, sooner, and one blow when full', () => {
+    const firstHit = (count: number) => {
+        const attacks = resolveCombat({ ...battle([unit('hero', 250, 250, { siege: GAUGE })], ringed(count)), field: { ...OPEN, timeLimitTicks: 200 } }).attacks.filter(a => a.target === 'hero');
+        assert.ok(attacks.every(a => a.weapon === 'siege' && a.damage === 25));
+        return attacks[0].tick;
+    };
+    assert.ok(Math.abs(firstHit(1) - 60) <= 1 && Math.abs(firstHit(2) - 30) <= 1 && Math.abs(firstHit(4) - 15) <= 1);
+});
+
+test('getting away drains the gauge, felling a foe eases it, the big sweep empties it', () => {
+    const half = run(battle([unit('hero', 250, 250, { siege: GAUGE })], ringed(1)), 30).units.hero._siege as number;
+    assert.ok(Math.abs(half - 0.5) < 0.02);
+    const away: Order = { command: 'steer', point: { x: 450, y: 450 }, tick: 31 };
+    assert.equal(run(battle([unit('hero', 250, 250, { siege: GAUGE, move_speed: 200, attack_range: 0 })], ringed(1), [away]), 80).units.hero._siege, 0);
+    assert.ok(stepSiege(GAUGE, 0.5, 3, 2, 1 / 30).filled < 0.5);
+    const sweep: Order = { command: 'fire_at', point: { x: 250, y: 240 }, tick: 30 };
+    assert.equal(run(battle([unit('hero', 250, 250, { siege: GAUGE, weapons: [WHIRL] })], ringed(1), [sweep]), 30).units.hero._siege, 0);
+    for (const bad of [{ loneSeconds: 0 }, { damage: Number.NaN }, { relief: 2 }]) assert.throws(() => validateSiegeGauge({ ...GAUGE, ...bad }, 'u'));
+});
+
+test('gambits read the gauge and break away in time', () => {
+    const wary = [{ cond: 'siege_above', param: 0.5, action: 'break_away' }];
+    const far = run(battle([unit('hero', 250, 250, { siege: GAUGE, move_speed: 120, lightFooted: true, gambits: wary })], ringed(2)), 200);
+    assert.equal(lost(far, 'hero'), 0);
 });
 
 test('weapon data that makes no sense is refused', () => {

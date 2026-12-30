@@ -13,8 +13,9 @@ import {
 } from './combatBattlefieldCore';
 import {
     Fan, PendingBlast, WeaponMount, WeaponState,
-    blastShare, restingWeapon, toCarrier, touchesBlast, toWorld, traverse, validateWeapons, wayOut, withinArc,
+    blastShare, directionAt, restingWeapon, toCarrier, touchesBlast, toWorld, traverse, validateWeapons, wayOut, withinArc,
 } from './combatWeaponsCore';
+import { SiegeGauge, stepSiege, validateSiegeGauge } from './combatSiegeCore';
 
 export type CombatMode = 'legacy_gambit' | 'mechanics_v1';
 
@@ -55,6 +56,12 @@ export interface CombatUnitState {
     weapons?: WeaponMount[];
     /** Only read when the battle has a `field`: enemies cannot body-block it while it moves. */
     lightFooted?: boolean;
+    /** Only read when the battle has a `field`: foes that `presses` fill this instead of striking. */
+    siege?: SiegeGauge;
+    /** One of a crowd: standing close to an enemy with a `siege` gauge is its whole attack. */
+    presses?: boolean;
+    /** How full the siege gauge is, 0 to 1. */
+    _siege?: number;
     /** One entry per weapon, replaced whole each tick. */
     _weapons?: WeaponState[];
 
@@ -443,6 +450,7 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
     for (const unit of [...(spec.initialState.units.allies || []), ...(spec.initialState.units.enemies || [])]) {
         if (typeof unit.radius !== 'number' || !Number.isFinite(unit.radius) || unit.radius <= 0) throw new BattlefieldError('INVALID_UNIT_RADIUS', String(unit.name));
         validateWeapons(unit.weapons, String(unit.name));
+        validateSiegeGauge(unit.siege, String(unit.name));
         if (!canStandAt(field, unit.radius, unit.pos_x, unit.pos_y)) throw new BattlefieldError('UNIT_OFF_GROUND', String(unit.name));
     }
     const { objective } = field;
@@ -1431,6 +1439,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     return e2 !== null && dist(u, units[e2]) < param;
                 }
                 case "nearest_enemy_exists": return findNearestEnemy() !== null;
+                case "siege_above": return (u._siege ?? 0) >= param;
                 case "danger_here": return dangerHere() !== null;
                 // `param` enemies or more would be caught by the big sweep right now.
                 case "sweep_would_catch": return sweepCatches() >= (rule.param ?? 1);
@@ -1961,6 +1970,24 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 if (!en) { setAction("待機"); return; }
                 setAction("接近", en);
                 moveToward(en);
+            } else if (action === "break_away") {
+                setAction("離脱");
+                if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
+                // Of sixteen ways, the one that ends farthest from the press as a whole and under no blow.
+                // Weighed by closeness, not counted, or it would circle the crowd's edge.
+                const stride = 70;
+                let best: FieldPoint | null = null;
+                let least = Infinity;
+                for (let turn = 0; turn < 16; turn++) {
+                    const way = directionAt(turn * 22.5);
+                    const at = { x: f(u.pos_x + way.x * stride), y: f(u.pos_y + way.y * stride) };
+                    if (field && !clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, at)) continue;
+                    const there = { ...u, pos_x: at.x, pos_y: at.y };
+                    const crowd = aliveOnTeam(enemyTeam).reduce((sum, eu) => sum + (eu.presses ? 1 / Math.max(1, dist(there, eu) ** 2) : 0), 0);
+                    const cost = crowd + ((next.pending || []).some(blast => threatens(blast, there)) ? 100 : 0);
+                    if (cost < least) { least = cost; best = at; }
+                }
+                if (best) moveTowardPoint(best.x, best.y);
             } else if (action === "unleash_sweep") {
                 setAction("大技");
                 // The weapon phase below swings it this very tick, the way the unit faces.
@@ -2105,6 +2132,22 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 return { timer: weapon.cooldownSeconds, aimX: turned.x, aimY: turned.y };
             });
         });
+    }
+    // ▸ Siege gauges, once everyone has moved and struck.
+    if (field) for (const unit of roster) {
+        if (!unit.siege || unit._dead) continue;
+        const gauge = unit.siege;
+        const close = (foe: CombatUnitState) => foe.presses === true && foe.team !== unit.team && dist(unit, foe) - unit.radius - foe.radius <= gauge.reach;
+        const pressing = roster.filter(foe => !foe._dead && close(foe));
+        const fallen = deaths.filter(death => death.unit !== undefined && units[death.unit] && close(units[death.unit])).length;
+        // Its own big sweep clears the air at once.
+        const swept = shots.some(shot => shot.unit === unit.name && unit.weapons?.some(weapon => weapon.id === shot.weapon && weapon.manual));
+        const siege = stepSiege(gauge, swept ? 0 : unit._siege ?? 0, swept ? 0 : pressing.length, fallen, delta);
+        unit._siege = siege.filled;
+        if (siege.strikes) {
+            const nearest = pressing.reduce((a, b) => (dist(unit, b) < dist(unit, a) ? b : a));
+            wound(nearest.name, 'siege', unit, gauge.damage, 1);
+        }
     }
     if (combatMode === 'mechanics_v1') {
         // Anyone already dead is a defeated caster, so their lethal timers lift this tick.

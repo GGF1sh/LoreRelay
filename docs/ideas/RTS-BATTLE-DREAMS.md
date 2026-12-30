@@ -122,6 +122,11 @@ Implementation status below was checked against `23760fe`. This note does not au
 > こうやって凸凹も有って射線とかもあるからねえガンパレ
 > まあRTSだと一時停止駆使しないと大変そうだけど
 
+攻撃の予告の見せ方について（試作を触って）:
+
+> 人間が紛らわしくないようにするには色分けが大事か
+> 爆弾だの投石だの魔法だのは
+
 これらをどう足すかは `docs/RTS_BATTLE_DESIGN.md` の6章。
 
 ### 試作 `gunbitrts` のメモ（2026-06-15）

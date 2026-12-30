@@ -60,8 +60,12 @@ export interface CombatUnitState {
     siege?: SiegeGauge;
     /** One of a crowd: standing close to an enemy with a `siege` gauge is its whole attack. */
     presses?: boolean;
+    /** The way it chose out of the warning it is dodging, kept until that one is over. */
+    _evade?: { unit: string; startTick: number; x: number; y: number };
     /** How full the siege gauge is, 0 to 1. */
     _siege?: number;
+    /** Breaking out of a crowd: goes on until the gauge is well down, so it does not turn back at the brink. */
+    _breaking?: boolean;
     /** One entry per weapon, replaced whole each tick. */
     _weapons?: WeaponState[];
 
@@ -1291,15 +1295,58 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const aliveEnemies = post ? aliveOnTeam(enemyTeam).filter(coveredByPost) : aliveOnTeam(enemyTeam);
         let returnToPost = false;
         let leavingDanger = false;
+        /** Warnings shown for at least the `param` seconds of its danger_here rule: gambits have reflexes too, not foresight. */
+        const noticed = (): PendingBlast[] => {
+            const delay = ((u.gambits || []).find((rule: { cond?: string }) => rule.cond === 'danger_here')?.param ?? 0) / delta;
+            return (next.pending || []).filter(blast => tickCount - blast.startTick >= delay);
+        };
         /** The shell that lands soonest among those about to hit this unit where it stands. */
         const dangerHere = (): PendingBlast | null => {
             let soonest: PendingBlast | null = null;
-            for (const blast of next.pending || []) {
+            for (const blast of noticed()) {
                 if (soonest && blast.impactTick >= soonest.impactTick) continue;
                 if (threatens(blast, u)) soonest = blast;
             }
             return soonest;
         };
+
+        const threatenedAt = (x: number, y: number): boolean => {
+            const there = { ...u, pos_x: x, pos_y: y };
+            return noticed().some(blast => threatens(blast, there));
+        };
+        /** The shortest way to ground that nothing shown is about to hit, not merely out of one circle into the next. */
+        const wayToSafety = (blast: PendingBlast): FieldPoint | null => {
+            const direct = wayOut(blast, { x: u.pos_x, y: u.pos_y }, u.radius);
+            const ways = [...(direct ? [direct] : []), ...Array.from({ length: 16 }, (_, turn) => directionAt(turn * 22.5))];
+            const swinger = blast.fan && blast.fan.degrees < 360 ? units[blast.unit] : undefined;
+            const inTime = u.move_speed * delta * Math.max(1, blast.impactTick - tickCount);
+            let best = direct;
+            let least = Infinity;
+            for (const way of ways) {
+                for (let far = 6; far <= 180; far += 6) {
+                    const x = f(u.pos_x + way.x * far);
+                    const y = f(u.pos_y + way.y * far);
+                    if (threatenedAt(x, y)) continue;
+                    if (field && !clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, { x, y })) break;
+                    // Past a swing's flank beats backing off, as long as it gets there in time.
+                    const cost = far + (far > inTime ? 1000 : 0) + (swinger ? 0.6 * dist(swinger, { pos_x: x, pos_y: y }) : 0);
+                    if (cost < least) { least = cost; best = way; }
+                    break;
+                }
+            }
+            return best;
+        };
+        /** Someone close by who is swinging, cannot turn any more, and is not swinging at everyone around. */
+        const opening = (): { blast: PendingBlast; foe: CombatUnitState } | null => {
+            let found: { blast: PendingBlast; foe: CombatUnitState } | null = null;
+            for (const blast of noticed()) {
+                const foe = units[blast.unit];
+                if (!blast.fan || blast.fan.degrees >= 360 || !foe || foe._dead || foe.team === u.team || dist(u, foe) > 180) continue;
+                if (!found || dist(u, foe) < dist(u, found.foe)) found = { blast, foe };
+            }
+            return found;
+        };
+
 
         /** Enemies a ready `manual` sweep would hit from here; 0 while it recovers. */
         const sweepCatches = (): number => {
@@ -1439,7 +1486,14 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     return e2 !== null && dist(u, units[e2]) < param;
                 }
                 case "nearest_enemy_exists": return findNearestEnemy() !== null;
-                case "siege_above": return (u._siege ?? 0) >= param;
+                case "opening": return opening() !== null;
+                case "siege_above": {
+                    const filled = u._siege ?? 0;
+                    const out = filled >= param || (u._breaking === true && filled >= param * 0.4);
+                    if (out) u._breaking = true;
+                    else delete u._breaking;
+                    return out;
+                }
                 case "danger_here": return dangerHere() !== null;
                 // `param` enemies or more would be caught by the big sweep right now.
                 case "sweep_would_catch": return sweepCatches() >= (rule.param ?? 1);
@@ -1970,6 +2024,34 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 if (!en) { setAction("待機"); return; }
                 setAction("接近", en);
                 moveToward(en);
+            } else if (action === "flank") {
+                const gap = opening();
+                if (!gap) { setAction("待機"); return; }
+                setAction("回り込み", gap.foe.name);
+                if (inReach(u, gap.foe)) { tryAttack(gap.foe.name); return; }
+                const near = nearestInReach();
+                if (near) tryAttack(near);
+                if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
+                // Of the ways that stay clear of every warning, the one that gets nearest to its back.
+                const { dirX, dirY } = gap.blast.fan as Fan;
+                const back = { pos_x: gap.foe.pos_x - dirX * gap.foe.radius, pos_y: gap.foe.pos_y - dirY * gap.foe.radius };
+                const stride = Math.min(24, Math.max(6, dist(u, back)));
+                let best: FieldPoint | null = null;
+                let least = dist(u, back);
+                for (let turn = 0; turn < 32; turn++) {
+                    const way = directionAt(turn * 11.25);
+                    const x = f(u.pos_x + way.x * stride);
+                    const y = f(u.pos_y + way.y * stride);
+                    const left = dist({ pos_x: x, pos_y: y }, back);
+                    if (left >= least || threatenedAt(x, y) || threatenedAt(f(u.pos_x + way.x * stride / 2), f(u.pos_y + way.y * stride / 2))) continue;
+                    if (field && !clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, { x, y })) continue;
+                    least = left;
+                    best = way;
+                }
+                if (best) {
+                    u.pos_x = f(u.pos_x + best.x * u.move_speed * move_delta);
+                    u.pos_y = f(u.pos_y + best.y * u.move_speed * move_delta);
+                }
             } else if (action === "break_away") {
                 setAction("離脱");
                 if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
@@ -1998,9 +2080,12 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 setAction("退避");
                 if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
                 // Dead centre has no nearest way out; any will do, so go back the way it faces from.
-                const away = wayOut(blast, { x: u.pos_x, y: u.pos_y }, u.radius) ?? toWorld({ x: u.face_x ?? 0, y: u.face_y ?? 1 }, { x: -1, y: 0 });
+                // One decision per warning: changing its mind halfway looks like dithering.
+                const kept = u._evade && u._evade.unit === blast.unit && u._evade.startTick === blast.startTick ? u._evade : null;
+                const away = kept ?? wayToSafety(blast) ?? toWorld({ x: u.face_x ?? 0, y: u.face_y ?? 1 }, { x: -1, y: 0 });
                 u.pos_x = f(u.pos_x + away.x * u.move_speed * move_delta);
                 u.pos_y = f(u.pos_y + away.y * u.move_speed * move_delta);
+                u._evade = { unit: blast.unit, startTick: blast.startTick, x: away.x, y: away.y };
                 leavingDanger = true;
             } else if (action === "assault_objective") {
                 const object = findObjectToBreak();
@@ -2056,6 +2141,13 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 lastEvals[u.name] = sig;
             }
             setAction("待機");
+        }
+        // Whoever minds warnings at all does not walk into one either.
+        if (next.pending?.length && !leavingDanger && (u.pos_x !== turnStart.pos_x || u.pos_y !== turnStart.pos_y)
+            && gambits.some((rule: { cond?: string }) => rule.cond === 'danger_here')
+            && threatenedAt(u.pos_x, u.pos_y) && !threatenedAt(turnStart.pos_x, turnStart.pos_y)) {
+            u.pos_x = turnStart.pos_x;
+            u.pos_y = turnStart.pos_y;
         }
         if (post) {
             if (returnToPost) moveTowardPoint(post.x, post.y);

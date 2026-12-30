@@ -152,6 +152,48 @@ test('gambits read the gauge and break away in time', () => {
     assert.equal(lost(far, 'hero'), 0);
 });
 
+test('gambits slip past the side of a wind-up and strike its owner from the flank, without dithering', () => {
+    const rules = [{ cond: 'danger_here', param: 0.3, action: 'leave_danger' }, { cond: 'opening', action: 'flank' }, { cond: 'always', action: 'attack_nearest' }];
+    const spec = battle([unit('hero', 210, 200, { move_speed: 170, lightFooted: true, gambits: rules })], [brute()]);
+    const ctx = createCombatStepContext(spec, spec.viewport);
+    let state = createCombatState(spec);
+    let turnedBack = 0;
+    let struck = 0;
+    let last = { x: 0, y: 0 };
+    while (state.tick < 60) {
+        const from = state.units.hero;
+        const swinging = !!state.pending?.length;
+        const result = stepCombat(state, ctx);
+        state = result.state;
+        const step = { x: state.units.hero.pos_x - from.pos_x, y: state.units.hero.pos_y - from.pos_y };
+        if (Math.hypot(step.x, step.y) > 1) {
+            if (step.x * last.x + step.y * last.y < 0) turnedBack++;
+            last = step;
+        }
+        if (swinging) struck += result.events.attacks.filter(hit => hit.unit === 'hero').length;
+    }
+    assert.equal(lost(state, 'hero'), 0);
+    assert.ok(state.units.hero.pos_x > 240, 'it closed in on the flank instead of backing off');
+    assert.ok(struck >= 1 && turnedBack <= 1, `${struck} blows, ${turnedBack} turns back`);
+});
+
+test('breaking away from a crowd goes on until the gauge is well down', () => {
+    const wary = [{ cond: 'siege_above', param: 0.5, action: 'break_away' }, { cond: 'always', action: 'attack_nearest' }];
+    const spec = battle([unit('hero', 250, 250, { siege: GAUGE, move_speed: 120, lightFooted: true, gambits: wary })], ringed(2));
+    const ctx = createCombatStepContext(spec, spec.viewport);
+    let state = createCombatState(spec);
+    let was = false;
+    let ended = 0;
+    while (state.tick < 200) {
+        const before = state.units.hero._siege ?? 0;
+        state = stepCombat(state, ctx).state;
+        const now = state.units.hero._breaking === true;
+        if (was && !now) { ended++; assert.ok(before < 0.2, `turned back at ${before}`); }
+        was = now;
+    }
+    assert.ok(ended >= 1);
+});
+
 test('weapon data that makes no sense is refused', () => {
     for (const bad of [{ sweepDegrees: 0 }, { windupSeconds: -1 }, { blastRadius: 5 }, { flightSeconds: 1, blastRadius: 5 }, { sweepDegrees: undefined }, { knockback: Number.NaN }]) {
         assert.throws(() => validateWeapons([{ ...CLEAVE, ...bad }], 'u'), WeaponError, JSON.stringify(bad));

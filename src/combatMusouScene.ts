@@ -41,7 +41,7 @@ export const MUSOU_SIEGE: SiegeGauge = { reach: 34, loneSeconds: 2.5, drainSecon
 const CLOSE_IN = [{ cond: 'enemy_in_range', action: 'none' }, { cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
 /** Steps out of what is about to land, then fights: what the hero does with nobody at the controls. */
 const WARY = [
-    { cond: 'sweep_would_catch', param: 6, action: 'unleash_sweep' }, { cond: 'danger_here', action: 'leave_danger' },
+    { cond: 'sweep_would_catch', param: 6, action: 'unleash_sweep' }, { cond: 'danger_here', param: 0.3, action: 'leave_danger' }, { cond: 'opening', action: 'flank' },
     { cond: 'siege_above', param: 0.6, action: 'break_away' }, ...FIGHT,
 ];
 

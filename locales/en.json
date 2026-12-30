@@ -2979,6 +2979,7 @@
   "webview.start.fail.folder": "No folder is open to keep the adventure in.",
   "webview.start.fail.blocked": "This adventure cannot go on right now. See the message in VS Code.",
   "webview.start.fail.changed": "Your adventure changed while the new one was being made, so nothing was replaced. Please try again.",
+  "webview.start.fail.moved": "The adventure folder changed while the reply was on its way, so the reply was not saved. Go back to the folder you were in, then send your words again.",
   "webview.start.fail.cannot": "This way does not work with the current GM. Choose \"Answer questions\" or \"Make it from a map\", or change the GM.",
   "webview.start.fail.unknown": "The reason is not known. Send it again, or check the connection.",
   "webview.start.fail.again": "Send it again",

@@ -66,22 +66,7 @@ const DEFAULT_OPTIONS: Record<string, string[]> = {
     en: ['Search the area', 'Proceed carefully', 'Try something else'],
 };
 
-export function nextVscodeLmTurnIdFromEntries(entries: unknown): string {
-    if (!Array.isArray(entries)) {
-        return 'turn-1';
-    }
-    let maxTurn = 0;
-    for (const entry of entries) {
-        if (!entry || typeof entry !== 'object') { continue; }
-        const id = (entry as { id?: unknown }).id;
-        if (typeof id !== 'string') { continue; }
-        const m = /^turn-(\d+)$/.exec(id);
-        if (m) {
-            maxTurn = Math.max(maxTurn, parseInt(m[1], 10));
-        }
-    }
-    return `turn-${maxTurn + 1}`;
-}
+export { nextVscodeLmTurnIdFromEntries } from './entryId';
 
 export interface DiceMarkerSubstitutionResult {
     text: string;

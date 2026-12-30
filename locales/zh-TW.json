@@ -2979,6 +2979,7 @@
   "webview.start.fail.folder": "還沒有開啟儲存冒險的資料夾。",
   "webview.start.fail.blocked": "現在無法繼續這個冒險。請查看 VS Code 的通知。",
   "webview.start.fail.changed": "製作期間目前的冒險發生了變化，因此沒有取代。請再試一次。",
+  "webview.start.fail.moved": "等待回覆期間，冒險的資料夾變了，因此沒有儲存這次回覆。請先換回原來的資料夾，再重新傳送。",
   "webview.start.fail.cannot": "目前的GM不能使用這種方式。請選擇「回答問題」或「從地圖建立」，或更換GM。",
   "webview.start.fail.unknown": "原因不明。請重新傳送，或檢查連線。",
   "webview.start.fail.again": "重新傳送",

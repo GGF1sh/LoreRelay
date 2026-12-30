@@ -794,6 +794,19 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
 
     const { isAlive, getAliveUnits, isBackline } = combatRosterHelpers(units, participantOrder);
 
+    // The scans below run for every unit against every other unit. Looking each
+    // one up by name (`units[name]`) dominated the whole tick once a battle grew
+    // past a few dozen units, so they walk these direct references instead.
+    // `units` entries are mutated in place during a tick, never replaced, and
+    // `team` never changes, so the references stay valid until the tick ends.
+    // Both keep participantOrder's order: every tie-break depends on it.
+    const roster: CombatUnitState[] = [];
+    for (const name of participantOrder) if (units[name]) roster.push(units[name]);
+    const rosterByTeam: Record<number, CombatUnitState[]> = {};
+    for (const unit of roster) (rosterByTeam[unit.team] || (rosterByTeam[unit.team] = [])).push(unit);
+    const aliveOnTeam = (team: number): CombatUnitState[] =>
+        (rosterByTeam[team] || []).filter(unit => !unit._dead && unit.hp > 0);
+
     function godotClamp(val: number, min: number, max: number): number {
         return Math.min(max, Math.max(min, val));
     }
@@ -841,25 +854,28 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const engagementRankFor = (attackerName: string, defenderName: string): number => {
         const defender = units[defenderName];
         if (!defender || defender._dead) return 1;
-        const engagers = participantOrder.filter(name => {
-            const attacker = units[name];
-            if (!attacker || attacker._dead || attacker.team === defender.team) return false;
-            if (dist(attacker, defender) > attacker.attack_range) return false;
-            let nearest: string | null = null;
-            let best = Infinity;
-            for (const other of participantOrder) {
-                const candidate = units[other];
-                if (!candidate || candidate._dead || candidate.team === attacker.team) continue;
+        let engaged = 0;
+        for (const attacker of roster) {
+            if (attacker._dead || attacker.team === defender.team) continue;
+            const reach = dist(attacker, defender);
+            if (reach > attacker.attack_range) continue;
+            // Engaging this defender means it is the attacker's nearest hostile, with
+            // ties going to whoever comes first in participantOrder. One closer (or
+            // equally close and earlier) candidate settles it, so stop looking there.
+            let nearest = reach < Infinity;
+            let beforeDefender = true;
+            for (const candidate of roster) {
+                if (!nearest) break;
+                if (candidate === defender) { beforeDefender = false; continue; }
+                if (candidate._dead || candidate.team === attacker.team) continue;
                 const d = dist(attacker, candidate);
-                if (d < best) {
-                    best = d;
-                    nearest = other;
-                }
+                if (beforeDefender ? d <= reach : d < reach) nearest = false;
             }
-            return nearest === defenderName;
-        });
-        const rank = engagers.indexOf(attackerName);
-        return rank < 0 ? engagers.length + 1 : rank + 1;
+            if (!nearest) continue;
+            engaged++;
+            if (attacker.name === attackerName) return engaged;
+        }
+        return engaged + 1;
     };
 
     // Evaluate gambits
@@ -876,43 +892,41 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const allyTeam = u.team;
         const enemyTeam = 1 - u.team;
 
-        const aliveAllies = getAliveUnits(allyTeam);
-        const aliveEnemies = getAliveUnits(enemyTeam);
+        const aliveAllies = aliveOnTeam(allyTeam);
+        const aliveEnemies = aliveOnTeam(enemyTeam);
 
         const findNearestEnemy = () => {
-            let nearest = null;
+            let nearest: string | null = null;
             let best = Infinity;
-            for (const en of aliveEnemies) {
-                const eu = units[en];
+            for (const eu of aliveEnemies) {
                 const d = dist(u, eu);
                 if (d < best) {
                     best = d;
-                    nearest = en;
+                    nearest = eu.name;
                 }
             }
             return nearest;
         };
 
         const findNearestEnemyTo = (x: number, y: number) => {
-            let nearest = null;
+            const from = { pos_x: x, pos_y: y };
+            let nearest: string | null = null;
             let best = Infinity;
-            for (const en of aliveEnemies) {
-                const eu = units[en];
-                const d = dist({pos_x: x, pos_y: y} as any, eu);
+            for (const eu of aliveEnemies) {
+                const d = dist(from, eu);
                 if (d < best) {
                     best = d;
-                    nearest = en;
+                    nearest = eu.name;
                 }
             }
             return nearest;
         };
 
         const findThreatenedBackline = (param: number) => {
-            let best = null;
+            let best: string | null = null;
             let best_threat = param;
-            for (const al of aliveAllies) {
-                if (al === u.name) continue;
-                const au = units[al];
+            for (const au of aliveAllies) {
+                if (au === u) continue;
                 if (!isBackline(au)) continue;
                 const eName = findNearestEnemyTo(au.pos_x, au.pos_y);
                 if (!eName) continue;
@@ -920,51 +934,48 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 const d = dist(au, eu);
                 if (d < best_threat) {
                     best_threat = d;
-                    best = al;
+                    best = au.name;
                 }
             }
             return best;
         };
 
         const findNearestHealer = () => {
-            let nearest = null;
+            let nearest: string | null = null;
             let best = Infinity;
-            for (const al of aliveAllies) {
-                if (al === u.name) continue;
-                const au = units[al];
+            for (const au of aliveAllies) {
+                if (au === u) continue;
                 if (au.heal_power <= 0) continue;
                 const d = dist(u, au);
                 if (d < best) {
                     best = d;
-                    nearest = al;
+                    nearest = au.name;
                 }
             }
             return nearest;
         };
 
         const findWoundedAlly = (threshold: number) => {
-            let target = null;
+            let target: string | null = null;
             let lowestRatio = threshold;
-            for (const al of aliveAllies) {
-                if (al === u.name) continue;
-                const au = units[al];
+            for (const au of aliveAllies) {
+                if (au === u) continue;
                 const ratio = au.hp / au.max_hp;
                 if (ratio < lowestRatio) {
                     lowestRatio = ratio;
-                    target = al;
+                    target = au.name;
                 }
             }
             return target;
         };
 
         const findWeakestEnemy = () => {
-            let weakest = null;
+            let weakest: string | null = null;
             let lowest = Infinity;
-            for (const en of aliveEnemies) {
-                const eu = units[en];
+            for (const eu of aliveEnemies) {
                 if (eu.hp < lowest) {
                     lowest = eu.hp;
-                    weakest = en;
+                    weakest = eu.name;
                 }
             }
             return weakest;

@@ -32,6 +32,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatLargeBattleParity.test.js'],
     },
     {
+        id: 'combat:battlefield',
+        description: 'Terrain, routes, body contact and front guards; bad ground is refused, results are repeatable',
+        files: ['combatBattlefieldCore.test.js', 'combatBattlefieldV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

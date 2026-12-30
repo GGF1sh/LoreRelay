@@ -301,6 +301,7 @@ export async function maybeInvokeAgenticBridge(
         playerAction,
         suggestedTurnId,
         diceLedger,
+        provider,
     });
     writeAgenticText(cwd, 'referee_prompt.md', refereePrompt);
     const refereePromptFile = writePromptFile(cwd, refereePrompt);
@@ -363,7 +364,8 @@ export async function maybeInvokeAgenticBridge(
             refereeRun.stdout,
             parseRefereeResultJson
         );
-        if (referee && !fs.existsSync(refereeResultPath)) {
+        // Also over the stage's own file: the Narrator may read this folder, and what does not belong to the Referee was dropped.
+        if (referee) {
             persistStageJson(refereeResultPath, referee);
         }
         if (!referee) {
@@ -389,6 +391,7 @@ export async function maybeInvokeAgenticBridge(
             basePrompt,
             playerAction,
             referee,
+            provider,
         });
         writeAgenticText(cwd, 'narrator_prompt.md', narratorPrompt);
         const narratorPromptFile = writePromptFile(cwd, narratorPrompt);

@@ -127,8 +127,9 @@
     if (failure.detail) line(failure.detail, 'turn-failed-detail');
     const buttons = document.createElement('div');
     buttons.className = 'start-buttons';
-    const again = failure.kind !== 'saved' && (restored || window.gmLastSend);
-    const fix = failure.kind === 'folder' ? 'folder' : ['saved', 'busy', 'blocked'].includes(failure.kind) ? '' : 'gm';
+    // The words belong to the adventure before: no button sends them into the one that is open now.
+    const again = !['saved', 'moved'].includes(failure.kind) && (restored || window.gmLastSend);
+    const fix = failure.kind === 'folder' ? 'folder' : ['saved', 'busy', 'blocked', 'moved'].includes(failure.kind) ? '' : 'gm';
     const fixFirst = ['unset', 'login', 'limit', 'start', 'model', 'folder'].includes(failure.kind);
     const parts = [];
     if (again) parts.push(button('fail.again', resend, !fixFirst));
@@ -141,7 +142,7 @@
   function failed(reason) {
     seen = lastReply()?.id;
     storyEnd = endOfStory();
-    const known = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked'];
+    const known = ['unset', 'login', 'limit', 'start', 'model', 'timeout', 'reply', 'saved', 'busy', 'folder', 'blocked', 'moved'];
     failure = { kind: known.includes(reason?.kind) ? reason.kind : 'unknown', detail: reason?.detail || '' };
     restored = Boolean(window.gmPendingInput) && freeInput?.value === window.gmPendingInput.text;
     drawFailure();

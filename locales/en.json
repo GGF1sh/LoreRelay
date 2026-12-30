@@ -2403,7 +2403,7 @@
   "webview.techniques.moves.fell": "{name} is down. ",
   "webview.techniques.moves.held": "{name} cannot act. ",
   "webview.techniques.moves.slowed": "{name} is slowed. ",
-  "webview.techniques.moves.hit": "{name} was hit back. ",
+  "webview.techniques.moves.hit": "{name}: hit in return. ",
   "webview.techniques.grades.great": "A splendid success. ",
   "webview.techniques.grades.good": "It worked. ",
   "webview.techniques.grades.partly": "It half worked. ",

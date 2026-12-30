@@ -9,7 +9,7 @@
 
 ## [Unreleased]
 
-## [2.2.0] - 2026-12-28
+## [2.2.0] - 2026-12-31
 
 Fights you play without waiting for the AI, techniques you make in words, and three ways for fights to go. Adventures and settings from 2.1.0 are read as they are.
 

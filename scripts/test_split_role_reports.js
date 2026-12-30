@@ -81,6 +81,15 @@ for (const [text, by] of [['context', 'grok'], [context, 'ollama']]) assert.does
 // The one-stage instructions of VS Code's AI ask for memories, whatever the context says.
 const lm = a.buildNarratorPrompt({ basePrompt: 'context', playerAction: 'look', provider: 'vscode-lm', referee: { turnId: 'turn-2' } });
 assert.match(lm, /asks for "narrativeMemoryProposals", "narrativeKnowledgeProposals", add it yourself/);
+// A fight for the battle screen is asked for in its own words, and story only asks for no fight at all.
+const { buildStoryCombatPromptInstruction } = out('combatEncounterTurnOpsCore.js');
+assert.match(ask(buildStoryCombatPromptInstruction())[0], /asks for "encounterOps", add it/);
+const rulesText = fs.readFileSync(path.join(root, 'src/gmPromptBuilder.ts'), 'utf8').match(/'(STORY ONLY: .*)'\);/)[1];
+assert.match(rulesText, /no turn_result\.fight/);
+for (const text of ask(rulesText)) assert.doesNotMatch(text, /\[Fights\]|\[Story reports\]|\[More reports\]/);
+assert.ok(ask(`${rulesText}\nAdd turn_result.keepsake {}.`)[1].includes('asks for "keepsake", add it'));
+// What the first stage left in its file is replaced by what was taken from it.
+assert.match(fs.readFileSync(path.join(root, 'src/agenticGmRunner.ts'), 'utf8').replace(/\r/g, ''), /if \(referee\) \{\n\s*persistStageJson\(refereeResultPath, referee\);/);
 // The second stage hears no more of the first than before.
 assert.ok(!ask(context, 'grok', split({ ...story, keepsake: { name: 'DRAFT-SECRET' }, narrativeKnowledgeProposals: [{ content: 'DRAFT-SECRET' }] }).referee)[1].includes('DRAFT-SECRET'));
 

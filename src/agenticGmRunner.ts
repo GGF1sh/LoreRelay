@@ -364,7 +364,8 @@ export async function maybeInvokeAgenticBridge(
             refereeRun.stdout,
             parseRefereeResultJson
         );
-        if (referee && !fs.existsSync(refereeResultPath)) {
+        // Also over the stage's own file: the Narrator may read this folder, and what does not belong to the Referee was dropped.
+        if (referee) {
             persistStageJson(refereeResultPath, referee);
         }
         if (!referee) {

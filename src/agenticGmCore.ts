@@ -153,8 +153,9 @@ Required JSON shape:
 const reportsStory = (provider?: AgenticGmProvider): boolean => provider === 'grok' || provider === 'vscode-lm';
 /** The context asks for a report, or tells how a turn of a fight has been decided. */
 const hasFight = (input: { basePrompt: string; provider?: AgenticGmProvider }): boolean =>
-    reportsStory(input.provider) && /^\[Fights\]$|^\[Fight, turn \d+\]$|turn_result\.(?:fight|technique)\b/m.test(input.basePrompt);
-const askedFor = <K extends ReportKey>(keys: readonly K[], context: string): K[] => keys.filter(key => new RegExp(`(?:turn_result\\.|output )${key}\\b`).test(context));
+    reportsStory(input.provider) && /^\[Fights\]$|^\[Fight, turn \d+\]$|(?<!no )turn_result\.(?:fight|technique)\b/m.test(input.basePrompt);
+/** The settings may also say to report none of a kind. */
+const askedFor = <K extends ReportKey>(keys: readonly K[], context: string): K[] => keys.filter(key => new RegExp(`(?:(?<!no )turn_result\\.|output |emit \`)${key}\\b`).test(context));
 const quoted = (keys: readonly string[]): string => keys.map(key => `"${key}"`).join(', ');
 
 /** The message being answered comes last, so the number follows the last reply, as with a GM that works in one stage. */

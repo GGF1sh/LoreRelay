@@ -2121,6 +2121,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             }
         }
     }
+    // A swing ends with whoever was winding it up, warning and all. A shell already in the air still lands.
+    if (next.pending?.some(blast => blast.fan && units[blast.unit]?._dead)) {
+        next.pending = next.pending.filter(blast => !blast.fan || !units[blast.unit]?._dead);
+    }
     if (field) {
         // Units acted as if the ground were open. Hold each to what it can cross,
         // then push bodies apart. The dead no longer take up room.

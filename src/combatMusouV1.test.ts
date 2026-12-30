@@ -103,6 +103,25 @@ test('a sweep dies with its owner, and a save in mid wind-up resumes', () => {
     assert.deepEqual(JSON.parse(JSON.stringify(run(spec, 90, saved))), JSON.parse(JSON.stringify(run(spec, 90))));
 });
 
+test('the warning goes the moment its owner falls, but a shell in the air keeps its mark', () => {
+    const killer = (range: number) => unit('hero', 250, 250, { attack: 5000, attack_range: range, attack_cooldown: 0.5, gambits: [{ cond: 'enemy_in_range', action: 'attack_nearest' }] });
+    const falls = (enemy: Unit, range: number) => {
+        const spec = battle([killer(range)], [{ ...enemy, max_hp: 6000, hp: 6000 }, unit('z', 20, 20)]);
+        const ctx = createCombatStepContext(spec, spec.viewport);
+        let state = createCombatState(spec);
+        while (!state.units[enemy.name]._dead && state.tick < 60) {
+            const before = state.pending?.length ?? 0;
+            state = stepCombat(state, ctx).state;
+            if (state.units[enemy.name]._dead) assert.equal(before, 1, 'it fell while its attack was shown');
+        }
+        assert.ok(state.units[enemy.name]._dead);
+        return state.pending?.length ?? 0;
+    };
+    assert.equal(falls(brute(), 60), 0);
+    const lob: WeaponMount = { id: 'lob', damage: 10, range: 200, cooldownSeconds: 9, flightSeconds: 2, blastRadius: 20, arcing: true };
+    assert.equal(falls(unit('thrower', 250, 200, { weapons: [lob] }), 60), 1);
+});
+
 test('weapon data that makes no sense is refused', () => {
     for (const bad of [{ sweepDegrees: 0 }, { windupSeconds: -1 }, { blastRadius: 5 }, { flightSeconds: 1, blastRadius: 5 }, { sweepDegrees: undefined }, { knockback: Number.NaN }]) {
         assert.throws(() => validateWeapons([{ ...CLEAVE, ...bad }], 'u'), WeaponError, JSON.stringify(bad));

@@ -17790,7 +17790,7 @@
       "name": "resolveCombat",
       "kind": "function",
       "sourcePath": "src/gambitCombatCore.ts",
-      "line": 2250,
+      "line": 2254,
       "signature": "export function resolveCombat(spec: BattleSpec): CombatExpectedOutput",
       "public": "exported",
       "boundary": "pure-core",

@@ -80,6 +80,20 @@ test('at a post gambits keep fighting, but only within its leash', () => {
     assert.ok(run(battle([unit('a', 250, 300)], [mid], [stance('a', 'chase')]), 400).attacks.length > 3, 'chasing reaches further');
 });
 
+test('a holder off to one side still gets to an enemy its post covers', () => {
+    // Straight ahead of the unit lies outside the leash; the post itself can reach.
+    for (const value of ['hold', 'chase'] as const) {
+        const far = BATTLEFIELD_TUNING.postLeash[value] + 18;
+        const spec = battle([unit('a', 250, 300)], [dummy('b', 250, 300 - far)], [post('a', 250, 300), stance('a', value)]);
+        const ctx = createCombatStepContext(spec, spec.viewport);
+        let state = run(spec, 3).state;
+        state = { ...state, units: { ...state.units, a: { ...state.units.a, pos_x: 250 - BATTLEFIELD_TUNING.postLeash[value] + 3 } } };
+        let hits = 0;
+        while (state.tick < 400) { const stepped = stepCombat(state, ctx); state = stepped.state; hits += stepped.events.attacks.length; }
+        assert.ok(hits > 3, value);
+    }
+});
+
 test('a holder goes home after an errand, and gives the post up when sent away', () => {
     const foe = () => unit('b', 250, 60, { move_speed: 0, max_hp: 10, hp: 10 });
     const other = dummy('z', 40, 40);
@@ -171,6 +185,8 @@ test('goals, objects and waves that make no sense are refused when the battle is
     refused({ objective: { type: 'defend', objectId: 'gate' } }, 'INVALID_FIELD_OBJECTIVE');
     refused({ objective: { type: 'slay', unitId: 'a' } }, 'INVALID_FIELD_OBJECTIVE');
     refused({ objective: { type: 'hold', untilTick: 0 } }, 'INVALID_FIELD_OBJECTIVE');
+    refused({ objective: { type: 'hold', untilTick: 900 }, timeLimitTicks: 600 }, 'INVALID_FIELD_OBJECTIVE');
+    refused({ spawns: [{ atTick: 900, units: ['b'] }], timeLimitTicks: 600 }, 'INVALID_FIELD_SPAWN');
     refused({ objects: [GATE, GATE] }, 'INVALID_FIELD_OBJECT');
     refused({ objects: [{ ...GATE, kind: 'volcano' }] }, 'INVALID_FIELD_OBJECT');
     refused({ objects: [{ ...GATE, x: 480 }] }, 'INVALID_FIELD_OBJECT');

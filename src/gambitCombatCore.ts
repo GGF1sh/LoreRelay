@@ -383,6 +383,9 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
         if (!canStandAt(field, unit.radius, unit.pos_x, unit.pos_y)) throw new BattlefieldError('UNIT_OFF_GROUND', String(unit.name));
     }
     const { objective } = field;
+    const limit = field.timeLimitTicks ?? COMBAT_TIMEOUT_TICKS;
+    if (objective.type === 'hold' && objective.untilTick > limit) throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', 'hold outlasts the time limit');
+    if (field.spawns.some(spawn => spawn.atTick > limit)) throw new BattlefieldError('INVALID_FIELD_SPAWN', 'after the time limit');
     if (objective.type === 'slay' && !(spec.initialState.units.enemies || []).some(unit => unit.name === objective.unitId)) {
         throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', `no enemy ${objective.unitId}`);
     }
@@ -1105,15 +1108,26 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const post = orders[unitName] ? undefined : next.posts?.[unitName];
         const postAt = { pos_x: post?.x ?? 0, pos_y: post?.y ?? 0 };
         const leash = post ? BATTLEFIELD_TUNING.postLeash[post.stance] : Infinity;
-        /** Where this unit would stop to strike someone straight ahead. */
+        // One step short of the leash, so that a full step towards a target never breaks it.
+        const roam = leash - f(u.move_speed * move_delta);
+        // A little inside its reach, so that rounding cannot leave it a hair too far to strike.
+        const closeIn = (eu: CombatUnitState) => reachOf(u, eu) - 1;
+        /**
+         * Where a posted unit goes to strike someone: straight ahead until in reach, or, if
+         * that lies too far from the post, the spot within its bounds nearest to them.
+         */
         const strikingPoint = (eu: CombatUnitState): FieldPoint => {
             const d = dist(u, eu);
-            const share = d > 0 ? Math.max(0, d - reachOf(u, eu)) / d : 0;
-            return { x: f(u.pos_x + (eu.pos_x - u.pos_x) * share), y: f(u.pos_y + (eu.pos_y - u.pos_y) * share) };
+            const share = d > 0 ? Math.max(0, d - closeIn(eu)) / d : 0;
+            const ahead = { x: f(u.pos_x + (eu.pos_x - u.pos_x) * share), y: f(u.pos_y + (eu.pos_y - u.pos_y) * share) };
+            if (dist(postAt, { pos_x: ahead.x, pos_y: ahead.y }) <= roam) return ahead;
+            const fromPost = dist(postAt, eu);
+            const out = fromPost > 0 ? Math.min(1, roam / fromPost) : 0;
+            return { x: f(postAt.pos_x + (eu.pos_x - postAt.pos_x) * out), y: f(postAt.pos_y + (eu.pos_y - postAt.pos_y) * out) };
         };
         const coveredByPost = (eu: CombatUnitState): boolean => {
             if (inReach(u, eu)) return true;
-            if (dist(postAt, eu) > leash + reachOf(u, eu)) return false;
+            if (dist(postAt, eu) > roam + closeIn(eu)) return false;
             return !field || post?.stance === 'chase' || clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, strikingPoint(eu));
         };
         const aliveEnemies = post ? aliveOnTeam(enemyTeam).filter(coveredByPost) : aliveOnTeam(enemyTeam);
@@ -1334,9 +1348,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             const tu = units[targetName];
             if (!tu) return;
             if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
-            if (post?.stance === 'hold' && tu.team !== u.team) {
+            if (post && tu.team !== u.team) {
                 const at = strikingPoint(tu);
-                moveTowardPoint(at.x, at.y);
+                if (dist(u, { pos_x: at.x, pos_y: at.y }) <= f(u.move_speed * move_delta)) { u.pos_x = at.x; u.pos_y = at.y; }
+                else moveTowardPoint(at.x, at.y);
                 return;
             }
             if (field) { moveTowardPoint(tu.pos_x, tu.pos_y); return; }

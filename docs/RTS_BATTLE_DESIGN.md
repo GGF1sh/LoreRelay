@@ -4,7 +4,7 @@ Date: 2026-12-31 JST
 Status: 設計案（実装の承認ではない）
 調査した版: main `d1a6741`（2.2.0）
 もとの構想: `docs/ideas/RTS-BATTLE-DREAMS.md`、試作 `gunbitrts` の `USER_IDEAS.md` と `DESIGN_QUESTIONS.md`
-触れる試作: https://claude.ai/artifact/AphPYNiFbbc2r4UXLyNki9 （ソースは `rts-battle/bridge-demo/`。使い捨てで、本体には入れない）
+触れる試作: ブラウザーで動く「橋の防衛」。使い捨てなので、このリポジトリには入れていない
 
 ## 1. 結論
 

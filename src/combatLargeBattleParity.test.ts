@@ -81,3 +81,17 @@ for (const [seed, perSide, mode, commands, expected] of PINNED) {
         assert.equal(result.hash, expected);
     });
 }
+
+test('a guard walks to an ally whose attacker stands on the very same spot', () => {
+    const unit = (name: string, role: string, x: number) => ({
+        name, role, max_hp: 500, hp: 500, attack: 5, defense: 0, heal_power: 0, move_speed: 60,
+        attack_range: 20, attack_cooldown: 1, radius: 8, pos_x: x, pos_y: 100,
+    });
+    const spec = {
+        activePreset: 'stacked', deltaSeconds: 1 / 30, viewport: { width: 900, height: 800 }, participantOrder: ['guard', 'archer', 'enemy'],
+        initialState: { units: { allies: [unit('guard', 'Frontline', 100), unit('archer', 'Shooter', 300)], enemies: [unit('enemy', 'Raider', 300)] } },
+    } as unknown as BattleSpec;
+    const { state } = stepCombat(createCombatState(spec), createCombatStepContext(spec, spec.viewport));
+    assert.ok(state.units.guard.pos_x > 100, `moved to ${state.units.guard.pos_x}`);
+    assert.equal(state.units.guard.pos_y, 100);
+});

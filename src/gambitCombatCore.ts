@@ -1332,8 +1332,13 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 const my = f(guard_y - u.pos_y);
                 const md = f(Math.sqrt(f(f(mx * mx) + f(my * my))));
                 if (md > 2.0) {
-                    u.pos_x = f(u.pos_x + (dx / d) * u.move_speed * move_delta);
-                    u.pos_y = f(u.pos_y + (dy / d) * u.move_speed * move_delta);
+                    // An enemy standing exactly on the ally gives no ally-to-threat
+                    // direction (0 / 0), which used to make the guard's position NaN
+                    // for the rest of the battle. Walk to the ally instead.
+                    const stepX = d > 0 ? dx / d : mx / md;
+                    const stepY = d > 0 ? dy / d : my / md;
+                    u.pos_x = f(u.pos_x + stepX * u.move_speed * move_delta);
+                    u.pos_y = f(u.pos_y + stepY * u.move_speed * move_delta);
                 }
                 clampToBattlefield(u);
             } else if (action === "retreat") {

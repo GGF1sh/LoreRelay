@@ -91,7 +91,7 @@ const chat = async during => { noted = undefined; const end = out.runConnectedGm
     let r = run(start, 'I step in his way.', 'turn-2', { fight: foes, technique: { name: 'Lamp Flash' } }, 'The guard draws his blade.', 'grok', { fight: foes });
     assert.equal(r.state.narrativeFight?.fights.length, 1, 'the fight begins once, though both stages spoke of it');
     assert.equal(r.merged.technique.name, 'Lamp Flash');
-    assert.match(r.prompts[1], /yourself, as "fight"/); assert.match(r.prompts[0], /Narrator reports/);
+    assert.match(r.prompts[1], /asks for "fight", "technique", add it yourself/); assert.match(r.prompts[0], /Leave out "fight", "technique": the Narrator reports/);
     r.state.entries.push(line('u2', 'user', 'I strike him.'));
     r = run(r.state, 'I strike him.', 'turn-3', { fight: { act: 'harm' } }, 'Steel rings.');
     const fight = r.state.narrativeFight.fights[0];

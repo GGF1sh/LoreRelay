@@ -5,7 +5,7 @@
     const STYLES = ['techniques', 'stats', 'story'], STATS = ['power', 'speed', 'guard', 'heart'], ORDINARY = 3, MAX = 5, TOTAL = 12, FREE_MAX = 10;
     const S = (key, args) => T(['webview', 'stats', key].join('.'), args), ordinary = () => Object.fromEntries(STATS.map(k => [k, ORDINARY]));
     const choosers = ['start-style', 'quickstart-style'].map(el).filter(Boolean);
-    let style = STYLES[0], touched = false, stats = ordinary(), limitsOff = false;
+    let style = STYLES[0], touched = false, stats = ordinary(), statsSet = false, limitsOff = false;
     const words = (tag, key) => { const e = document.createElement(tag); e.textContent = L(key); e.dataset.i18n = `webview.playStyle.${key}`; return e; };
     /** The four stats with a button on either side. `change` gets the new ones; `off` says why they stay as they are, if they do. */
     function statRows(box, values, change, off) {
@@ -30,7 +30,7 @@
     const statBoxes = [];
     const show = () => {
         for (const input of choosers.flatMap(box => [...box.querySelectorAll('input')])) input.checked = input.value === style;
-        for (const box of statBoxes) { box.hidden = style !== 'stats'; if (!box.hidden) statRows(box, stats, (next) => { stats = next; touched = true; show(); }); }
+        for (const box of statBoxes) { box.hidden = style !== 'stats'; if (!box.hidden) statRows(box, stats, (next) => { stats = next; statsSet = touched = true; show(); }); }
     };
     for (const box of choosers) {
         box.append(words('legend', 'title'), ...STYLES.map(value => {
@@ -43,12 +43,13 @@
         const own = document.createElement('div'); own.id = box.id + '-stats'; own.className = 'stat-box'; box.append(own); statBoxes.push(own);
     }
     show();
-    const reset = () => { style = STYLES[0]; touched = false; stats = ordinary(); show(); };
+    const reset = () => { style = STYLES[0]; touched = false; stats = ordinary(); statsSet = false; show(); };
     window.LoreRelayPlayStyle = {
         chosen: () => style, reset,
         stats: () => style === 'stats' ? { ...stats } : undefined,
-        /** An adventure begins with what is chosen here. `shown`: the choice was on screen, so it counts for a new adventure even if left as it was. */
-        begin(shown) { vscode.postMessage({ type: 'newAdventurePlayStyle', style, shown: shown === true, touched, ...(style === 'stats' ? { stats: { ...stats } } : {}) }); reset(); },
+        /** An adventure begins with what is chosen here. `shown`: the choice was on screen, so it counts for a new adventure even if left as it was.
+         *  Stats nobody set are not sent: a story under way keeps its own. */
+        begin(shown) { vscode.postMessage({ type: 'newAdventurePlayStyle', style, shown: shown === true, touched, ...(style === 'stats' && statsSet ? { stats: { ...stats } } : {}) }); reset(); },
     };
 
     // ── The stats of this adventure, beside its techniques ──
@@ -77,7 +78,7 @@
         if (data?.type === 'gameRules' && data.rules) {
             played = data.rules.playStyle;
             const lifted = data.rules.techniqueLimitsOff === true;
-            if (lifted !== limitsOff) { limitsOff = lifted; if (!lifted && (STATS.some(k => stats[k] > MAX) || STATS.reduce((n, k) => n + stats[k], 0) > TOTAL)) stats = ordinary(); show(); }
+            if (lifted !== limitsOff) { limitsOff = lifted; if (!lifted && (STATS.some(k => stats[k] > MAX) || STATS.reduce((n, k) => n + stats[k], 0) > TOTAL)) { stats = ordinary(); statsSet = false; } show(); }
             if (data.playStyle?.stats && !saving) saved = data.playStyle.stats;
             drawOwn();
         }

@@ -71,9 +71,10 @@ function begin({ adventure }) {
     if (adventure) {
         put('game_state.json', { schemaVersion: 2, stateRevision: 7, status: {}, options: [], entries: old, narrativeTechniques: { version: 1, items: [] }, summary: '前のあらすじ' });
         put('game_history.json', old);
-        put('game_rules.json', { playStyle: 'techniques', talkFights: true });
+        put('game_rules.json', { playStyle: 'techniques', talkFights: true, enableCampaignKit: true, campaignKitId: 'classic_fantasy_guild', narrativeLength: 'long' });
         for (const name of ['scenario.json', 'world_forge.json', 'campaign_kit.json', 'discoveries.json', 'npc_registry.json', 'world_state.json', 'vehicle_state.json']) put(name, { old: name });
-        put('world_map.layout.png', 'old picture');
+        put('world_map.layout.png', 'old picture'); put('world_map.png', 'old map');
+        put('state_journal.ndjson', '{"turnId":"turn-1","narration":"前の返事"}\n'); put('state_journal.ndjson.bak', 'older turns');
         put('scenario_assets/bgm.json', { old: true }); put('scenario_assets/bgm/mine.ogg', 'my music');
         put('characters/party.json', ['friend']); put('characters/friend.json', { id: 'friend', name: '友', description: '', personality: '', controlledBy: 'ai' });
         fs.writeFileSync(p('characters/active_character.txt'), 'friend');
@@ -101,7 +102,7 @@ const unchanged = before => { free(); assert.deepEqual(all(), before, 'every fil
 (async () => {
     const written = ['game_history.json', 'game_state.json', 'characters/rin.json', 'characters/active_character.txt', 'characters/party.json', 'scenario.json', 'world_forge.json', 'campaign_kit.json', 'discoveries.json',
         'world_map.layout.png', 'game_rules.json', 'scenario_assets/bgm.json', 'scenario_assets/bgm/night/a.ogg', 'scenario_assets/sfx.json', 'scenario_assets/sfx/a.ogg'];
-    for (const adventure of [true, false]) for (const file of [...written, ...(adventure ? ['npc_registry.json.bak'] : [])]) await check(`${file} held, ${adventure ? 'over an adventure' : 'in an empty folder'}`, async () => {
+    for (const adventure of [true, false]) for (const file of [...written, ...(adventure ? ['npc_registry.json.bak', 'state_journal.ndjson.bak'] : [])]) await check(`${file} held, ${adventure ? 'over an adventure' : 'in an empty folder'}`, async () => {
         begin({ adventure });
         const before = all();
         held(file);
@@ -172,7 +173,10 @@ const unchanged = before => { free(); assert.deepEqual(all(), before, 'every fil
         assert.deepEqual(settings, [['bgm.manifestPath', p('scenario_assets/bgm.json')], ['sfx.manifestPath', p('scenario_assets/sfx.json')]]);
         assert.equal(fs.readFileSync(p('characters/active_character.txt'), 'utf8'), 'rin');
         for (const name of ['keep.txt', 'lorebook.json', 'parlor_session.mina.json']) assert.equal(all()[name], before[name], name);
+        assert.equal(fs.existsSync(p('state_journal.ndjson')), false, 'the turns of the old story are not told as the new one');
         if (adventure) {
+            assert.match(fs.readFileSync(p('state_journal.ndjson.bak'), 'utf8'), /前の返事/);
+            assert.equal(fs.existsSync(p('world_map.png')), false, 'the old map is not shown for the new world');
             assert.deepEqual(read('characters/party.json'), ['friend', 'rin']);
             assert.equal(all()[path.join('scenario_assets', 'bgm', 'mine.ogg')], 'my music');
             for (const name of ['npc_registry.json', 'world_state.json', 'vehicle_state.json']) assert.deepEqual([fs.existsSync(p(name)), read(`${name}.bak`).old], [false, name], 'the old world is put aside');
@@ -186,7 +190,10 @@ const unchanged = before => { free(); assert.deepEqual(all(), before, 'every fil
         await loadPack(land);
         for (const name of ['npc_registry.json', 'world_state.json', 'vehicle_state.json', 'discoveries.json', 'campaign_kit.json']) assert.deepEqual([fs.existsSync(p(name)), read(`${name}.bak`).old], [false, name], name);
         assert.deepEqual([fs.existsSync(p('world_map.layout.png')), fs.readFileSync(p('world_map.layout.png.bak'), 'utf8')], [false, 'old picture']);
-        assert.equal(read('game_rules.json').playStyle, 'techniques');
+        assert.deepEqual([fs.existsSync(p('world_map.png')), fs.readFileSync(p('world_map.png.bak'), 'utf8')], [false, 'old map']);
+        const now = read('game_rules.json');
+        assert.equal(now.playStyle, 'techniques');
+        assert.deepEqual([now.enableCampaignKit, now.campaignKitId, now.narrativeLength], [true, '', 'long'], 'the old kit does not come back by its name, and the settings stay');
     });
 
     await check('a reply is still being written for the old story', async () => {

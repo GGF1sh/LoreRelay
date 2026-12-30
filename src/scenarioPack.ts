@@ -359,7 +359,7 @@ export async function loadScenarioPackFromDir(dir: string, opts?: { firstSession
     const brings = (name: string) => packFiles.some(file => file.name === name);
     // A world of its own: the old one's records, kit and map picture are no part of it. Without one, the world that is here stays, with everything in it.
     const past = !own && brings('world_forge.json')
-        ? [...CHECKPOINT_MUTABLE_LEDGER_FILES, 'campaign_kit.json', 'world_map.layout.png'].filter(name => !brings(name))
+        ? [...CHECKPOINT_MUTABLE_LEDGER_FILES, 'campaign_kit.json', 'world_map.layout.png', 'world_map.png'].filter(name => !brings(name))
         : [];
     const stillAllowed = () => {
         if (!isModCanonicalAuthorizationCurrent(modAuthorization)) { throw new Error('MOD activation authorization changed during scenario activation'); }
@@ -395,7 +395,8 @@ export async function loadScenarioPackFromDir(dir: string, opts?: { firstSession
             at('game_rules.json');
             clearGameRulesCache();
             if ((!brings('game_rules.json') || (opts?.firstSessionHint && loadGameRules().playStyle === 'unset'))
-                && !saveGameRules(newAdventureRules('techniques'))) {
+                // The old world's kit would come back by its name; without one, a kit goes by the new world.
+                && !saveGameRules({ ...newAdventureRules('techniques'), ...(past.includes('campaign_kit.json') ? { campaignKitId: '' } : {}) })) {
                 throw new Error('not saved');
             }
             for (const { name, from } of assets) {

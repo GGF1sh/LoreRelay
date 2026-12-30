@@ -2979,6 +2979,7 @@
   "webview.start.fail.folder": "冒険を保存するフォルダーを、まだ開いていません。",
   "webview.start.fail.blocked": "今はこの冒険を進められません。VS Codeの知らせを確かめてください。",
   "webview.start.fail.changed": "作っているあいだに今の冒険が変わったので、置きかえませんでした。もう一度試してください。",
+  "webview.start.fail.moved": "返事を待つあいだに冒険のフォルダーが変わったので、返事は保存していません。元のフォルダーに戻してから、もう一度送ってください。",
   "webview.start.fail.cannot": "今のGMでは、この作り方は使えません。「質問に答える」か「地図から作る」を選ぶか、GMを変えてください。",
   "webview.start.fail.unknown": "理由は分かりませんでした。もう一度送るか、接続を確かめてください。",
   "webview.start.fail.again": "もう一度送る",

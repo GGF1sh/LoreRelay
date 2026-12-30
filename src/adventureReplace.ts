@@ -17,7 +17,9 @@ import { clearWorldStateCache } from './worldState';
 import { isGameStateWriteCircuitOpen } from './workspaceStateQueue';
 
 /** What every new adventure replaces, whatever else it brings. */
-const STORY_FILES = ['game_history.json', 'game_state.json', 'game_state.invalid.latest.json', 'turn_result.json'];
+/** The record of every turn, which the GM's recap and the pacing are drawn from. */
+const JOURNAL = 'state_journal.ndjson';
+const STORY_FILES = ['game_history.json', 'game_state.json', 'game_state.invalid.latest.json', 'turn_result.json', JOURNAL];
 
 export type ReplaceProblem = { kind: 'reply' | 'voyage' | 'mods' | 'paused' | 'window' } | { kind: 'copy' | 'file'; file: string };
 export type ReplaceResult = { ok: true } | { ok: false; problem: ReplaceProblem; /** Where the old files are, when they could not be put back. */ rescue?: string };
@@ -80,6 +82,10 @@ function replaceNow(workspace: string, next: NewAdventure): ReplaceResult {
             // A new adventure: nothing of the one it replaces may be merged into it.
             const committed = commitGameState(next.gameState, { createBackup: true, mergeProfile: 'replace', navigationPublication: 'campaign-reset', runtimeAcceptedTurnWitnessMode: 'clear' });
             if (!committed.ok) throw new Error(committed.reason.join('; '));
+            // The turns of the old story are no part of the new one.
+            at(JOURNAL);
+            const journal = path.join(workspace, JOURNAL);
+            if (fs.existsSync(journal)) fs.renameSync(journal, `${journal}.bak`);
             // Its turns are counted from one again; under the old count the first reply would be taken for a second answer to an old turn.
             at('accepted_turn_scope.json');
             rebindAcceptedTurnCampaignInstance(workspace);

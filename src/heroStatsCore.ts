@@ -29,3 +29,10 @@ export function statsInPlay(saved: HeroStats | undefined, limitsOff: boolean): H
     while (HERO_STATS.reduce((n, k) => n + values[k], 0) > STAT_LIMITS.total) values[HERO_STATS.reduce((a, b) => values[b] > values[a] ? b : a)]--;
     return values;
 }
+
+/** The page shows and sends what fits the limits. A stat it left alone keeps its saved value, as long as all four still come out as sent. */
+export function keepLiftedStats(saved: HeroStats | undefined, sent: HeroStatValues): HeroStatValues {
+    const before = readStatValues(saved?.base), shown = statsInPlay(saved, false);
+    const kept = Object.fromEntries(HERO_STATS.map(k => [k, sent[k] === shown[k] ? before[k] : sent[k]])) as HeroStatValues, fits = statsInPlay({ base: kept }, false);
+    return HERO_STATS.every(k => fits[k] === sent[k]) ? kept : sent;
+}

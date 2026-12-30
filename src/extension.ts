@@ -1,7 +1,7 @@
 import { handleWaterNavigation } from './waterNavigationHost';
 import { asChosenPlayStyle, newAdventureRules, shownPlayStyle } from './gameRulesCore';
 import { statsInPlay } from './heroStatsCore';
-import { beginWithPlayStyle, heroStatsHeld, playStyleHeld, type PlayStyleChoice } from './playStyleHost';
+import { beginWithPlayStyle, heroStatsHeld, heroStatsToSave, playStyleHeld, type PlayStyleChoice } from './playStyleHost';
 import { losesTheReply, onReplyWait, replyWaiting, whenReplyIsIn } from './replyWait';
 import { clearVehicleStateCache } from './vehicleState';
 import * as vscode from 'vscode';
@@ -2496,7 +2496,7 @@ async function handleUpdateGameRules(raw: unknown): Promise<void> {
     if (!raw || typeof raw !== 'object') return;
     const { playStyle, heroStats, ...others } = raw as Partial<GameRules>;
     const held = playStyle !== undefined && playStyleHeld(playStyle, battleRunning()), statsHeld = heroStats !== undefined && heroStatsHeld(heroStats);
-    saveGameRules({ ...others, ...(playStyle === undefined || held ? {} : { playStyle }), ...(heroStats === undefined || statsHeld ? {} : { heroStats }) });
+    saveGameRules({ ...others, ...(playStyle === undefined || held ? {} : { playStyle }), ...(heroStats === undefined || statsHeld ? {} : { heroStats: heroStatsToSave(heroStats) }) });
     if (held) refusePlayStyle();
     if (statsHeld) refuseHeroStats();
     clearCampaignKitCache();

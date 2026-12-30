@@ -2,6 +2,7 @@
 
 import { buildStatePatchFromDiff } from './statePatch';
 import { attachTurnResultPromptReceipt } from './promptReceiptCore';
+import { takeStoryReports } from './turnReportsCore';
 import { parseEncounterTurnOps } from './combatEncounterTurnOpsCore';
 import { parseTradeOps } from './commerceCore';
 import { parseReputationOps } from './factionReputationCore';
@@ -66,22 +67,7 @@ const DEFAULT_OPTIONS: Record<string, string[]> = {
     en: ['Search the area', 'Proceed carefully', 'Try something else'],
 };
 
-export function nextVscodeLmTurnIdFromEntries(entries: unknown): string {
-    if (!Array.isArray(entries)) {
-        return 'turn-1';
-    }
-    let maxTurn = 0;
-    for (const entry of entries) {
-        if (!entry || typeof entry !== 'object') { continue; }
-        const id = (entry as { id?: unknown }).id;
-        if (typeof id !== 'string') { continue; }
-        const m = /^turn-(\d+)$/.exec(id);
-        if (m) {
-            maxTurn = Math.max(maxTurn, parseInt(m[1], 10));
-        }
-    }
-    return `turn-${maxTurn + 1}`;
-}
+export { nextVscodeLmTurnIdFromEntries } from './entryId';
 
 export interface DiceMarkerSubstitutionResult {
     text: string;
@@ -272,23 +258,6 @@ export function buildVscodeLmTurnResult(params: {
         if (resolved.length) { turnResult.resolvedQuests = [...new Set(resolved)]; }
     }
 
-    const proposals = params.llmJson?.turn_result?.narrativeMemoryProposals ?? params.llmJson?.narrativeMemoryProposals;
-    if (Array.isArray(proposals)) turnResult.narrativeMemoryProposals = proposals.slice(0, 8);
-    const knowledgeProposals = params.llmJson?.turn_result?.narrativeKnowledgeProposals ?? params.llmJson?.narrativeKnowledgeProposals;
-    if (Array.isArray(knowledgeProposals)) turnResult.narrativeKnowledgeProposals = knowledgeProposals.slice(0, 8);
-    const initiative = params.llmJson?.turn_result?.initiative ?? params.llmJson?.initiative;
-    if (initiative && typeof initiative === 'object') turnResult.initiative = initiative;
-    const area = params.llmJson?.turn_result?.area ?? params.llmJson?.area;
-    if (typeof area === 'string') turnResult.area = area;
-    const news = params.llmJson?.turn_result?.news ?? params.llmJson?.news;
-    if (news && typeof news === 'object') turnResult.news = news;
-    const keepsake = params.llmJson?.turn_result?.keepsake ?? params.llmJson?.keepsake;
-    if (keepsake && typeof keepsake === 'object') turnResult.keepsake = keepsake;
-    const ties = params.llmJson?.turn_result?.ties ?? params.llmJson?.ties;
-    if (Array.isArray(ties)) turnResult.ties = ties;
-    const fight = params.llmJson?.turn_result?.fight ?? params.llmJson?.fight;
-    if (fight && typeof fight === 'object') turnResult.fight = fight;
-    const technique = params.llmJson?.turn_result?.technique ?? params.llmJson?.technique;
-    if (technique && typeof technique === 'object') turnResult.technique = technique;
+    Object.assign(turnResult, takeStoryReports(params.llmJson));
     return attachTurnResultPromptReceipt(turnResult, params.promptReceipt);
 }

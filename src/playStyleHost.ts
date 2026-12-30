@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import { getGameRulesPath, loadGameRules, saveGameRules } from './gameRules';
 import { newAdventureRules, shownPlayStyle, type ChosenPlayStyle, type GameRules } from './gameRulesCore';
-import { statsInPlay } from './heroStatsCore';
+import { keepLiftedStats, readHeroStats, statsInPlay } from './heroStatsCore';
 import { getGameEntryHistory } from './gameStateSync';
 import { fightAtHandNow } from './techniquesHost';
 import { getWorkspacePath } from './workspacePaths';
@@ -16,6 +16,12 @@ export function playStyleHeld(next: unknown, battleRunning: boolean): boolean {
 export function heroStatsHeld(next: GameRules['heroStats']): boolean {
     const { heroStats, techniqueLimitsOff } = loadGameRules(), now = (s: GameRules['heroStats']) => JSON.stringify(statsInPlay(s, techniqueLimitsOff === true));
     return now(next) !== now(heroStats) && fightAtHandNow();
+}
+
+/** The stats as they are to be saved: what was set beyond the limits is kept while the limits are on. */
+export function heroStatsToSave(next: GameRules['heroStats']): GameRules['heroStats'] {
+    const { heroStats, techniqueLimitsOff } = loadGameRules(), read = readHeroStats(next);
+    return read && techniqueLimitsOff !== true ? { base: keepLiftedStats(heroStats, read.base) } : next;
 }
 
 /** Rules written before there was a choice: that adventure goes on as it did until its player chooses. */
@@ -38,6 +44,9 @@ export function beginWithPlayStyle(style: ChosenPlayStyle, { shown, touched, sta
     if (playStyleHeld(style, battleRunning)) return false;
     const { heroStats, ...rules } = newAdventureRules(style, stats);
     // The protagonist of a story under way keeps the stats, unless new ones were just set.
-    saveGameRules(underWay && style !== 'stats' ? rules : { ...rules, heroStats });
+    if (!underWay) saveGameRules({ ...rules, heroStats });
+    else if (style !== 'stats' || stats === undefined) saveGameRules(rules);
+    else if (heroStatsHeld(heroStats)) return false;
+    else saveGameRules({ ...rules, heroStats: heroStatsToSave(heroStats) });
     return true;
 }

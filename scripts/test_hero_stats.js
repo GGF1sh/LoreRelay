@@ -119,6 +119,13 @@ const depth = turns => turns.reduce((n, t) => n + 11 - t.after.foes[0], 0) / N, 
     assert.deepEqual(C.newAdventureRules('stats', S(5, 1)).heroStats, { base: S(5, 1) });
     assert.deepEqual(C.newAdventureRules('techniques', S(5, 1)).heroStats, { base: S() }, 'a new protagonist does not take over the last one\'s');
 }
+// ── Said only when it told ──
+{
+    const felt = (size, item) => Array.from({ length: 200 }, (_, i) => turn(go(begin('d' + i, S(7), [item], [{ name: '小物', size }], { limitsOff: true }), { technique: item.name, by: 'player' })))
+        .filter(x => x.grade === 'good' && x.felt?.includes('power+')).length;
+    assert.equal(felt('weak', tech('一閃', { size: 'large' })), 0, 'it would have gone down anyway');
+    assert(felt('boss', tech('一閃', { size: 'large' })) > 20);
+}
 // ── The host ──
 {
     const G = require(path.join(out, 'gameRules.js')), host = require(path.join(out, 'playStyleHost.js')), sync = require(path.join(out, 'gameStateSync.js')), { fightContext } = require(path.join(out, 'talkFightHost.js'));
@@ -140,6 +147,21 @@ const depth = turns => turns.reduce((n, t) => n + 11 - t.after.foes[0], 0) / N, 
     assert.deepEqual([G.loadGameRules().playStyle, G.loadGameRules().heroStats], ['story', { base: S(5, 1) }]);
     host.beginWithPlayStyle('stats', { shown: true, touched: true, stats: S(2, 4) }, false);
     assert.deepEqual(G.loadGameRules().heroStats, { base: S(2, 4) });
+    host.beginWithPlayStyle('stats', { shown: true, touched: true }, false);
+    assert.deepEqual(G.loadGameRules().heroStats, { base: S(2, 4) }, 'the way alone was picked');
+    put('game_state.json', s);
+    assert.equal(host.beginWithPlayStyle('stats', { shown: true, touched: true, stats: S(1, 5) }, false), false, 'not in a fight, from the start screen either');
+    assert.deepEqual(G.loadGameRules().heroStats, { base: S(2, 4) });
+    // What was set beyond the limits stays saved while they are on.
+    rules({ playStyle: 'stats', heroStats: { base: S(10, 1, 1, 1) } });
+    assert.deepEqual(host.heroStatsToSave({ base: S(5, 2, 1, 1) }), { base: S(10, 2, 1, 1) });
+    assert.deepEqual(host.heroStatsToSave({ base: S(4, 1, 1, 1) }), { base: S(4, 1, 1, 1) }, 'unless it is the one changed');
+    rules({ playStyle: 'stats', techniqueLimitsOff: true, heroStats: { base: S(10, 1, 1, 1) } });
+    assert.deepEqual(host.heroStatsToSave({ base: S(5, 2, 1, 1) }), { base: S(5, 2, 1, 1) });
+    for (let i = 0; i < 4000; i++) {
+        const r = () => 1 + Math.floor(Math.random() * 10), saved = { base: S(r(), r(), r(), r()) }, sent = H.statsInPlay({ base: S(r(), r(), r(), r()) }, false);
+        assert.deepEqual(H.statsInPlay({ base: H.keepLiftedStats(saved, sent) }, false), sent, 'the four come out as they were sent');
+    }
     sync.setGameEntryHistory([]); put('game_state.json', { entries: [] });
     host.beginWithPlayStyle('techniques', { shown: true, touched: false }, false);
     assert.deepEqual([G.loadGameRules().playStyle, G.loadGameRules().heroStats], ['techniques', { base: S() }]);
@@ -171,6 +193,9 @@ const depth = turns => turns.reduce((n, t) => n + 11 - t.after.foes[0], 0) / N, 
     assert.equal(box.hidden, false);
     const at = k => { const i = ['power', 'speed', 'guard', 'heart'].indexOf(k); return [steps(box)[i * 2], steps(box)[i * 2 + 1]]; };
     assert.equal(at('power')[1].disabled, true, 'twelve are spent already');
+    page.LoreRelayPlayStyle.begin(true);
+    assert.deepEqual(posts.pop(), { type: 'newAdventurePlayStyle', style: 'stats', shown: true, touched: true }, 'stats nobody set are not sent');
+    radio('stats').on.change();
     at('heart')[0].on.click(); at('heart')[0].on.click(); at('power')[1].on.click(); at('power')[1].on.click();
     assert.deepEqual({ ...page.LoreRelayPlayStyle.stats() }, S(5, 3, 3, 1));
     assert.deepEqual([at('power')[1].disabled, at('heart')[0].disabled], [true, true]);

@@ -101,7 +101,7 @@ describe('RTS command input — rejections', () => {
     });
 
     test('INVALID_SCHEMA_VERSION: anything but an exact match', () => {
-        for (const bad of ['combat-command-input-v2', 'COMBAT-COMMAND-INPUT-V1', '', undefined, 1]) {
+        for (const bad of ['combat-command-input-v3', 'COMBAT-COMMAND-INPUT-V1', '', undefined, 1]) {
             rejects(log([], { schemaVersion: bad }), 'INVALID_SCHEMA_VERSION');
         }
     });

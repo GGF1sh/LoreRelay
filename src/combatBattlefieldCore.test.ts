@@ -11,7 +11,7 @@ function riverField(bridge = true): BattlefieldV1 {
         cells: Array.from({ length: 24 }, (_, row) => row < 10 || row > 13 ? '.'.repeat(24) : `${'~'.repeat(9)}${(bridge ? '.' : '~').repeat(6)}${'~'.repeat(9)}`),
     };
 }
-const body = (x: number, y: number, radius = 8, team = 0): ContactBody => ({ pos_x: x, pos_y: y, radius, team, braced: false, travelling: false });
+const body = (x: number, y: number, radius = 8, team = 0): ContactBody => ({ pos_x: x, pos_y: y, radius, team, footing: 0, travelling: false });
 
 test('malformed ground is refused, never replaced by open ground', () => {
     const good = riverField();
@@ -65,7 +65,7 @@ test('a point that cannot be walked to becomes the nearest one that can', () => 
 
 test('a held line does not give way to a crowd, but does to something much heavier', () => {
     const field = compileBattlefield({ version: 1, cell: 10, cells: Array(24).fill('.'.repeat(24)) });
-    const holder = { ...body(120, 120, 10, 0), braced: true };
+    const holder = { ...body(120, 120, 10, 0), footing: 1 as const };
     const crowd = Array.from({ length: 12 }, (_, i) => body(112 + (i % 3) * 8, 104 - Math.floor(i / 3) * 5, 7, 1));
     for (let i = 0; i < 60; i++) { for (const c of crowd) c.pos_y += 1; separateBodies(field, [holder, ...crowd]); }
     assert.deepEqual([holder.pos_x, holder.pos_y], [120, 120]);

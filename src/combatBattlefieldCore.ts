@@ -1,7 +1,7 @@
 /**
- * Terrain, routes and body contact for the continuous-space combat core.
+ * Terrain, routes, body contact and battle goals for the continuous-space combat core.
  *
- * Stage 1b of docs/RTS_BATTLE_DESIGN.md. Everything here is opt-in: a BattleSpec
+ * Stages 1b and 1c of docs/RTS_BATTLE_DESIGN.md. Everything here is opt-in: a BattleSpec
  * without `field` never reaches this module and plays out exactly as before.
  *
  * Pure: no clock, randomness, DOM, filesystem or vscode. Only + - * / and sqrt
@@ -19,15 +19,23 @@ export const BATTLEFIELD_TUNING = {
     frontArcCos: 0.5,
     /** A unit standing its ground is moved only by an enemy at least this many times heavier. */
     shoveMassRatio: 4,
-    /** Bodies in contact can always strike: melee reach is at least edge to edge plus this. */
+    /** Bodies in contact can always strike: no reach is shorter than this gap between edges. */
     contactReach: 4,
     /** Attackers outside the target's front ignore engagement slots, so being surrounded hurts. */
     flankersIgnoreSlots: true,
     /** Units sent to one point stop behind the ones already there, within this many own radii. */
     crowdArrivalRadii: 6,
+    /** How far a unit may stray from its post: holding it, or chasing from it. */
+    postLeash: { hold: 34, chase: 190 },
+    /** A unit this close to its post counts as standing on it. */
+    postSlack: 3,
 } as const;
 
 export const MAX_FIELD_CELLS_PER_SIDE = 128;
+export const MAX_FIELD_OBJECTS = 64;
+export const MAX_FIELD_SPAWNS = 64;
+/** Ten minutes at 30 ticks per second. */
+export const MAX_FIELD_TIME_LIMIT_TICKS = 18_000;
 const MAX_CACHED_ROUTES = 256;
 const CONTACT_PASSES = 2;
 
@@ -38,7 +46,41 @@ export interface BattlefieldV1 {
     cell: number;
     /** Rows from north (y = 0) to south, all of equal length. */
     cells: string[];
+    /**
+     * Things of the allies' (team 0) that enemies can break. An object takes no room
+     * by itself: draw the ground under it as `#` when it should stop walkers.
+     */
+    objects?: FieldObject[];
+    /** Units that join later. They stay in `initialState`, whose position is where they appear. */
+    spawns?: FieldSpawn[];
+    /** What decides the battle, from the allies' side. Absent means `annihilate`. */
+    objective?: FieldObjective;
+    /** Overrides the usual limit after which the battle is a draw. */
+    timeLimitTicks?: number;
 }
+
+export interface FieldObject {
+    id: string;
+    kind: 'gate';
+    /** Centre, and half of each side. */
+    x: number;
+    y: number;
+    hw: number;
+    hh: number;
+    hp: number;
+}
+
+export interface FieldSpawn { atTick: number; units: string[]; }
+
+/** In every kind the allies lose when they are all down, and nobody wins while enemies are still to come. */
+export type FieldObjective =
+    | { type: 'annihilate' }
+    /** Lost when the object breaks, won when every enemy is down. */
+    | { type: 'defend'; objectId: string }
+    /** Won as soon as this enemy is down. */
+    | { type: 'slay'; unitId: string }
+    /** Won by still standing at this tick, or by putting every enemy down earlier. */
+    | { type: 'hold'; untilTick: number };
 
 export interface FieldPoint { x: number; y: number; }
 
@@ -59,6 +101,10 @@ export interface CompiledBattlefield {
     readonly width: number;
     readonly height: number;
     readonly blocked: Uint8Array;
+    readonly objects: readonly FieldObject[];
+    readonly spawns: readonly FieldSpawn[];
+    readonly objective: FieldObjective;
+    readonly timeLimitTicks?: number;
     /** Derived data only. The same query gives the same answer whether or not it is cached. */
     readonly grounds: Map<number, Ground>;
     readonly routes: Map<string, Int32Array>;
@@ -80,10 +126,56 @@ const NEIGHBOURS: ReadonlyArray<readonly [number, number, number]> = [
     [-1, -1, DIAGONAL], [1, -1, DIAGONAL], [-1, 1, DIAGONAL], [1, 1, DIAGONAL],
 ];
 
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 128;
+const isTick = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_FIELD_TIME_LIMIT_TICKS;
+
+function compileObjects(raw: unknown, width: number, height: number): FieldObject[] {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.length > MAX_FIELD_OBJECTS) throw new BattlefieldError('INVALID_FIELD_OBJECTS', 'list');
+    const seen = new Set<string>();
+    return raw.map((entry: unknown, index) => {
+        const bad = (what: string) => new BattlefieldError('INVALID_FIELD_OBJECT', `objects[${index}] ${what}`);
+        if (!isObject(entry)) throw bad('must be an object');
+        const { id, kind, x, y, hw, hh, hp } = entry as unknown as FieldObject;
+        if (!isId(id) || seen.has(id)) throw bad('id');
+        if (kind !== 'gate') throw bad('kind');
+        if (![x, y, hw, hh, hp].every(Number.isFinite) || hw <= 0 || hh <= 0 || hp <= 0) throw bad('numbers');
+        if (x - hw < 0 || y - hh < 0 || x + hw > width || y + hh > height) throw bad('lies outside the field');
+        seen.add(id);
+        return { id, kind, x, y, hw, hh, hp };
+    });
+}
+
+function compileSpawns(raw: unknown): FieldSpawn[] {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.length > MAX_FIELD_SPAWNS) throw new BattlefieldError('INVALID_FIELD_SPAWNS', 'list');
+    const seen = new Set<string>();
+    return raw.map((entry: unknown, index) => {
+        const { atTick, units } = (isObject(entry) ? entry : {}) as Partial<FieldSpawn>;
+        if (!isTick(atTick) || !Array.isArray(units) || units.length === 0) throw new BattlefieldError('INVALID_FIELD_SPAWN', `spawns[${index}]`);
+        for (const name of units) {
+            if (!isId(name) || seen.has(name)) throw new BattlefieldError('INVALID_FIELD_SPAWN', `spawns[${index}] unit`);
+            seen.add(name);
+        }
+        return { atTick, units: [...units] };
+    });
+}
+
+function compileObjective(raw: unknown, objects: readonly FieldObject[]): FieldObjective {
+    if (raw === undefined) return { type: 'annihilate' };
+    const goal = (isObject(raw) ? raw : {}) as Record<string, unknown>;
+    if (goal.type === 'annihilate') return { type: 'annihilate' };
+    if (goal.type === 'defend' && objects.some(object => object.id === goal.objectId)) return { type: 'defend', objectId: goal.objectId as string };
+    if (goal.type === 'slay' && isId(goal.unitId)) return { type: 'slay', unitId: goal.unitId };
+    if (goal.type === 'hold' && isTick(goal.untilTick)) return { type: 'hold', untilTick: goal.untilTick };
+    throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', String(goal.type));
+}
+
 /** Throws rather than falling back: a battle on the wrong ground is a different battle. */
 export function compileBattlefield(raw: unknown): CompiledBattlefield {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new BattlefieldError('INVALID_FIELD', 'field must be an object');
-    const { version, cell, cells } = raw as Partial<BattlefieldV1>;
+    const { version, cell, cells, objects: rawObjects, spawns, objective, timeLimitTicks } = raw as Partial<BattlefieldV1>;
     if (version !== BATTLEFIELD_VERSION) throw new BattlefieldError('INVALID_FIELD_VERSION', String(version));
     if (typeof cell !== 'number' || !Number.isFinite(cell) || cell < 1 || cell > 1000) throw new BattlefieldError('INVALID_FIELD_CELL', String(cell));
     if (!Array.isArray(cells) || cells.length === 0 || cells.length > MAX_FIELD_CELLS_PER_SIDE) throw new BattlefieldError('INVALID_FIELD_SIZE', 'rows');
@@ -100,7 +192,17 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
             if (code !== '.') blocked[row * cols + col] = 1;
         }
     }
-    return { cols, rows, cell, width: cols * cell, height: rows * cell, blocked, grounds: new Map(), routes: new Map() };
+    if (timeLimitTicks !== undefined && !isTick(timeLimitTicks)) throw new BattlefieldError('INVALID_FIELD_TIME_LIMIT', String(timeLimitTicks));
+    const width = cols * cell;
+    const height = rows * cell;
+    const objects = compileObjects(rawObjects, width, height);
+    return {
+        cols, rows, cell, width, height, blocked, objects,
+        spawns: compileSpawns(spawns),
+        objective: compileObjective(objective, objects),
+        ...(timeLimitTicks !== undefined ? { timeLimitTicks } : {}),
+        grounds: new Map(), routes: new Map(),
+    };
 }
 
 function cellAt(field: CompiledBattlefield, x: number, y: number): number {
@@ -224,7 +326,8 @@ function routeTo(field: CompiledBattlefield, radius: number, goal: number): Int3
     return cost;
 }
 
-function clearWalk(field: CompiledBattlefield, radius: number, from: FieldPoint, to: FieldPoint): boolean {
+/** Can a body of this size walk straight from one point to the other? */
+export function clearWalk(field: CompiledBattlefield, radius: number, from: FieldPoint, to: FieldPoint): boolean {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const steps = Math.ceil(Math.sqrt(dx * dx + dy * dy) / (field.cell / 4));
@@ -261,8 +364,11 @@ export function placeOnGround(field: CompiledBattlefield, body: FieldBody, x: nu
 }
 
 export interface ContactBody extends FieldBody {
-    /** Did not walk this tick, so it holds its place against anyone not much heavier. */
-    braced: boolean;
+    /**
+     * How firmly it stands: 0 walking, 1 paused, 2 told to stand here. The firmer of two
+     * enemies keeps its place unless the other is much heavier.
+     */
+    footing: 0 | 1 | 2;
     /** Walking under a move order: friends let it through instead of blocking it. */
     travelling: boolean;
 }
@@ -274,7 +380,7 @@ export interface ContactBody extends FieldBody {
 export function separateBodies(field: CompiledBattlefield, bodies: readonly ContactBody[]): void {
     const mass = (body: ContactBody) => body.radius * body.radius;
     const holds = (body: ContactBody, against: ContactBody) =>
-        body.braced && body.team !== against.team && mass(against) < mass(body) * BATTLEFIELD_TUNING.shoveMassRatio;
+        body.team !== against.team && body.footing > against.footing && mass(against) < mass(body) * BATTLEFIELD_TUNING.shoveMassRatio;
     for (let pass = 0; pass <= CONTACT_PASSES; pass++) {
         const last = pass === CONTACT_PASSES;
         for (let i = 0; i < bodies.length; i++) {
@@ -304,6 +410,14 @@ export function separateBodies(field: CompiledBattlefield, bodies: readonly Cont
             }
         }
     }
+}
+
+/** The point of an object's edge (or inside) nearest to `from`. */
+export function nearestPointOn(object: FieldObject, from: FieldPoint): FieldPoint {
+    return {
+        x: Math.min(object.x + object.hw, Math.max(object.x - object.hw, from.x)),
+        y: Math.min(object.y + object.hh, Math.max(object.y - object.hh, from.y)),
+    };
 }
 
 /** Is `from` within the front arc of a body facing (faceX, faceY)? Facing need not be normalized. */

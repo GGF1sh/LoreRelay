@@ -37,6 +37,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatBattlefieldCore.test.js', 'combatBattlefieldV1.test.js'],
     },
     {
+        id: 'combat:posts-and-goals',
+        description: 'Posts and stances, enemy waves, gate/slay/hold goals, and the bridge defence scene end to end',
+        files: ['combatPostsAndGoalsV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

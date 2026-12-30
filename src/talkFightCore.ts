@@ -312,8 +312,10 @@ function oneTurn(fight: TalkFight, order: FightOrder, before: FightState, party:
     const strike = (s: FightState, power: number, foes: readonly number[], fell = false, crowd = false): void => {
         if (grade === 'miss') return;
         const usual = grade === 'partly' ? Math.ceil(power / 2) : grade === 'great' && power > 0 ? power + 1 : power, base = usual > 0 ? Math.max(0, usual + deeper) : usual;
-        if (!fell && base !== usual && foes.length > 0) felt.push(`${depth === 'heart' ? 'mind' : 'power'}${base > usual ? '+' : '-'}`);
-        for (const i of foes) s.foes[i] = fell ? 0 : Math.max(0, s.foes[i] - base - (crowd && fight.foes[i].size === 'horde' && usual > 0 ? 2 : 0));
+        const after = (i: number, by: number): number => Math.max(0, s.foes[i] - by - (crowd && fight.foes[i].size === 'horde' && usual > 0 ? 2 : 0));
+        // Said only when it told: a foe who would have gone down anyway did not go down for the stats.
+        if (!fell && base !== usual && foes.some(i => after(i, base) !== after(i, usual))) felt.push(`${depth === 'heart' ? 'mind' : 'power'}${base > usual ? '+' : '-'}`);
+        for (const i of foes) s.foes[i] = fell ? 0 : after(i, base);
     };
     if (t && force) {
         if (force.rest > 0) now.rest[restKey(t, by)] = Number.isFinite(force.rest) ? now.round + force.rest + 1 : -1;

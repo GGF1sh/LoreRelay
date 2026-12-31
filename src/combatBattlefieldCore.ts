@@ -394,6 +394,9 @@ export interface ContactBody extends FieldBody {
     travelling: boolean;
     /** Light-footed and on the move: slips between enemies too. */
     slipping?: boolean;
+    /** People keeping formation give way to their leader, or their places, which go where it goes, would push it along: `follows` one's `leads`. */
+    leads?: string;
+    follows?: string;
 }
 
 /**
@@ -420,6 +423,7 @@ export function separateBodies(field: CompiledBattlefield, bodies: readonly Cont
                 if (squared >= need * need) continue;
                 if (a.team === b.team && (a.travelling || b.travelling)) continue;
                 if (a.team !== b.team && (a.slipping || b.slipping)) continue;
+                if ((a.follows !== undefined && a.follows === b.leads) || (b.follows !== undefined && b.follows === a.leads)) continue;
                 const aHolds = holds(a, b);
                 const bHolds = holds(b, a);
                 if (last && aHolds === bHolds) continue;

@@ -28,6 +28,14 @@ export const SQUAD_TUNING = {
     rushSeconds: 7,
     /** Whoever reaches farther than this shoots rather than strikes. */
     archerReach: 60,
+    /** While the leader walks on, an archer farther than this from its place follows rather than stands to shoot, */
+    archerLag: 12,
+    /** and shoots at all only if it is no farther than this, and no enemy archer has it in reach. */
+    archerParting: 45,
+    /** Between shots it steps back from a blade this near. */
+    archerShy: 30,
+    /** The leader counts as walking for this long after its last step. */
+    walkingTicks: 8,
     /** The first foe met after running this far is hit with the weight of the run. */
     impactAfter: 45,
     /** Runners make for a foe who is this near rather than for their own place. */
@@ -44,6 +52,8 @@ export interface SquadPlace {
     slot: number;
     /** Running back to the squad. */
     strayed?: true;
+    /** Relieved from the front: keeps to its place until it has recovered. */
+    resting?: true;
     rush?: { x: number; y: number; since: number; /** Still running, and how far so far; absent once it has met someone or arrived. */ run?: number };
 }
 

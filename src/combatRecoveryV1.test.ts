@@ -7,7 +7,7 @@ import { TANK_PARTS, tankSpec } from './combatTankScene';
 import { BattleSpec, CombatState, createCombatState, createCombatStepContext, stepCombat } from './gambitCombatCore';
 
 const FIELD: BattlefieldV1 = { version: 1, cell: 10, cells: Array.from({ length: 60 }, () => '.'.repeat(60)) };
-const NONE: Recovery = { leech: 0, quietReach: 100, restAfterSeconds: 2, restPerSecond: 0, spoils: 0 };
+const NONE: Recovery = { leech: 0, quietReach: 100, squadQuietReach: 100, restAfterSeconds: 2, restPerSecond: 0, spoils: 0 };
 const IDLE = [{ cond: 'never', action: 'none' }];
 const FIGHT = [{ cond: 'enemy_in_range', action: 'attack_nearest' }];
 const unit = (name: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
@@ -58,7 +58,7 @@ test('a fallen officer or a broken part pays the squad once', () => {
 
 test('nonsense is refused, and the scenes only recover when asked to', () => {
     assert.throws(() => run([unit('hero', 300, 300, { recovery: { ...NONE, leech: 2 } })], [unit('foe', 500, 500)], 1), /INVALID_RECOVERY/);
-    for (const make of [(on: boolean) => captainSpec(1, undefined, on), (on: boolean) => tankSpec(1, undefined, undefined, on)]) {
+    for (const make of [(on: boolean) => captainSpec(1, undefined, { mending: on }), (on: boolean) => tankSpec(1, undefined, undefined, { mending: on })]) {
         assert.equal(make(false).initialState.units.allies.some(u => u.recovery), false);
         assert.deepEqual(make(true).initialState.units.allies.filter(u => u.recovery).map(u => u.name), ['hero']);
     }

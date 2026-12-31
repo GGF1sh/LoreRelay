@@ -22,6 +22,7 @@
  */
 
 import { quantizeScalar } from './combatDirectInputCore';
+import { Formation, FORMATIONS } from './combatFormationCore';
 
 export const COMMAND_INPUT_SCHEMA_VERSION = 'combat-command-input-v1';
 /** v1 plus the post verbs. A v1 log means exactly what it always did; v1 readers refuse a v2 log whole. */
@@ -56,9 +57,10 @@ export const RTS_COMMANDS = [
  * for one person moved by hand: it goes there, strikes on the way, and then waits
  * for the next word instead of going back to its gambits (`resume_gambit` does that).
  * `rally` makes the units follow `targetId` about, and `charge` sends followers at a
- * point, from which they return by themselves (combatSquadCore).
+ * point, from which they return by themselves (combatSquadCore). `form_up` tells
+ * leaders which shape their squads keep (combatFormationCore).
  */
-export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at', 'steer', 'rally', 'charge'] as const;
+export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at', 'steer', 'rally', 'charge', 'form_up'] as const;
 
 export type RtsCommand = typeof RTS_COMMANDS[number] | typeof RTS_POST_COMMANDS[number];
 
@@ -148,6 +150,8 @@ export interface CommandInputEvent {
     targetId?: string;
     /** Present only for `set_stance`. */
     stance?: RtsStance;
+    /** Present only for `form_up`. */
+    formation?: Formation;
 }
 
 export interface CommandInputLog {
@@ -172,6 +176,7 @@ export type CommandInputNormalizeErrorCode =
     | 'INVALID_POINT'
     | 'INVALID_TARGET_ID'
     | 'INVALID_STANCE'
+    | 'INVALID_FORMATION'
     | 'NON_FINITE';
 
 export type CommandInputNormalizeResult =
@@ -565,6 +570,14 @@ export function normalizeCommandInputLog(
                 return fail('INVALID_STANCE', `events[${index}].stance=${describeUntrusted(stance)}`);
             }
             normalized.stance = stance;
+        }
+        if (command === 'form_up') {
+            const shapeRead = safeGet(source, 'formation');
+            const shape = shapeRead.ok ? shapeRead.value : undefined;
+            if (!FORMATIONS.some(known => known === shape)) {
+                return fail('INVALID_FORMATION', `events[${index}].formation=${describeUntrusted(shape)}`);
+            }
+            normalized.formation = shape as Formation;
         }
 
         // Anything else the caller attached (a point on `stop`, a stray field) is

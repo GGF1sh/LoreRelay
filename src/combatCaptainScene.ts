@@ -11,6 +11,7 @@ import { BattlefieldV1 } from './combatBattlefieldCore';
 import { BRIDGE_TICK_RATE, FIGHT, member, scatter } from './combatBridgeDefenceScene';
 import { CommandInputLog } from './combatRtsCommandInputCore';
 import { striking } from './combatMusouScene';
+import { Formation } from './combatFormationCore';
 import { Recovery } from './combatRecoveryCore';
 import { WeaponMount } from './combatWeaponsCore';
 import { BattleSpec } from './gambitCombatCore';
@@ -41,9 +42,11 @@ export const WATCHFUL = { cond: 'danger_here', param: 0.35, action: 'leave_dange
 const guard = (sight: number) => [WATCHFUL, { cond: 'enemy_in_range', action: 'attack_nearest' }, { cond: 'enemy_too_close', param: sight, action: 'attack_nearest' }];
 /** Losses are made up from soldiers standing near when the squad is called in. */
 export const CAPTAIN_SQUAD_SIZE = 18;
+/** Closes into a ring when foes are on three sides, and goes back to its own shape once they are not. */
+export const DRILL = [{ cond: 'beset', param: 60, action: 'form_ring' }, { cond: 'ring_done', param: 90, action: 'form_own' }];
 /** Leads a squad with nobody at the controls: keeps it together, charges when it is, and goes for the general. */
 const LEAD = [
-    WATCHFUL, { cond: 'squad_short', param: CAPTAIN_SQUAD_SIZE, action: 'call_squad' }, { cond: 'squad_ready', param: 0.7, action: 'charge_squad' }, { cond: 'enemy_in_range', action: 'attack_nearest' },
+    WATCHFUL, ...DRILL, { cond: 'squad_short', param: CAPTAIN_SQUAD_SIZE, action: 'call_squad' }, { cond: 'squad_ready', param: 0.7, action: 'charge_squad' }, { cond: 'enemy_in_range', action: 'attack_nearest' },
     { cond: 'squad_scattered', param: 0.6, action: 'none' }, { cond: 'quarry_standing', action: 'advance_on_quarry' }, ...FIGHT,
 ];
 
@@ -64,11 +67,30 @@ export function trooper(name: string, kind: Trooper, x: number, y: number, extra
 /** When each side's next company marches in, from its own edge. */
 const RELIEF_SECONDS = [30, 60, 90, 120];
 
-/** Whether to have this at all is undecided, so scenes take it as a switch. */
-export const MENDING: Recovery = { leech: 0.05, quietReach: 150, restAfterSeconds: 4, restPerSecond: 0.03, spoils: 0.1 };
+/** The captain's own people are hardier than the rank and file, so that the worn live to be relieved. */
+export const PICKED = { hand: { max_hp: 130, hp: 130 }, bow: { max_hp: 60, hp: 60 } } as const;
 
-/** `seed` only moves where people stand. `command` is a CommandInputLog at BRIDGE_TICK_RATE. `mending` turns recovery on. */
-export function captainSpec(seed = 1, command?: CommandInputLog, mending = false): BattleSpec {
+export interface CaptainOptions {
+    /** Turns recovery on. */
+    mending?: boolean;
+    /** The shape the squad starts in. Default: loosely around the leader. */
+    formation?: Formation;
+    /** The captain shoots from behind the squad instead of fighting hand to hand. */
+    bow?: boolean;
+}
+const { attack, attack_cooldown, attack_range, normalAttackAbility } = striking(member('hero', 'bow', 0, 0), 22, 1);
+const BOW_CAPTAIN = { role: 'Shooter', max_hp: 200, hp: 200, attack, attack_cooldown, attack_range, normalAttackAbility };
+/** What the options change about the captain. */
+export const captainWith = (options: CaptainOptions) => ({
+    ...(options.mending ? { recovery: MENDING } : {}), ...(options.formation ? { formation: options.formation } : {}),
+    ...(options.bow ? BOW_CAPTAIN : {}),
+});
+
+/** Whether to have this at all is undecided, so scenes take it as a switch. */
+export const MENDING: Recovery = { leech: 0.05, quietReach: 150, squadQuietReach: 45, restAfterSeconds: 4, restPerSecond: 0.03, spoils: 0.1 };
+
+/** `seed` only moves where people stand. `command` is a CommandInputLog at BRIDGE_TICK_RATE. */
+export function captainSpec(seed = 1, command?: CommandInputLog, options: CaptainOptions = {}): BattleSpec {
     const next = scatter(seed);
     const middle = WIDTH / 2;
     const jitter = () => Math.round((next() - 0.5) * 8);
@@ -82,11 +104,11 @@ export function captainSpec(seed = 1, command?: CommandInputLog, mending = false
         return units;
     };
     const hero = {
-        ...member('hero', 'hero', middle - 150, 640), max_hp: 260, hp: 260, move_speed: 66, gambits: LEAD, ...(mending ? { recovery: MENDING } : {}),
+        ...member('hero', 'hero', middle - 150, 640), max_hp: 260, hp: 260, move_speed: 66, gambits: LEAD, ...captainWith(options),
     };
     const squad = [
-        ...Array.from({ length: 13 }, (_, i) => trooper(`squad_hand_${i + 1}`, 'hand', middle - 190 + (i % 5) * 20, 665 + Math.floor(i / 5) * 20, { leader: 'hero', gambits: [WATCHFUL, ...FIGHT] })),
-        ...Array.from({ length: 4 }, (_, i) => trooper(`squad_bow_${i + 1}`, 'bow', middle - 180 + i * 20, 730, { leader: 'hero', move_speed: 58, gambits: [WATCHFUL, ...FIGHT] })),
+        ...Array.from({ length: 13 }, (_, i) => trooper(`squad_hand_${i + 1}`, 'hand', middle - 190 + (i % 5) * 20, 665 + Math.floor(i / 5) * 20, { ...PICKED.hand, leader: 'hero', gambits: [WATCHFUL, ...FIGHT] })),
+        ...Array.from({ length: 4 }, (_, i) => trooper(`squad_bow_${i + 1}`, 'bow', middle - 180 + i * 20, 730, { ...PICKED.bow, leader: 'hero', move_speed: 58, gambits: [WATCHFUL, ...FIGHT] })),
     ];
     const healer = { ...member('squad_healer_1', 'healer', middle - 160, 735), move_speed: 58, leader: 'hero' };
     const allies = [hero, ...squad, healer, ...company('ally1', 24, 6, 540, 1, -40), ...company('ally2', 16, 4, 650, 1, 50)];

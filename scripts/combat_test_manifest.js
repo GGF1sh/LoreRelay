@@ -67,6 +67,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatRecoveryV1.test.js'],
     },
     {
+        id: 'combat:formation',
+        description: 'Squad formations, front-rank relief, and archers keeping up with their leader',
+        files: ['combatFormationV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

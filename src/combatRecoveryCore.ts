@@ -12,6 +12,8 @@ export interface Recovery {
     leech: number;
     /** No foe this near, and no wound, counts as out of the fighting. */
     quietReach: number;
+    /** The same for the people of its squad, so that the rear ranks of a formation can catch their breath. */
+    squadQuietReach: number;
     /** Seconds out of the fighting before rest begins to tell. */
     restAfterSeconds: number;
     /** Share of full health back for each whole second of rest after that. */
@@ -24,7 +26,7 @@ export function validateRecovery(raw: unknown, unit: string): void {
     if (raw === undefined) return;
     const recovery = raw as Recovery;
     const fits = (value: unknown, max: number) => typeof value === 'number' && value >= 0 && value <= max;
-    if (!recovery || typeof recovery !== 'object' || !fits(recovery.leech, 1) || !fits(recovery.quietReach, 1e4)
+    if (!recovery || typeof recovery !== 'object' || !fits(recovery.leech, 1) || !fits(recovery.quietReach, 1e4) || !fits(recovery.squadQuietReach, 1e4)
         || !fits(recovery.restAfterSeconds, 600) || !fits(recovery.restPerSecond, 1) || !fits(recovery.spoils, 1)) {
         throw new Error(`INVALID_RECOVERY: ${unit}`);
     }

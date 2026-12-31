@@ -77,8 +77,8 @@ export type FieldObjective =
     | { type: 'annihilate' }
     /** Lost when the object breaks, won when every enemy is down. */
     | { type: 'defend'; objectId: string }
-    /** Won as soon as this enemy is down. */
-    | { type: 'slay'; unitId: string }
+    /** Won as soon as this enemy is down, and lost as soon as `keepId`, one of the allies, is. */
+    | { type: 'slay'; unitId: string; keepId?: string }
     /** Won by still standing at this tick, or by putting every enemy down earlier. */
     | { type: 'hold'; untilTick: number };
 
@@ -169,7 +169,9 @@ function compileObjective(raw: unknown, objects: readonly FieldObject[]): FieldO
     const goal = (isObject(raw) ? raw : {}) as Record<string, unknown>;
     if (goal.type === 'annihilate') return { type: 'annihilate' };
     if (goal.type === 'defend' && objects.some(object => object.id === goal.objectId)) return { type: 'defend', objectId: goal.objectId as string };
-    if (goal.type === 'slay' && isId(goal.unitId)) return { type: 'slay', unitId: goal.unitId };
+    if (goal.type === 'slay' && isId(goal.unitId) && (goal.keepId === undefined || isId(goal.keepId))) {
+        return { type: 'slay', unitId: goal.unitId, ...(goal.keepId === undefined ? {} : { keepId: goal.keepId as string }) };
+    }
     if (goal.type === 'hold' && isTick(goal.untilTick)) return { type: 'hold', untilTick: goal.untilTick };
     throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', String(goal.type));
 }

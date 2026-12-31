@@ -55,8 +55,10 @@ export const RTS_COMMANDS = [
  * how far to stray from there, and `fire_at` where to lob the next shell. `steer` is
  * for one person moved by hand: it goes there, strikes on the way, and then waits
  * for the next word instead of going back to its gambits (`resume_gambit` does that).
+ * `rally` makes the units follow `targetId` about, and `charge` sends followers at a
+ * point, from which they return by themselves (combatSquadCore).
  */
-export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at', 'steer'] as const;
+export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at', 'steer', 'rally', 'charge'] as const;
 
 export type RtsCommand = typeof RTS_COMMANDS[number] | typeof RTS_POST_COMMANDS[number];
 
@@ -64,9 +66,9 @@ export const RTS_STANCES = ['hold', 'chase'] as const;
 export type RtsStance = typeof RTS_STANCES[number];
 
 /** Commands that require a destination point. */
-const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move', 'take_post', 'fire_at', 'steer']);
+const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move', 'take_post', 'fire_at', 'steer', 'charge']);
 /** Commands that require a target unit. */
-const TARGET_COMMANDS: ReadonlySet<string> = new Set(['attack_target']);
+const TARGET_COMMANDS: ReadonlySet<string> = new Set(['attack_target', 'rally']);
 const COMMAND_SET: ReadonlySet<string> = new Set(RTS_COMMANDS);
 const COMMAND_SET_V2: ReadonlySet<string> = new Set([...RTS_COMMANDS, ...RTS_POST_COMMANDS]);
 
@@ -140,9 +142,9 @@ export interface CommandInputEvent {
     /** Non-empty. Original order preserved. */
     unitIds: string[];
     command: RtsCommand;
-    /** Present only for `move_to` / `attack_move` / `take_post` / `fire_at` / `steer`. */
+    /** Present only for `move_to` / `attack_move` / `take_post` / `fire_at` / `steer` / `charge`. */
     point?: CommandPoint;
-    /** Present only for `attack_target`. */
+    /** Present only for `attack_target` (an enemy) and `rally` (the friend to follow). */
     targetId?: string;
     /** Present only for `set_stance`. */
     stance?: RtsStance;

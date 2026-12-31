@@ -55,7 +55,7 @@ const HEAVIES: Record<Exclude<Foe, 'grunt'>, { hp: number; speed: number; radius
 };
 
 /** The same person with a different everyday blow. */
-function striking(base: ReturnType<typeof member>, attack: number, cooldown: number, targets = 1) {
+export function striking(base: ReturnType<typeof member>, attack: number, cooldown: number, targets = 1) {
     const blow = base.normalAttackAbility;
     return {
         ...base, attack, attack_cooldown: cooldown,

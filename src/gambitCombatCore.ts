@@ -15,6 +15,8 @@ import {
     Fan, PendingBlast, WeaponMount, WeaponState,
     blastShare, directionAt, restingWeapon, toCarrier, touchesBlast, toWorld, traverse, validateWeapons, wayOut, withinArc,
 } from './combatWeaponsCore';
+import { hasteUnder, shiftMorale, strengthUnder } from './combatMoraleCore';
+import { freeSlot, SQUAD_TUNING, squadOffset, SquadPlace } from './combatSquadCore';
 import { SiegeGauge, stepSiege, validateSiegeGauge } from './combatSiegeCore';
 
 export type CombatMode = 'legacy_gambit' | 'mechanics_v1';
@@ -60,6 +62,12 @@ export interface CombatUnitState {
     siege?: SiegeGauge;
     /** One of a crowd: standing close to an enemy with a `siege` gauge is its whole attack. */
     presses?: boolean;
+    /** Whose squad it starts in, and goes back to when that leader's gambits call. Only read when the battle has a `field`. */
+    leader?: string;
+    /** Rank and file: a leader short of people may call it in. Only read when the battle has a `field`. */
+    enlists?: boolean;
+    /** An officer: how far morale swings when it falls, 0 to 1. Only read when the battle has a `field`. */
+    officer?: number;
     /** The way it chose out of the warning it is dodging, kept until that one is over. */
     _evade?: { unit: string; startTick: number; x: number; y: number };
     /** How full the siege gauge is, 0 to 1. */
@@ -235,6 +243,8 @@ export interface UnitPost {
     x: number;
     y: number;
     stance: RtsStance;
+    /** Set while it follows someone: the post walks along. */
+    squad?: SquadPlace;
 }
 
 /** One blow on a field object; `hp` is what is left of it. */
@@ -282,6 +292,7 @@ export type CommandReceiptKind =
  */
 export type CommandRejectReason =
     | 'unit_not_found' | 'unit_dead' | 'not_your_team' | 'mode_forbids_command'
+    | 'no_leader'
     | 'invalid_target' | 'target_not_found' | 'target_defeated'
     | 'invalid_point' | 'unknown_command'
     /** fire_at: no weapon that lobs shells can bear on that point from here. */
@@ -420,6 +431,8 @@ export interface CombatState {
     pending?: PendingBlast[];
     /** Points given by fire_at and not yet fired upon. */
     fireOrders?: Record<string, FieldPoint>;
+    /** Whose heart is in it, -1 to 1, the allies' being positive. Absent until an officer falls. */
+    morale?: number;
 }
 
 /** Immutable per-battle configuration derived from the spec. Never mutated. */
@@ -455,6 +468,7 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
         if (typeof unit.radius !== 'number' || !Number.isFinite(unit.radius) || unit.radius <= 0) throw new BattlefieldError('INVALID_UNIT_RADIUS', String(unit.name));
         validateWeapons(unit.weapons, String(unit.name));
         validateSiegeGauge(unit.siege, String(unit.name));
+        if (unit.officer !== undefined && !(unit.officer >= 0 && unit.officer <= 1)) throw new BattlefieldError('INVALID_OFFICER', String(unit.name));
         if (!canStandAt(field, unit.radius, unit.pos_x, unit.pos_y)) throw new BattlefieldError('UNIT_OFF_GROUND', String(unit.name));
     }
     const { objective } = field;
@@ -463,6 +477,9 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
     if (field.spawns.some(spawn => spawn.atTick > limit)) throw new BattlefieldError('INVALID_FIELD_SPAWN', 'after the time limit');
     if (objective.type === 'slay' && !(spec.initialState.units.enemies || []).some(unit => unit.name === objective.unitId)) {
         throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', `no enemy ${objective.unitId}`);
+    }
+    if (objective.type === 'slay' && objective.keepId !== undefined && !(spec.initialState.units.allies || []).some(unit => unit.name === objective.keepId)) {
+        throw new BattlefieldError('INVALID_FIELD_OBJECTIVE', `no ally ${objective.keepId}`);
     }
     return field;
 }
@@ -760,6 +777,8 @@ export function combatTerminalOutcome(state: CombatState, ctx: CombatStepContext
     if (objective?.type === 'slay') {
         const target = state.units[objective.unitId];
         if (target && (target._dead || target.hp <= 0)) return "勝利！ 狙った敵を討った";
+        const kept = objective.keepId === undefined ? undefined : state.units[objective.keepId];
+        if (kept && (kept._dead || kept.hp <= 0)) return "敗北… 隊長が倒れた";
     }
     if (countAlive(1) === 0 && !coming(1)) {
         return objective?.type === 'defend' ? "勝利！ 守りきった" : "勝利！ 敵を全滅させた";
@@ -801,6 +820,7 @@ function cloneCombatState(state: CombatState): CombatState {
         ...(state.objects ? { objects: { ...state.objects } } : {}),
         ...(state.pending ? { pending: [...state.pending] } : {}),
         ...(state.fireOrders ? { fireOrders: { ...state.fireOrders } } : {}),
+        ...(state.morale !== undefined ? { morale: state.morale } : {}),
     };
 }
 
@@ -853,6 +873,24 @@ function canLobAt(unit: CombatUnitState, weapon: WeaponMount, point: FieldPoint)
     if (weapon.sweepDegrees === undefined && (gap > weapon.range || gap < (weapon.minRange ?? 0))) return false;
     const face = { x: unit.face_x ?? 0, y: unit.face_y ?? (unit.team === 0 ? -1 : 1) };
     return withinArc(weapon, toCarrier(face, { x: point.x - unit.pos_x, y: point.y - unit.pos_y }));
+}
+
+/** Gives a unit a place around its leader, keeping the one it has. Calls off a charge. */
+function joinSquad(state: CombatState, unit: CombatUnitState, leader: string): void {
+    const own = state.posts?.[unit.name]?.squad;
+    const taken = new Set<number>();
+    for (const [name, post] of Object.entries(state.posts || {})) {
+        if (name !== unit.name && post.squad?.leader === leader && !state.units[name]?._dead) taken.add(post.squad.slot);
+    }
+    const slot = own?.leader === leader ? own.slot : freeSlot(taken);
+    state.posts = { ...state.posts, [unit.name]: { x: unit.pos_x, y: unit.pos_y, stance: 'hold', squad: { leader, slot, ...(own?.strayed ? { strayed: true as const } : {}) } } };
+}
+
+function sendCharging(state: CombatState, unit: CombatUnitState, point: FieldPoint, tick: number): void {
+    const post = state.posts?.[unit.name];
+    if (!post?.squad) return;
+    const { leader, slot } = post.squad;
+    state.posts = { ...state.posts, [unit.name]: { ...post, squad: { leader, slot, rush: { x: point.x, y: point.y, since: tick, run: 0 } } } };
 }
 
 /**
@@ -943,6 +981,22 @@ function applyRtsCommandEvent(
             const going = orders[unitId]?.point;
             const at = state.posts?.[unitId] ?? { x: going?.x ?? unit.pos_x, y: going?.y ?? unit.pos_y };
             state.posts = { ...state.posts, [unitId]: { x: at.x, y: at.y, stance: event.stance } };
+            receipts.push({ tick, unitId, command: event.command, kind: 'order_accepted' });
+            receipts.push({ tick, unitId, command: event.command, kind: 'order_completed' });
+            continue;
+        }
+        if (event.command === 'rally' || event.command === 'charge') {
+            const leader = event.command === 'rally' ? units[event.targetId ?? ''] : units[state.posts?.[unitId]?.squad?.leader ?? ''];
+            const able = !!field && !!leader && leader !== unit && leader.team === unit.team && !leader._dead && unit.move_speed > 0;
+            if (!able || (event.command === 'charge' && !event.point)) {
+                receipts.push({ tick, unitId, command: event.command, kind: 'order_rejected', reason: 'no_leader' });
+                continue;
+            }
+            const replaced = orders[unitId];
+            if (replaced) receipts.push({ tick, unitId, command: replaced.command, kind: 'order_superseded' });
+            orders[unitId] = null;
+            if (event.command === 'rally') joinSquad(state, unit, leader.name);
+            else sendCharging(state, unit, event.point as FieldPoint, tick);
             receipts.push({ tick, unitId, command: event.command, kind: 'order_accepted' });
             receipts.push({ tick, unitId, command: event.command, kind: 'order_completed' });
             continue;
@@ -1083,8 +1137,9 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     }
 
     function guardAgainst(target: CombatUnitState, attacker: CombatUnitState): number {
-        if (!field || target.frontGuard === undefined || !facesAttacker(target, attacker)) return 1;
-        return Math.min(1, Math.max(0, target.frontGuard));
+        const strength = next.morale && attacker.team !== undefined ? strengthUnder(next.morale, attacker.team) : 1;
+        if (!field || target.frontGuard === undefined || !facesAttacker(target, attacker)) return strength;
+        return Math.min(1, Math.max(0, target.frontGuard)) * strength;
     }
 
     /** Where an ordered point leads on this ground: itself, or the nearest place the unit can walk to. */
@@ -1161,6 +1216,38 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         }
         next.commandCursor = cursor;
     }
+
+    // ▸ Squads: places walk with their leader before anyone acts.
+    if (field && tickCount === 1) {
+        for (const unit of roster) if (unit.leader && units[unit.leader] && !next.posts?.[unit.name] && !orders[unit.name]) joinSquad(next, unit, unit.leader);
+    }
+    if (field && next.posts) for (const unit of roster) {
+        const post = next.posts[unit.name];
+        if (!post?.squad || unit._dead) continue;
+        const { leader: leaderName, slot } = post.squad;
+        const leader = units[leaderName];
+        if (!leader || leader._dead) {
+            // Nobody to follow any more: they fight on where they are.
+            next.posts[unit.name] = { x: unit.pos_x, y: unit.pos_y, stance: 'chase' };
+            continue;
+        }
+        const offset = squadOffset(slot, directionAt);
+        const rush = post.squad.rush && (tickCount - post.squad.rush.since) * delta < SQUAD_TUNING.rushSeconds ? post.squad.rush : undefined;
+        const centre = rush ?? { x: leader.pos_x, y: leader.pos_y };
+        const edge = unit.radius + 2;
+        const at = reachablePoint(field, unit, {
+            x: f(godotClamp(centre.x + offset.x, battle_rect.x + edge, battle_rect.x + battle_rect.w - edge)),
+            y: f(godotClamp(centre.y + offset.y, battle_rect.y + edge, battle_rect.y + battle_rect.h - edge)),
+        });
+        const away = dist(unit, { pos_x: at.x, pos_y: at.y });
+        const strayed = !rush && away > (post.squad.strayed ? SQUAD_TUNING.rejoinedAt : SQUAD_TUNING.strayedAt);
+        next.posts[unit.name] = { x: at.x, y: at.y, stance: post.stance, squad: { leader: leaderName, slot, ...(strayed ? { strayed: true as const } : {}), ...(rush ? { rush } : {}) } };
+    }
+    /** The living members of someone's squad, and how many of them are at hand. */
+    const squadOf = (leader: string): { members: CombatUnitState[]; gathered: number } => {
+        const members = field && next.posts ? roster.filter(unit => !unit._dead && next.posts?.[unit.name]?.squad?.leader === leader) : [];
+        return { members, gathered: members.filter(unit => !next.posts?.[unit.name]?.squad?.strayed && !next.posts?.[unit.name]?.squad?.rush).length };
+    };
 
     /** Damage from a mounted weapon or a blast, through the same armour, guard and receipts as any other blow. */
     const wound = (by: string, weapon: string, victim: CombatUnitState, amount: number, guard: number): void => {
@@ -1250,7 +1337,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         if (!u || u.hp <= 0) continue;
 
         if (u._cooldown_timer > 0.0) {
-            u._cooldown_timer -= delta;
+            u._cooldown_timer -= next.morale ? delta * hasteUnder(next.morale, u.team) : delta;
         }
 
         if (ctx.armed && windingUp(u)) continue;
@@ -1267,7 +1354,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const turnStart = { pos_x: u.pos_x, pos_y: u.pos_y };
         const post = orders[unitName] ? undefined : next.posts?.[unitName];
         const postAt = { pos_x: post?.x ?? 0, pos_y: post?.y ?? 0 };
-        const leash = post ? BATTLEFIELD_TUNING.postLeash[post.stance] : Infinity;
+        const leash = !post ? Infinity : post.squad ? (post.squad.rush ? SQUAD_TUNING.rushLeash : SQUAD_TUNING.leash) : BATTLEFIELD_TUNING.postLeash[post.stance];
         // One step short of the leash, so that a full step towards a target never breaks it.
         const roam = leash - f(u.move_speed * move_delta);
         // A little inside its reach, so that rounding cannot leave it a hair too far to strike.
@@ -1497,9 +1584,32 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 case "danger_here": return dangerHere() !== null;
                 // `param` enemies or more would be caught by the big sweep right now.
                 case "sweep_would_catch": return sweepCatches() >= (rule.param ?? 1);
+                // Leading a squad: enough of it (`param`, a share) is at hand / too little is.
+                case "squad_ready": {
+                    const { members, gathered } = squadOf(u.name);
+                    const foe = findNearestEnemy();
+                    return members.length > 0 && gathered >= members.length * param && foe !== null && dist(u, units[foe]) < SQUAD_TUNING.rushLeash * 1.6;
+                }
+                case "squad_scattered": {
+                    const { members, gathered } = squadOf(u.name);
+                    return members.length > 0 && gathered < members.length * param;
+                }
+                // Fewer than `param` in the squad, and someone unattached near enough to call in.
+                case "squad_short": return squadOf(u.name).members.length < param && unattached().length > 0;
+                case "quarry_standing": return quarry() !== null;
                 case "objective_standing": return findObjectToBreak() !== null;
                 default: return false;
             }
+        };
+
+        /** Rank and file of the same side, near, and in nobody's squad. */
+        const unattached = (): CombatUnitState[] => field ? aliveAllies.filter(ally => ally !== u && ally.enlists === true
+            && !next.posts?.[ally.name]?.squad && !orders[ally.name] && dist(u, ally) <= SQUAD_TUNING.callReach) : [];
+        /** Whoever the battle is about bringing down. */
+        const quarry = (): CombatUnitState | null => {
+            const goal = field?.objective;
+            const target = goal?.type === 'slay' && u.team === 0 ? units[goal.unitId] : undefined;
+            return target && !target._dead ? target : null;
         };
 
         const setAction = (label: string, targetName: string = "") => {
@@ -1604,7 +1714,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         // named unit — move_to's order carries a destination, not a target id.
         // No parallel movement formula: this is moveToward's own body with
         // `tu.pos_x/pos_y` replaced by the point's coordinates.
-        const moveTowardPoint = (goalX: number, goalY: number) => {
+        const moveTowardPoint = (goalX: number, goalY: number, pace = u.move_speed) => {
             if (combatMode === 'mechanics_v1' && !canMove(mechanicsStates[u.name])) return;
             const { x: targetX, y: targetY } = field ? nextWaypoint(field, u, { x: goalX, y: goalY }) : { x: goalX, y: goalY };
             const target = { pos_x: targetX, pos_y: targetY } as any;
@@ -1612,8 +1722,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             const dy = f(targetY - u.pos_y);
             const d = dist(u, target);
             if (d > 0) {
-                u.pos_x = f(u.pos_x + (dx / d) * u.move_speed * move_delta);
-                u.pos_y = f(u.pos_y + (dy / d) * u.move_speed * move_delta);
+                u.pos_x = f(u.pos_x + (dx / d) * pace * move_delta);
+                u.pos_y = f(u.pos_y + (dy / d) * pace * move_delta);
             }
         };
 
@@ -1800,6 +1910,42 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 continue;
             }
             // `stop`: idle.
+            continue;
+        }
+
+        // ▸ Running back to the squad, or at the enemy in a charge, comes before gambits.
+        const squad = post?.squad;
+        if (post && squad && (squad.strayed || squad.rush?.run !== undefined)) {
+            const foe = nearestInReach();
+            const pace = squad.strayed
+                ? f(Math.max(u.move_speed, units[squad.leader].move_speed) * SQUAD_TUNING.catchUp)
+                : f(u.move_speed * SQUAD_TUNING.rushSpeed);
+            const able = combatMode !== 'mechanics_v1' || canAct(mechanicsStates[u.name]);
+            if (squad.strayed) {
+                if (foe && able) tryAttack(foe);
+                setAction('隊へ戻る', squad.leader);
+                moveTowardPoint(post.x, post.y, pace);
+                continue;
+            }
+            const rush = squad.rush as NonNullable<typeof squad.rush>;
+            const met = foe ? units[foe] : null;
+            // Archers stop where they can shoot; everyone else runs until bodies all but touch.
+            const close = met !== null && (u.attack_range > 60 || dist(u, met) <= u.radius + met.radius + SQUAD_TUNING.impactGap);
+            if (met && close && able && u.attack_range <= 60 && (rush.run ?? 0) >= SQUAD_TUNING.impactAfter) {
+                turnTo(u, met.pos_x, met.pos_y);
+                wound(u.name, 'charge', met, SQUAD_TUNING.impactDamage, guardAgainst(met, u));
+                if (!met._dead) throwBack(met, u, SQUAD_TUNING.impactKnockback);
+            }
+            const near = findNearestEnemy();
+            const prey = u.attack_range <= 60 && near && dist(u, units[near]) <= SQUAD_TUNING.impactSeek ? units[near] : null;
+            const arrived = !prey && dist(u, postAt) <= Math.max(u.radius, f(pace * move_delta));
+            const { run, ...stopped } = rush;
+            if (!close && !arrived) {
+                setAction('突撃');
+                if (prey) moveTowardPoint(prey.pos_x, prey.pos_y, pace);
+                else moveTowardPoint(post.x, post.y, pace);
+            }
+            next.posts = { ...next.posts, [unitName]: { ...post, squad: { ...squad, rush: close || arrived ? stopped : { ...rush, run: f((run ?? 0) + pace * move_delta) } } } };
             continue;
         }
 
@@ -2070,6 +2216,22 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     if (cost < least) { least = cost; best = at; }
                 }
                 if (best) moveTowardPoint(best.x, best.y);
+            } else if (action === "call_squad") {
+                setAction("集合の号令");
+                const short = Math.max(0, param - squadOf(u.name).members.length);
+                for (const ally of unattached().sort((a, b) => dist(u, a) - dist(u, b)).slice(0, short)) joinSquad(next, ally, u.name);
+            } else if (action === "charge_squad") {
+                const goal = quarry();
+                const en = findNearestEnemy();
+                const at = goal && dist(u, goal) < SQUAD_TUNING.rushLeash * 2 ? goal : en ? units[en] : null;
+                if (!at) { setAction("待機"); return; }
+                setAction("突撃の号令", at.name);
+                for (const member of squadOf(u.name).members) sendCharging(next, member, { x: at.pos_x, y: at.pos_y }, tickCount);
+            } else if (action === "advance_on_quarry") {
+                const goal = quarry();
+                if (!goal) { setAction("待機"); return; }
+                setAction("進軍", goal.name);
+                moveTowardPoint(goal.pos_x, goal.pos_y);
             } else if (action === "unleash_sweep") {
                 setAction("大技");
                 // The weapon phase below swings it this very tick, the way the unit faces.
@@ -2225,6 +2387,11 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             });
         });
     }
+    // ▸ Officers who fell this tick, by whatever hand, swing morale from the next.
+    if (field) for (const death of deaths) {
+        const fallen = death.unit === undefined ? undefined : units[death.unit];
+        if (fallen?.officer) next.morale = shiftMorale(next.morale ?? 0, fallen.team, fallen.officer);
+    }
     // ▸ Siege gauges, once everyone has moved and struck.
     if (field) for (const unit of roster) {
         if (!unit.siege || unit._dead) continue;
@@ -2274,14 +2441,14 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             const order = orders[unit.name];
             // Told to stand here (a held post, or `stop`) beats having merely paused to
             // strike, or the ranks behind an attacker would shove a held line back.
-            const planted = order ? order.command === 'stop' || order.command === 'steer' : next.posts?.[unit.name]?.stance === 'hold';
+            const planted = order ? order.command === 'stop' || order.command === 'steer' : next.posts?.[unit.name]?.stance === 'hold' && !next.posts[unit.name].squad;
             const footing = unit.move_speed === 0 ? 3 : planted ? 2 : moved ? 0 : 1;
             if (moved) {
                 turnTo(unit, wantedX, wantedY);
                 placeOnGround(field, unit, wantedX, wantedY);
             }
             const travelling = !!order && (order.command === 'move_to' || order.command === 'take_post' || (order.command === 'steer' && moved) || (order.command === 'attack_move' && !order.engaging));
-            bodies.push({ pos_x: unit.pos_x, pos_y: unit.pos_y, radius: unit.radius, team: unit.team, footing, travelling, slipping: moved && unit.lightFooted === true });
+            bodies.push({ pos_x: unit.pos_x, pos_y: unit.pos_y, radius: unit.radius, team: unit.team, footing, travelling, slipping: moved && (unit.lightFooted === true || !!next.posts?.[unit.name]?.squad?.strayed) });
             return true;
         });
         separateBodies(field, bodies);

@@ -52,6 +52,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatMusouV1.test.js'],
     },
     {
+        id: 'combat:squad',
+        description: 'Squads that follow, gather and charge, morale when officers fall, and the captain-in-a-great-battle scene',
+        files: ['combatSquadV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

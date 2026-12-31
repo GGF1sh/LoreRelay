@@ -4,7 +4,7 @@ import { BattlefieldError, BattlefieldV1 } from './combatBattlefieldCore';
 import { conditionOf, driveLeft, modulesAfterBattle, partsFromModules, partsProblem, struckPart, UnitPart } from './combatPartsCore';
 import { CommandInputEvent } from './combatRtsCommandInputCore';
 import { TANK_PARTS, tankSpec } from './combatTankScene';
-import { directionAt } from './combatWeaponsCore';
+import { directionAt, toWorld } from './combatWeaponsCore';
 import { BattleSpec, CombatState, createCombatState, createCombatStepContext, resolveCombat, stableCombatOutputBytes, stepCombat } from './gambitCombatCore';
 import type { VehicleModule } from './vehicleCore';
 
@@ -95,4 +95,26 @@ test('one tank against a squad: repeatable, and gambits alone go round to the si
     assert.ok(JSON.stringify(first.decisions.filter(entry => entry.unit === 'hero')).includes('回り込み'));
     const wreck = first.finalState.units.find((u: { name: string }) => u.name === 'tank') as unknown as { _parts?: Record<string, number> } | undefined;
     assert.ok(!wreck?._parts || wreck._parts.front > 0, 'not by battering its front');
+});
+
+test('a barrel stays on the spot it fired at, and a ram goes the way the hull faces', () => {
+    const spec = tankSpec(1);
+    const ctx = createCombatStepContext(spec, spec.viewport);
+    let state = createCombatState(spec);
+    let shells = 0;
+    let rams = 0;
+    while (state.tick < 1200 && !state.units.tank._dead) {
+        state = stepCombat(state, ctx).state;
+        const { tank: t } = state.units;
+        const face = { x: t.face_x ?? 0, y: t.face_y ?? 1 };
+        for (const blast of state.pending ?? []) {
+            if (blast.unit !== 'tank') continue;
+            const aim = blast.fan ? toWorld(face, { x: 1, y: 0 }) : toWorld(face, { x: t._weapons![0].aimX, y: t._weapons![0].aimY });
+            const to = blast.fan ? { x: blast.fan.dirX, y: blast.fan.dirY } : { x: blast.x - t.pos_x, y: blast.y - t.pos_y };
+            const along = (aim.x * to.x + aim.y * to.y) / Math.hypot(to.x, to.y);
+            assert.ok(along > 0.999, `${blast.weapon} at ${state.tick}: ${along}`);
+            if (blast.fan) rams++; else shells++;
+        }
+    }
+    assert.ok(shells > 0 && rams > 0);
 });

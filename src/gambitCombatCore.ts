@@ -18,6 +18,7 @@ import {
 import { hasteUnder, shiftMorale, strengthUnder } from './combatMoraleCore';
 import { driveLeft, PART_TUNING, partsProblem, struckPart, turnLeft, UnitPart } from './combatPartsCore';
 import { freeSlot, SQUAD_TUNING, squadOffset, SquadPlace } from './combatSquadCore';
+import { pointsBack, Recovery, restTells, validateRecovery } from './combatRecoveryCore';
 import { SiegeGauge, stepSiege, validateSiegeGauge } from './combatSiegeCore';
 
 export type CombatMode = 'legacy_gambit' | 'mechanics_v1';
@@ -77,6 +78,10 @@ export interface CombatUnitState {
     officer?: number;
     /** The way it chose out of the warning it is dodging, kept until that one is over. */
     _evade?: { unit: string; startTick: number; x: number; y: number };
+    /** Gets strength back in the field, and lets its squad rest and share spoils. Only read when the battle has a `field`. */
+    recovery?: Recovery;
+    /** Ticks out of the fighting. */
+    _quiet?: number;
     /** How full the siege gauge is, 0 to 1. */
     _siege?: number;
     /** Breaking out of a crowd: goes on until the gauge is well down, so it does not turn back at the brink. */
@@ -475,6 +480,7 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
         if (typeof unit.radius !== 'number' || !Number.isFinite(unit.radius) || unit.radius <= 0) throw new BattlefieldError('INVALID_UNIT_RADIUS', String(unit.name));
         validateWeapons(unit.weapons, String(unit.name));
         validateSiegeGauge(unit.siege, String(unit.name));
+        validateRecovery(unit.recovery, String(unit.name));
         const wrongPart = partsProblem(unit.parts) ?? (unit.weapons?.some((weapon: WeaponMount) => weapon.part !== undefined && !unit.parts?.some((part: UnitPart) => part.id === weapon.part)) ? 'weapon on no part' : null);
         if (wrongPart) throw new BattlefieldError('INVALID_PARTS', `${unit.name}: ${wrongPart}`);
         if (unit.turnDegrees !== undefined && !(unit.turnDegrees > 0 && unit.turnDegrees <= 36_000)) throw new BattlefieldError('INVALID_TURN', String(unit.name));
@@ -1082,6 +1088,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const decisions: CombatEvent[] = [];
     const attacks: CombatEvent[] = [];
     const heals: CombatEvent[] = [];
+    const partsBroken: CombatUnitState[] = [];
     const deaths: CombatEvent[] = [];
     const focusChanges: CombatEvent[] = [];
     const mechanicsReceipts: Array<CombatEvent & { receipt: MechanicsReceipt }> = [];
@@ -1156,6 +1163,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         const left = target._parts ?? {};
         const part = struckPart(target.parts, left, toCarrier({ x: target.face_x ?? 0, y: target.face_y ?? 1 }, { x: attacker.pos_x - target.pos_x, y: attacker.pos_y - target.pos_y }), shot);
         target._parts = part ? { ...left, [part.id]: Math.max(0, left[part.id] - Math.max(1, Math.round(amount * share))) } : left;
+        if (part && left[part.id] > 0 && target._parts[part.id] === 0) partsBroken.push(target);
         return part ? share * PART_TUNING.through[part.role] : share;
     }
 
@@ -2358,7 +2366,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     }
     // ▸ Slow bodies turn first and then move the way they face, on whatever drives are left.
     if (field) roster.forEach((unit, index) => {
-        if (unit.turnDegrees === undefined || unit._dead) return;
+        // Mid wind-up the body stays put, so that the warning stays in front of it.
+        if (unit.turnDegrees === undefined || unit._dead || windingUp(unit)) return;
         const start = startOfTick[index];
         const step = { x: f(unit.pos_x - start.x), y: f(unit.pos_y - start.y) };
         const moved = step.x !== 0 || step.y !== 0;
@@ -2400,6 +2409,14 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 const usable = (at: FieldPoint, gap: number): boolean => gap <= weapon.range && gap >= (weapon.minRange ?? 0)
                     && withinArc(weapon, bearing(at)) && (weapon.arcing === true || clearShot(field, here, at));
 
+                const swung = (to: FieldPoint) => traverse(unit._parts && weapon.turnDegrees ? { ...weapon, turnDegrees: weapon.turnDegrees * turnLeft(unit.parts ?? [], unit._parts) } : weapon, aim, to, delta);
+                // Until its shell lands, a barrel stays on the spot it fired at.
+                const inFlight = flightTicks ? next.pending?.find(shell => shell.unit === unit.name && shell.weapon === weapon.id && shell.impactTick > tickCount) : undefined;
+                if (inFlight) {
+                    const held = withinArc(weapon, bearing(inFlight)) ? swung(bearing(inFlight)) : aim;
+                    return { timer, aimX: held.x, aimY: held.y };
+                }
+
                 const told = isAimed(weapon) ? next.fireOrders?.[unit.name] : undefined;
                 let at: FieldPoint | null = null;
                 let target: CombatUnitState | null = null;
@@ -2423,8 +2440,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     }
                 }
                 if (!at) return { timer, aimX: aim.x, aimY: aim.y };
-                const wanted = bearing(at);
-                const turned = traverse(unit._parts && weapon.turnDegrees ? { ...weapon, turnDegrees: weapon.turnDegrees * turnLeft(unit.parts ?? [], unit._parts) } : weapon, aim, wanted, delta);
+                const wanted = weapon.fixed ? directionAt(weapon.mountDegrees ?? 0) : bearing(at);
+                const turned = swung(wanted);
                 if (timer > 0 || turned !== wanted) return { timer, aimX: turned.x, aimY: turned.y };
 
                 const knock = weapon.knockback ? { knockback: weapon.knockback } : {};
@@ -2467,6 +2484,24 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             const nearest = pressing.reduce((a, b) => (dist(unit, b) < dist(unit, a) ? b : a));
             wound(nearest.name, 'siege', unit, gauge.damage, 1);
         }
+    }
+    // ▸ Strength coming back, last of all, so that it never saves anyone a blow already felled.
+    if (field) for (const unit of roster) {
+        if (unit._dead) continue;
+        const leaderName = next.posts?.[unit.name]?.squad?.leader;
+        const recovery: Recovery | undefined = unit.recovery ?? (leaderName ? units[leaderName]?.recovery : undefined);
+        if (!recovery) continue;
+        const hurt = attacks.some(blow => blow.target === unit.name);
+        const quiet = !hurt && !roster.some(foe => !foe._dead && foe.team !== unit.team && dist(unit, foe) - unit.radius - foe.radius <= recovery.quietReach);
+        unit._quiet = quiet ? (unit._quiet ?? 0) + 1 : 0;
+        const dealt = unit.recovery ? attacks.reduce((sum, blow) => sum + (blow.unit === unit.name && units[blow.target]?.team === 1 - unit.team ? blow.damage : 0), 0) : 0;
+        const prizes = deaths.filter(death => death.unit !== undefined && units[death.unit]?.officer && units[death.unit].team !== unit.team).length + partsBroken.filter(foe => foe.team !== unit.team).length;
+        const amount = Math.min(unit.max_hp - unit.hp, pointsBack(dealt * recovery.leech) + prizes * pointsBack(unit.max_hp * recovery.spoils)
+            + (restTells(recovery, unit._quiet, delta) ? pointsBack(unit.max_hp * recovery.restPerSecond) : 0));
+        if (amount <= 0) continue;
+        unit.hp += amount;
+        if (combatMode === 'mechanics_v1') mechanicsStates[unit.name] = { ...mechanicsStates[unit.name], hp: unit.hp };
+        heals.push({ tick: tickCount, unit: unit.name, source: unit.name, amount });
     }
     if (combatMode === 'mechanics_v1') {
         // Anyone already dead is a defeated caster, so their lethal timers lift this tick.

@@ -25,6 +25,8 @@ export interface WeaponMount {
     mountDegrees?: number;
     /** Whole width of the firing arc around the mount direction. Default 360. */
     arcDegrees?: number;
+    /** Bolted on: always strikes straight along the mount, at whoever is in the arc. */
+    fixed?: boolean;
     /** Traverse per second. Default: turns at once. */
     turnDegrees?: number;
     /** Time in the air. Default 0: hits at once. */

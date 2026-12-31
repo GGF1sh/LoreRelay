@@ -9,7 +9,7 @@
 
 import { BattlefieldV1 } from './combatBattlefieldCore';
 import { BRIDGE_TICK_RATE, FIGHT, member, scatter } from './combatBridgeDefenceScene';
-import { CAPTAIN_SQUAD_SIZE, trooper, WATCHFUL } from './combatCaptainScene';
+import { CAPTAIN_SQUAD_SIZE, MENDING, trooper, WATCHFUL } from './combatCaptainScene';
 import { striking } from './combatMusouScene';
 import { UnitPart } from './combatPartsCore';
 import { CommandInputLog } from './combatRtsCommandInputCore';
@@ -47,7 +47,7 @@ const CANNON: WeaponMount = {
     id: 'cannon', part: 'turret', damage: 44, range: 300, minRange: 34, cooldownSeconds: 4.2, turnDegrees: 50, flightSeconds: 1, blastRadius: 40, blastEdge: 0.4, knockback: 14,
 };
 const GUN: WeaponMount = { id: 'gun', damage: 7, range: 125, cooldownSeconds: 0.45, arcDegrees: 70, turnDegrees: 90 };
-const RAM: WeaponMount = { id: 'ram', damage: 42, range: 46, cooldownSeconds: 5, arcDegrees: 90, sweepDegrees: 110, windupSeconds: 1.1, knockback: 26 };
+const RAM: WeaponMount = { id: 'ram', damage: 42, range: 46, cooldownSeconds: 5, arcDegrees: 90, fixed: true, sweepDegrees: 110, windupSeconds: 1.1, knockback: 26 };
 
 /** Leads the squad with nobody at the controls: round to the side first, then in. */
 const HUNT = [
@@ -57,13 +57,13 @@ const HUNT = [
 ];
 
 /** `seed` only moves where people stand. `command` is a CommandInputLog at BRIDGE_TICK_RATE. */
-export function tankSpec(seed = 1, command?: CommandInputLog, parts: readonly UnitPart[] = TANK_PARTS): BattleSpec {
+export function tankSpec(seed = 1, command?: CommandInputLog, parts: readonly UnitPart[] = TANK_PARTS, mending = false): BattleSpec {
     const next = scatter(seed);
     const middle = WIDTH / 2;
     const jitter = () => Math.round((next() - 0.5) * 10);
     const own = { leader: 'hero', gambits: [WATCHFUL, ...FIGHT] };
     const allies = [
-        { ...member('hero', 'hero', middle, 560), max_hp: 260, hp: 260, move_speed: 66, gambits: HUNT },
+        { ...member('hero', 'hero', middle, 560), max_hp: 260, hp: 260, move_speed: 66, gambits: HUNT, ...(mending ? { recovery: MENDING } : {}) },
         ...Array.from({ length: 12 }, (_, i) => trooper(`squad_hand_${i + 1}`, 'hand', middle - 60 + (i % 6) * 24 + jitter(), 590 + Math.floor(i / 6) * 24, own)),
         ...Array.from({ length: 5 }, (_, i) => trooper(`squad_bow_${i + 1}`, 'bow', middle - 50 + i * 24 + jitter(), 645, { ...own, move_speed: 58 })),
         { ...member('squad_healer_1', 'healer', middle, 670), move_speed: 58, leader: 'hero' },

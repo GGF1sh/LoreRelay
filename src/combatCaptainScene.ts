@@ -11,6 +11,7 @@ import { BattlefieldV1 } from './combatBattlefieldCore';
 import { BRIDGE_TICK_RATE, FIGHT, member, scatter } from './combatBridgeDefenceScene';
 import { CommandInputLog } from './combatRtsCommandInputCore';
 import { striking } from './combatMusouScene';
+import { Recovery } from './combatRecoveryCore';
 import { WeaponMount } from './combatWeaponsCore';
 import { BattleSpec } from './gambitCombatCore';
 
@@ -63,8 +64,11 @@ export function trooper(name: string, kind: Trooper, x: number, y: number, extra
 /** When each side's next company marches in, from its own edge. */
 const RELIEF_SECONDS = [30, 60, 90, 120];
 
-/** `seed` only moves where people stand. `command` is a CommandInputLog at BRIDGE_TICK_RATE. */
-export function captainSpec(seed = 1, command?: CommandInputLog): BattleSpec {
+/** Whether to have this at all is undecided, so scenes take it as a switch. */
+export const MENDING: Recovery = { leech: 0.05, quietReach: 150, restAfterSeconds: 4, restPerSecond: 0.03, spoils: 0.1 };
+
+/** `seed` only moves where people stand. `command` is a CommandInputLog at BRIDGE_TICK_RATE. `mending` turns recovery on. */
+export function captainSpec(seed = 1, command?: CommandInputLog, mending = false): BattleSpec {
     const next = scatter(seed);
     const middle = WIDTH / 2;
     const jitter = () => Math.round((next() - 0.5) * 8);
@@ -78,7 +82,7 @@ export function captainSpec(seed = 1, command?: CommandInputLog): BattleSpec {
         return units;
     };
     const hero = {
-        ...member('hero', 'hero', middle - 150, 640), max_hp: 260, hp: 260, move_speed: 66, gambits: LEAD,
+        ...member('hero', 'hero', middle - 150, 640), max_hp: 260, hp: 260, move_speed: 66, gambits: LEAD, ...(mending ? { recovery: MENDING } : {}),
     };
     const squad = [
         ...Array.from({ length: 13 }, (_, i) => trooper(`squad_hand_${i + 1}`, 'hand', middle - 190 + (i % 5) * 20, 665 + Math.floor(i / 5) * 20, { leader: 'hero', gambits: [WATCHFUL, ...FIGHT] })),

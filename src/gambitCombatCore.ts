@@ -928,7 +928,7 @@ function reseat(state: CombatState, seats: ReadonlyMap<string, number>, resting?
 
 /** The squad takes up a shape, facing the way its leader does unless it already faces somewhere. */
 function formUp(state: CombatState, leader: CombatUnitState, shape: Formation): void {
-    const length = Math.sqrt((leader.face_x ?? 0) ** 2 + (leader.face_y ?? 0) ** 2);
+    const fx = leader.face_x ?? 0, fy = leader.face_y ?? 0, length = Math.sqrt(fx * fx + fy * fy);
     const facing = leader._formation ?? (length > 0 ? { x: f((leader.face_x ?? 0) / length), y: f((leader.face_y ?? 0) / length) } : { x: 0, y: leader.team === 0 ? -1 : 1 });
     leader._formation = { shape, x: facing.x, y: facing.y };
     reseat(state, seatAll(seatedWith(state, leader.name).sort((a, b) => a.seat - b.seat)));
@@ -2383,7 +2383,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     const at = { x: f(u.pos_x + way.x * stride), y: f(u.pos_y + way.y * stride) };
                     if (field && !clearWalk(field, u.radius, { x: u.pos_x, y: u.pos_y }, at)) continue;
                     const there = { ...u, pos_x: at.x, pos_y: at.y };
-                    const crowd = aliveOnTeam(enemyTeam).reduce((sum, eu) => sum + (eu.presses ? 1 / Math.max(1, dist(there, eu) ** 2) : 0), 0);
+                    const crowd = aliveOnTeam(enemyTeam).reduce((sum, eu) => { const away = dist(there, eu); return sum + (eu.presses ? 1 / Math.max(1, away * away) : 0); }, 0);
                     const cost = crowd + ((next.pending || []).some(blast => threatens(blast, there)) ? 100 : 0);
                     if (cost < least) { least = cost; best = at; }
                 }

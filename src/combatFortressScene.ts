@@ -19,12 +19,17 @@ const ROWS = 60;
 /** [first column, last column, first row, last row] of each ruined house. */
 const RUINS = [[5, 10, 22, 26], [22, 29, 17, 20], [14, 18, 32, 35], [28, 32, 33, 37]] as const;
 
+/** What a bow gains by standing on a tower. */
+const TOWER = { reach: 1.4, power: 1.5 };
+
 export const FORTRESS_FIELD: BattlefieldV1 = {
     version: 1,
     cell: CELL,
     cells: Array.from({ length: ROWS }, (_, row) => Array.from({ length: COLS }, (_unused, col) =>
         row >= ROWS - 2 || RUINS.some(([x0, x1, y0, y1]) => col >= x0 && col <= x1 && row >= y0 && row <= y1) ? '#' : '.').join('')),
     objects: [{ id: 'gate', kind: 'gate', x: 180, y: 585, hw: 50, hh: 5, hp: 400 }],
+    // Provisional: the west tower sees furthest but stands in front of the shields' line, the east one is safer.
+    towers: [{ id: 'west', x: 110, y: 405, r: 9, ...TOWER }, { id: 'east', x: 250, y: 455, r: 9, ...TOWER }],
     objective: { type: 'defend', objectId: 'gate' },
     timeLimitTicks: BRIDGE_TICK_RATE * 60 * 5,
 };
@@ -63,7 +68,7 @@ const WAVES: ReadonlyArray<{ atSecond: number; units: ReadonlyArray<readonly [Ki
 export const FORTRESS_ALLIES = ['hero', 'shield_1', 'shield_2', 'bow_1', 'bow_2', 'healer', 'ballista_1', 'ballista_2', 'mortar'] as const;
 
 /** `seed` only moves where enemies appear. `command` is a CommandInputLog at BRIDGE_TICK_RATE. */
-export function fortressDefenceSpec(seed = 1, command?: CommandInputLog): BattleSpec {
+export function fortressDefenceSpec(seed = 1, command?: CommandInputLog, options: { towers?: boolean } = {}): BattleSpec {
     const allies = [
         ...([['hero', 'hero', 180, 440], ['shield_1', 'shield', 140, 430], ['shield_2', 'shield', 220, 430],
             ['bow_1', 'bow', 150, 490], ['bow_2', 'bow', 210, 490]] as const).map(([name, kind, x, y]) => ({ ...member(name, kind, x, y), gambits: WARY })),
@@ -91,7 +96,7 @@ export function fortressDefenceSpec(seed = 1, command?: CommandInputLog): Battle
         participantOrder: [...allies, ...enemies].map(unit => unit.name),
         initialState: { units: { allies, enemies } },
         combatMode: 'mechanics_v1',
-        field: { ...FORTRESS_FIELD, spawns },
+        field: { ...FORTRESS_FIELD, ...(options.towers === false ? { towers: [] } : {}), spawns },
         ...(command ? { command } : {}),
     };
 }

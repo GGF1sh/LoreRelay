@@ -176,6 +176,10 @@ Implementation status below was checked against `23760fe`. This note does not au
 
 > 真っ当な複数PTガンビット式戦闘がまだかな？4-6人程度の
 
+### 砦の防衛と、拠点の強化や工作（2026-12-31）
+
+> 砦の防衛は……一部の遠隔ユニット入れたら射程なり威力なり上がるとか有ると面白いか拠点強化や拠点へ工作の意味とか出来るか
+
 ### 試作 `gunbitrts` のメモ（2026-06-15）
 
 出典: `D:\Gamecreate\gunbitrts\docs\ideas\USER_IDEAS.md`、`DESIGN_QUESTIONS.md`

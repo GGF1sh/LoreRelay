@@ -1,7 +1,7 @@
 /** What the battlefield page may use of the combat core. Bundled for the browser by scripts/build_field_battle.js. */
 export { bridgeDefenceSpec } from './combatBridgeDefenceScene';
 export { fortressDefenceSpec } from './combatFortressScene';
-export { createCombatState, createCombatStepContext, stepCombat, combatTerminalOutcome, resolveCombat } from './gambitCombatCore';
+export { createCombatState, createCombatStepContext, stepCombat, combatTerminalOutcome, resolveCombat, towerHolders } from './gambitCombatCore';
 export { clearShot } from './combatBattlefieldCore';
 export { directionAt, toWorld } from './combatWeaponsCore';
 export { musouSpec } from './combatMusouScene';

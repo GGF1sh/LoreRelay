@@ -51,6 +51,8 @@ export interface BattlefieldV1 {
      * by itself: draw the ground under it as `#` when it should stop walkers.
      */
     objects?: FieldObject[];
+    /** Raised places that make one shooter at a time see and hit further. Either side can use them. */
+    towers?: FieldTower[];
     /** Units that join later. They stay in `initialState`, whose position is where they appear. */
     spawns?: FieldSpawn[];
     /** What decides the battle, from the allies' side. Absent means `annihilate`. */
@@ -68,6 +70,17 @@ export interface FieldObject {
     hw: number;
     hh: number;
     hp: number;
+}
+
+export interface FieldTower {
+    id: string;
+    x: number;
+    y: number;
+    /** A shooter whose centre is within this of the tower stands on it. */
+    r: number;
+    /** What the shooter's range and damage are multiplied by, 1 to 3. */
+    reach: number;
+    power: number;
 }
 
 export interface FieldSpawn { atTick: number; units: string[]; }
@@ -104,6 +117,7 @@ export interface CompiledBattlefield {
     /** Cells that stop shots, or undefined when there are none. */
     readonly opaque?: Uint8Array;
     readonly objects: readonly FieldObject[];
+    readonly towers: readonly FieldTower[];
     readonly spawns: readonly FieldSpawn[];
     readonly objective: FieldObjective;
     readonly timeLimitTicks?: number;
@@ -149,6 +163,20 @@ function compileObjects(raw: unknown, width: number, height: number): FieldObjec
     });
 }
 
+function compileTowers(raw: unknown, width: number, height: number): FieldTower[] {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.length > MAX_FIELD_OBJECTS) throw new BattlefieldError('INVALID_FIELD_TOWERS', 'list');
+    const seen = new Set<string>();
+    return raw.map((entry: unknown, index) => {
+        const { id, x, y, r, reach, power } = (isObject(entry) ? entry : {}) as unknown as FieldTower;
+        const good = isId(id) && !seen.has(id) && [x, y, r].every(Number.isFinite) && r > 0
+            && x >= 0 && y >= 0 && x <= width && y <= height && [reach, power].every(value => value >= 1 && value <= 3);
+        if (!good) throw new BattlefieldError('INVALID_FIELD_TOWER', `towers[${index}]`);
+        seen.add(id);
+        return { id, x, y, r, reach, power };
+    });
+}
+
 function compileSpawns(raw: unknown): FieldSpawn[] {
     if (raw === undefined) return [];
     if (!Array.isArray(raw) || raw.length > MAX_FIELD_SPAWNS) throw new BattlefieldError('INVALID_FIELD_SPAWNS', 'list');
@@ -179,7 +207,7 @@ function compileObjective(raw: unknown, objects: readonly FieldObject[]): FieldO
 /** Throws rather than falling back: a battle on the wrong ground is a different battle. */
 export function compileBattlefield(raw: unknown): CompiledBattlefield {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new BattlefieldError('INVALID_FIELD', 'field must be an object');
-    const { version, cell, cells, objects: rawObjects, spawns, objective, timeLimitTicks } = raw as Partial<BattlefieldV1>;
+    const { version, cell, cells, objects: rawObjects, towers, spawns, objective, timeLimitTicks } = raw as Partial<BattlefieldV1>;
     if (version !== BATTLEFIELD_VERSION) throw new BattlefieldError('INVALID_FIELD_VERSION', String(version));
     if (typeof cell !== 'number' || !Number.isFinite(cell) || cell < 1 || cell > 1000) throw new BattlefieldError('INVALID_FIELD_CELL', String(cell));
     if (!Array.isArray(cells) || cells.length === 0 || cells.length > MAX_FIELD_CELLS_PER_SIDE) throw new BattlefieldError('INVALID_FIELD_SIZE', 'rows');
@@ -205,6 +233,7 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
     return {
         cols, rows, cell, width, height, blocked, objects,
         ...(opaque.includes(1) ? { opaque } : {}),
+        towers: compileTowers(towers, width, height),
         spawns: compileSpawns(spawns),
         objective: compileObjective(objective, objects),
         ...(timeLimitTicks !== undefined ? { timeLimitTicks } : {}),

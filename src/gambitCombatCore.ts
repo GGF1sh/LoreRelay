@@ -8,7 +8,7 @@ import {
     emptyCommandInputLog, normalizeCommandInputLog,
 } from './combatRtsCommandInputCore';
 import {
-    BATTLEFIELD_TUNING, BattlefieldError, BattlefieldV1, CompiledBattlefield, ContactBody, FieldObject, FieldPoint,
+    BATTLEFIELD_TUNING, BattlefieldError, BattlefieldV1, CompiledBattlefield, ContactBody, FieldObject, FieldPoint, FieldTower,
     canStandAt, clearShot, clearWalk, compileBattlefield, isInFront, nearestPointOn, nextWaypoint, placeOnGround, reachablePoint, separateBodies,
 } from './combatBattlefieldCore';
 import {
@@ -397,6 +397,17 @@ function getGambits(role: string): any[] {
 }
 
 const f = Math.fround;
+/** Who stands on which tower, by unit name. */
+export function towerHolders(towers: readonly FieldTower[], roster: readonly CombatUnitState[]): Map<string, FieldTower> {
+    const held = new Map<string, FieldTower>();
+    for (const tower of towers) {
+        const holder = roster.find(unit => !unit._dead && unit.hp > 0 && !held.has(unit.name) && !unit.weapons?.length && !(unit.heal_power > 0)
+            && unit.attack_range > SQUAD_TUNING.archerReach && dist(unit, { pos_x: tower.x, pos_y: tower.y }) <= tower.r);
+        if (holder) held.set(holder.name, tower);
+    }
+    return held;
+}
+
 const dist = (u1: any, u2: any) => {
     const dx = f(u2.pos_x - u1.pos_x);
     const dy = f(u2.pos_y - u1.pos_y);
@@ -1191,6 +1202,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const field = ctx.field;
     const startOfTick = field ? roster.map(unit => ({ x: unit.pos_x, y: unit.pos_y })) : [];
 
+    /** The tower a shooter stands on. One shooter each: the first in roster order keeps it. */
+    const towerOf = towerHolders(field?.towers ?? [], roster);
+    const towerPower = (unit: CombatUnitState): number => towerOf.get(unit.name)?.power ?? 1;
+
     /**
      * Greatest distance between centres at which `attacker` reaches `target`. Bodies take
      * up room on a field, so attack_range is the gap between their edges there: a spear
@@ -1198,7 +1213,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
      */
     function reachOf(attacker: CombatUnitState, target: CombatUnitState): number {
         return field
-            ? attacker.radius + target.radius + Math.max(attacker.attack_range, BATTLEFIELD_TUNING.contactReach)
+            ? attacker.radius + target.radius + Math.max(attacker.attack_range * (towerOf.get(attacker.name)?.reach ?? 1), BATTLEFIELD_TUNING.contactReach)
             : attacker.attack_range;
     }
 
@@ -1231,6 +1246,9 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         if (part && left[part.id] > 0 && target._parts[part.id] === 0) partsBroken.push(target);
         return part ? share * PART_TUNING.through[part.role] : share;
     }
+
+    /** The resolver takes what weakens a blow and what strengthens it apart. */
+    const delivered = (share: number) => ({ engagement: Math.min(1, share), power: Math.max(1, share) });
 
     function guardAgainst(target: CombatUnitState, attacker: CombatUnitState): number {
         const strength = next.morale && attacker.team !== undefined ? strengthUnder(next.morale, attacker.team) : 1;
@@ -1409,7 +1427,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         if (combatMode === 'mechanics_v1') {
             const result = resolveMechanics({
                 ability: weaponHit(weapon, amount), attacker: mechanicsStates[by], target: mechanicsStates[victim.name],
-                statuses: spec.mechanics?.statuses || [], delivery: { engagement: guard },
+                statuses: spec.mechanics?.statuses || [], delivery: delivered(guard),
             });
             mechanicsStates[victim.name] = result.target;
             victim.hp = result.target.hp;
@@ -1836,7 +1854,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     const result = resolveMechanics({
                         ability, attacker: mechanicsStates[u.name], target: mechanicsStates[name],
                         statuses: spec.mechanics?.statuses || [],
-                        delivery: { falloff: falloffAtIndex(index + 1, maxTargets, falloff), engagement: overflow * bear(victim, u, u.attack * overflow, u.attack_range > SQUAD_TUNING.archerReach) },
+                        delivery: { falloff: falloffAtIndex(index + 1, maxTargets, falloff), ...delivered(overflow * towerPower(u) * bear(victim, u, u.attack * overflow * towerPower(u), u.attack_range > SQUAD_TUNING.archerReach)) },
                     });
                     mechanicsStates[name] = result.target;
                     victim.hp = result.target.hp;
@@ -1847,7 +1865,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 return;
             }
             u._cooldown_timer = u.attack_cooldown;
-            const guard = bear(tu, u, u.attack, u.attack_range > SQUAD_TUNING.archerReach);
+            const power = towerPower(u);
+            const guard = power * bear(tu, u, u.attack * power, u.attack_range > SQUAD_TUNING.archerReach);
             const damage = guard === 1
                 ? Math.max(1, u.attack - tu.defense)
                 : Math.max(1, Math.round((u.attack - tu.defense) * guard));

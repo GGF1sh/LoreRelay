@@ -44,7 +44,7 @@ module.exports.COMBAT_TEST_GROUPS = [
     {
         id: 'combat:weapons',
         description: 'Mounted weapons: arcs, traverse, minimum range, line of fire, shells in the air, blasts and dodging them',
-        files: ['combatWeaponsV1.test.js'],
+        files: ['combatWeaponsV1.test.js', 'combatTowersV1.test.js'],
     },
     {
         id: 'combat:musou',

@@ -26,6 +26,8 @@ export const SQUAD_TUNING = {
     rushSpeed: 1.9,
     rushLeash: 95,
     rushSeconds: 7,
+    /** Whoever reaches farther than this shoots rather than strikes. */
+    archerReach: 60,
     /** The first foe met after running this far is hit with the weight of the run. */
     impactAfter: 45,
     /** Runners make for a foe who is this near rather than for their own place. */

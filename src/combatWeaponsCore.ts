@@ -41,6 +41,8 @@ export interface WeaponMount {
     windupSeconds?: number;
     /** Never used on its own, only by fire_at. */
     manual?: boolean;
+    /** Id of the carrier's part it belongs to: silent once that breaks (combatPartsCore). */
+    part?: string;
     /** How far a hit throws people back. Default 0. */
     knockback?: number;
 }

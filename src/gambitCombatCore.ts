@@ -16,6 +16,7 @@ import {
     blastShare, directionAt, restingWeapon, toCarrier, touchesBlast, toWorld, traverse, validateWeapons, wayOut, withinArc,
 } from './combatWeaponsCore';
 import { hasteUnder, shiftMorale, strengthUnder } from './combatMoraleCore';
+import { driveLeft, PART_TUNING, partsProblem, struckPart, turnLeft, UnitPart } from './combatPartsCore';
 import { freeSlot, SQUAD_TUNING, squadOffset, SquadPlace } from './combatSquadCore';
 import { SiegeGauge, stepSiege, validateSiegeGauge } from './combatSiegeCore';
 
@@ -64,6 +65,12 @@ export interface CombatUnitState {
     presses?: boolean;
     /** Whose squad it starts in, and goes back to when that leader's gambits call. Only read when the battle has a `field`. */
     leader?: string;
+    /** A big body in parts. Only read when the battle has a `field`. */
+    parts?: UnitPart[];
+    /** What is left of each part, by id. */
+    _parts?: Record<string, number>;
+    /** Turns no faster than this per second, and only moves the way it faces. Default: turns at once. */
+    turnDegrees?: number;
     /** Rank and file: a leader short of people may call it in. Only read when the battle has a `field`. */
     enlists?: boolean;
     /** An officer: how far morale swings when it falls, 0 to 1. Only read when the battle has a `field`. */
@@ -468,6 +475,9 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
         if (typeof unit.radius !== 'number' || !Number.isFinite(unit.radius) || unit.radius <= 0) throw new BattlefieldError('INVALID_UNIT_RADIUS', String(unit.name));
         validateWeapons(unit.weapons, String(unit.name));
         validateSiegeGauge(unit.siege, String(unit.name));
+        const wrongPart = partsProblem(unit.parts) ?? (unit.weapons?.some((weapon: WeaponMount) => weapon.part !== undefined && !unit.parts?.some((part: UnitPart) => part.id === weapon.part)) ? 'weapon on no part' : null);
+        if (wrongPart) throw new BattlefieldError('INVALID_PARTS', `${unit.name}: ${wrongPart}`);
+        if (unit.turnDegrees !== undefined && !(unit.turnDegrees > 0 && unit.turnDegrees <= 36_000)) throw new BattlefieldError('INVALID_TURN', String(unit.name));
         if (unit.officer !== undefined && !(unit.officer >= 0 && unit.officer <= 1)) throw new BattlefieldError('INVALID_OFFICER', String(unit.name));
         if (!canStandAt(field, unit.radius, unit.pos_x, unit.pos_y)) throw new BattlefieldError('UNIT_OFF_GROUND', String(unit.name));
     }
@@ -1130,10 +1140,23 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         return isInFront(target, target.face_x ?? 0, target.face_y ?? 0, attacker);
     }
 
+    /** Which way slow bodies want to turn this tick. */
+    const turnWishes = new Map<CombatUnitState, FieldPoint>();
     function turnTo(unit: CombatUnitState, x: number, y: number): void {
+        if (unit.turnDegrees !== undefined) { turnWishes.set(unit, { x: f(x - unit.pos_x), y: f(y - unit.pos_y) }); return; }
         const dx = f(x - unit.pos_x);
         const dy = f(y - unit.pos_y);
         if (dx !== 0 || dy !== 0) { unit.face_x = dx; unit.face_y = dy; }
+    }
+
+    /** Share of a blow that gets through to the body: what the guard and the part it lands on let by. Wears that part down. */
+    function bear(target: CombatUnitState, attacker: CombatUnitState, amount: number, shot = false): number {
+        const share = guardAgainst(target, attacker);
+        if (!field || !target.parts?.length) return share;
+        const left = target._parts ?? {};
+        const part = struckPart(target.parts, left, toCarrier({ x: target.face_x ?? 0, y: target.face_y ?? 1 }, { x: attacker.pos_x - target.pos_x, y: attacker.pos_y - target.pos_y }), shot);
+        target._parts = part ? { ...left, [part.id]: Math.max(0, left[part.id] - Math.max(1, Math.round(amount * share))) } : left;
+        return part ? share * PART_TUNING.through[part.role] : share;
     }
 
     function guardAgainst(target: CombatUnitState, attacker: CombatUnitState): number {
@@ -1161,6 +1184,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     }
 
     if (field) {
+        for (const unit of roster) if (unit.parts?.length && !unit._parts) unit._parts = Object.fromEntries(unit.parts.map(part => [part.id, part.hp]));
         // First tick: everyone faces the nearest enemy.
         for (const unit of roster) {
             if (unit.face_x !== undefined) continue;
@@ -1288,7 +1312,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         for (const victim of roster) {
             if (victim._dead || !threatens(blast, victim)) continue;
             const share = blastShare(blast.radius, blast.edge, dist(centre, victim) - victim.radius);
-            if (share > 0) wound(blast.unit, blast.weapon, victim, Math.max(1, Math.round(blast.damage * share)), guardAgainst(victim, centre));
+            if (share > 0) wound(blast.unit, blast.weapon, victim, Math.max(1, Math.round(blast.damage * share)), bear(victim, centre, blast.damage * share));
             if (share > 0 && blast.knockback && !victim._dead) throwBack(victim, centre, blast.knockback);
         }
     };
@@ -1596,6 +1620,11 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 }
                 // Fewer than `param` in the squad, and someone unattached near enough to call in.
                 case "squad_short": return squadOf(u.name).members.length < param && unattached().length > 0;
+                // Within `param` of the quarry and in front of it, where it is strongest.
+                case "before_quarry": {
+                    const goal = quarry();
+                    return goal !== null && dist(u, goal) < param && toCarrier({ x: goal.face_x ?? 0, y: goal.face_y ?? 1 }, { x: u.pos_x - goal.pos_x, y: u.pos_y - goal.pos_y }).x > 0.15;
+                }
                 case "quarry_standing": return quarry() !== null;
                 case "objective_standing": return findObjectToBreak() !== null;
                 default: return false;
@@ -1661,7 +1690,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     const result = resolveMechanics({
                         ability, attacker: mechanicsStates[u.name], target: mechanicsStates[name],
                         statuses: spec.mechanics?.statuses || [],
-                        delivery: { falloff: falloffAtIndex(index + 1, maxTargets, falloff), engagement: overflow * guardAgainst(victim, u) },
+                        delivery: { falloff: falloffAtIndex(index + 1, maxTargets, falloff), engagement: overflow * bear(victim, u, u.attack * overflow, u.attack_range > SQUAD_TUNING.archerReach) },
                     });
                     mechanicsStates[name] = result.target;
                     victim.hp = result.target.hp;
@@ -1672,7 +1701,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 return;
             }
             u._cooldown_timer = u.attack_cooldown;
-            const guard = guardAgainst(tu, u);
+            const guard = bear(tu, u, u.attack, u.attack_range > SQUAD_TUNING.archerReach);
             const damage = guard === 1
                 ? Math.max(1, u.attack - tu.defense)
                 : Math.max(1, Math.round((u.attack - tu.defense) * guard));
@@ -1930,14 +1959,14 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             const rush = squad.rush as NonNullable<typeof squad.rush>;
             const met = foe ? units[foe] : null;
             // Archers stop where they can shoot; everyone else runs until bodies all but touch.
-            const close = met !== null && (u.attack_range > 60 || dist(u, met) <= u.radius + met.radius + SQUAD_TUNING.impactGap);
-            if (met && close && able && u.attack_range <= 60 && (rush.run ?? 0) >= SQUAD_TUNING.impactAfter) {
+            const close = met !== null && (u.attack_range > SQUAD_TUNING.archerReach || dist(u, met) <= u.radius + met.radius + SQUAD_TUNING.impactGap);
+            if (met && close && able && u.attack_range <= SQUAD_TUNING.archerReach && (rush.run ?? 0) >= SQUAD_TUNING.impactAfter) {
                 turnTo(u, met.pos_x, met.pos_y);
-                wound(u.name, 'charge', met, SQUAD_TUNING.impactDamage, guardAgainst(met, u));
+                wound(u.name, 'charge', met, SQUAD_TUNING.impactDamage, bear(met, u, SQUAD_TUNING.impactDamage));
                 if (!met._dead) throwBack(met, u, SQUAD_TUNING.impactKnockback);
             }
             const near = findNearestEnemy();
-            const prey = u.attack_range <= 60 && near && dist(u, units[near]) <= SQUAD_TUNING.impactSeek ? units[near] : null;
+            const prey = u.attack_range <= SQUAD_TUNING.archerReach && near && dist(u, units[near]) <= SQUAD_TUNING.impactSeek ? units[near] : null;
             const arrived = !prey && dist(u, postAt) <= Math.max(u.radius, f(pace * move_delta));
             const { run, ...stopped } = rush;
             if (!close && !arrived) {
@@ -2227,6 +2256,16 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 if (!at) { setAction("待機"); return; }
                 setAction("突撃の号令", at.name);
                 for (const member of squadOf(u.name).members) sendCharging(next, member, { x: at.pos_x, y: at.pos_y }, tickCount);
+            } else if (action === "circle_quarry") {
+                const goal = quarry();
+                if (!goal) { setAction("待機"); return; }
+                setAction("回り込み", goal.name);
+                // Round to whichever flank is nearer, closing in a little, but clear of its reach.
+                const near = goal.radius + 75;
+                const from = toCarrier({ x: goal.face_x ?? 0, y: goal.face_y ?? 1 }, { x: u.pos_x - goal.pos_x, y: u.pos_y - goal.pos_y });
+                const ahead = toWorld(toWorld({ x: goal.face_x ?? 0, y: goal.face_y ?? 1 }, from), directionAt(from.y < 0 ? -35 : 35));
+                const away = Math.max(near, dist(u, goal) * 0.9);
+                moveTowardPoint(f(goal.pos_x + ahead.x * away), f(goal.pos_y + ahead.y * away));
             } else if (action === "advance_on_quarry") {
                 const goal = quarry();
                 if (!goal) { setAction("待機"); return; }
@@ -2317,6 +2356,27 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             if (!leavingDanger && strayed > leash && strayed > dist(turnStart, postAt)) { u.pos_x = turnStart.pos_x; u.pos_y = turnStart.pos_y; }
         }
     }
+    // ▸ Slow bodies turn first and then move the way they face, on whatever drives are left.
+    if (field) roster.forEach((unit, index) => {
+        if (unit.turnDegrees === undefined || unit._dead) return;
+        const start = startOfTick[index];
+        const step = { x: f(unit.pos_x - start.x), y: f(unit.pos_y - start.y) };
+        const moved = step.x !== 0 || step.y !== 0;
+        const wish = moved ? step : turnWishes.get(unit);
+        if (!wish || (wish.x === 0 && wish.y === 0)) return;
+        const left = unit._parts ?? {};
+        const parts = unit.parts ?? [];
+        const face = { x: unit.face_x ?? 0, y: unit.face_y ?? 1 };
+        const drive = driveLeft(parts, left);
+        const turned = drive > 0 ? traverse({ id: 'body', damage: 1, range: 1, cooldownSeconds: 1, turnDegrees: unit.turnDegrees * turnLeft(parts, left) }, { x: 1, y: 0 }, toCarrier(face, wish), delta) : { x: 1, y: 0 };
+        const heading = toWorld(face, turned);
+        unit.face_x = heading.x;
+        unit.face_y = heading.y;
+        if (!moved) return;
+        const aligned = toCarrier(heading, step).x > 0.8;
+        unit.pos_x = f(start.x + (aligned ? step.x * drive : 0));
+        unit.pos_y = f(start.y + (aligned ? step.y * drive : 0));
+    });
     // ▸ Mounted weapons, after everyone has moved: each picks its own target, turns, and fires once it bears.
     if (field && ctx.armed) {
         const startOf = new Map(roster.map((unit, index) => [unit, startOfTick[index]]));
@@ -2331,7 +2391,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             unit._weapons = unit.weapons.map((weapon, slot) => {
                 const timer = Math.max(0, before[slot].timer - delta);
                 const aim = { x: before[slot].aimX, y: before[slot].aimY };
-                if (!able || busy) return { timer, aimX: aim.x, aimY: aim.y };
+                if (!able || busy || (weapon.part !== undefined && unit._parts?.[weapon.part] === 0)) return { timer, aimX: aim.x, aimY: aim.y };
                 const sweep = weapon.sweepDegrees;
                 const flightTicks = isLobbed(weapon) ? Math.max(1, Math.round((weapon.flightSeconds ?? 0) / delta)) : 0;
                 const windupTicks = Math.round((weapon.windupSeconds ?? 0) / delta);
@@ -2364,7 +2424,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 }
                 if (!at) return { timer, aimX: aim.x, aimY: aim.y };
                 const wanted = bearing(at);
-                const turned = traverse(weapon, aim, wanted, delta);
+                const turned = traverse(unit._parts && weapon.turnDegrees ? { ...weapon, turnDegrees: weapon.turnDegrees * turnLeft(unit.parts ?? [], unit._parts) } : weapon, aim, wanted, delta);
                 if (timer > 0 || turned !== wanted) return { timer, aimX: turned.x, aimY: turned.y };
 
                 const knock = weapon.knockback ? { knockback: weapon.knockback } : {};
@@ -2382,7 +2442,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     next.pending = [...(next.pending || []), { ...blast, fromX: here.x, fromY: here.y, startTick: tickCount, impactTick: tickCount + delayTicks }];
                     busy = sweep !== undefined;
                 } else if (radius > 0 || sweep !== undefined) burst(blast);
-                else if (target && !target._dead) wound(unit.name, weapon.id, target, weapon.damage, guardAgainst(target, unit));
+                else if (target && !target._dead) wound(unit.name, weapon.id, target, weapon.damage, bear(target, unit, weapon.damage, true));
                 return { timer: weapon.cooldownSeconds, aimX: turned.x, aimY: turned.y };
             });
         });

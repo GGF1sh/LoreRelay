@@ -35,7 +35,7 @@ export const CAPTAIN_FIELD: BattlefieldV1 = {
 
 const GREAT_BLADE: WeaponMount = { id: 'great_blade', damage: 42, range: 52, cooldownSeconds: 4.5, sweepDegrees: 130, windupSeconds: 1.1 };
 
-const WATCHFUL = { cond: 'danger_here', param: 0.35, action: 'leave_danger' };
+export const WATCHFUL = { cond: 'danger_here', param: 0.35, action: 'leave_danger' };
 /** Stays put until someone comes within `sight`. */
 const guard = (sight: number) => [WATCHFUL, { cond: 'enemy_in_range', action: 'attack_nearest' }, { cond: 'enemy_too_close', param: sight, action: 'attack_nearest' }];
 /** Losses are made up from soldiers standing near when the squad is called in. */
@@ -55,7 +55,7 @@ const TROOPERS: Record<Trooper, { base: 'spear' | 'archer' | 'hero'; hp: number;
     guard: { base: 'spear', hp: 120, speed: 40, radius: 8.5, attack: 12 },
 };
 
-function trooper(name: string, kind: Trooper, x: number, y: number, extra: Record<string, unknown> = {}) {
+export function trooper(name: string, kind: Trooper, x: number, y: number, extra: Record<string, unknown> = {}) {
     const { base, hp, speed, radius, attack, more } = TROOPERS[kind];
     return { ...striking(member(name, base, x, y), attack, base === 'archer' ? 1.7 : 1.3), role: 'Trooper', max_hp: hp, hp, move_speed: speed, radius, gambits: FIGHT, ...more, ...extra };
 }

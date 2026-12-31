@@ -57,6 +57,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatSquadV1.test.js'],
     },
     {
+        id: 'combat:parts',
+        description: 'Big bodies in parts: which part is struck, what stops when it breaks, slow turning, vehicle modules, and the tank scene',
+        files: ['combatPartsV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

@@ -20,6 +20,7 @@ import { driveLeft, PART_TUNING, partsProblem, struckPart, turnLeft, UnitPart } 
 import { closeRanks, Formation, FORMATION_TUNING, FORMATIONS, formationSeats, FormationState, relief, Seated, seatAll, tradeSeats } from './combatFormationCore';
 import { freeSlot, SQUAD_TUNING, squadOffset, SquadPlace } from './combatSquadCore';
 import { pointsBack, Recovery, restTells, validateRecovery } from './combatRecoveryCore';
+import { Cast, pickTarget, Skill, SkillEvent, Tactic, tacticsProblem, TacticView } from './combatTacticsCore';
 import { SiegeGauge, stepSiege, validateSiegeGauge } from './combatSiegeCore';
 
 export type CombatMode = 'legacy_gambit' | 'mechanics_v1';
@@ -95,6 +96,17 @@ export interface CombatUnitState {
     _breaking?: boolean;
     /** One entry per weapon, replaced whole each tick. */
     _weapons?: WeaponState[];
+    /** Only read when the battle has a `field`. */
+    skills?: Skill[];
+    /** "Whom, then what", in order. Takes the place of `gambits`, which then only says who minds warnings. */
+    tactics?: Tactic[];
+    /** Which line of `tactics` it follows now; -1 for none. */
+    _tactic?: number;
+    _cast?: Cast;
+    /** Tick from which each skill may be used again. Replaced whole. */
+    _ready?: Record<string, number>;
+    /** Goes for this one until the tick. */
+    _taunt?: { by: string; until: number };
 
     // internal state
     _cooldown_timer: number;
@@ -178,6 +190,8 @@ export interface CombatExpectedOutput {
     /** Present only when somebody carries weapons. */
     shots?: ShotEvent[];
     blasts?: BlastEvent[];
+    /** Present only when somebody used one. */
+    skills?: SkillEvent[];
     finalState: {
         /** Units whose wave had not come when the battle ended are left out. */
         units: { name: string; hp: number; pos_x: number; pos_y: number }[];
@@ -326,6 +340,9 @@ export interface CommandReceipt {
     detail?: string;
 }
 
+/** After any skill, before the next blow or skill. */
+const SKILL_RECOVERY_SECONDS = 0.7;
+
 /** A mounted weapon's blow as an ability, so mechanics_v1 armour and barriers apply to it. */
 function weaponHit(id: string, magnitude: number): AbilityDefinition {
     return {
@@ -421,6 +438,8 @@ export interface CombatStepEvents {
     /** Present only when somebody carries weapons. */
     shots?: ShotEvent[];
     blasts?: BlastEvent[];
+    /** Present only when somebody used one. */
+    skills?: SkillEvent[];
 }
 
 /**
@@ -488,6 +507,8 @@ function battlefieldForSpec(spec: BattleSpec): CompiledBattlefield | undefined {
         validateWeapons(unit.weapons, String(unit.name));
         validateSiegeGauge(unit.siege, String(unit.name));
         validateRecovery(unit.recovery, String(unit.name));
+        const wrongTactic = tacticsProblem(unit.skills, unit.tactics);
+        if (wrongTactic) throw new BattlefieldError('INVALID_TACTICS', `${unit.name}: ${wrongTactic}`);
         if (unit.formation !== undefined && !FORMATIONS.includes(unit.formation)) throw new BattlefieldError('INVALID_FORMATION', String(unit.name));
         const wrongPart = partsProblem(unit.parts) ?? (unit.weapons?.some((weapon: WeaponMount) => weapon.part !== undefined && !unit.parts?.some((part: UnitPart) => part.id === weapon.part)) ? 'weapon on no part' : null);
         if (wrongPart) throw new BattlefieldError('INVALID_PARTS', `${unit.name}: ${wrongPart}`);
@@ -1139,6 +1160,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const objectHits: ObjectHitEvent[] = [];
     const shots: ShotEvent[] = [];
     const blasts: BlastEvent[] = [];
+    const skillEvents: SkillEvent[] = [];
     // Populated during the per-unit loop below when an attack_move holder is
     // within arrivalEpsilon of its destination with no living enemy in range
     // *at that unit's own turn*. Completion is only finalized by the end-of-
@@ -1408,6 +1430,11 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         if (next.pending) next.pending = next.pending.filter(blast => !blast.fan || blast.unit !== victim.name);
         if (clearWalk(field, victim.radius, { x: victim.pos_x, y: victim.pos_y }, to)) { victim.pos_x = to.x; victim.pos_y = to.y; }
     };
+    const breakCast = (unit: CombatUnitState): void => {
+        const cast = unit._cast;
+        delete unit._cast;
+        if (cast) skillEvents.push({ tick: tickCount, unit: unit.name, skill: cast.skill, target: cast.target, phase: 'broken', x: unit.pos_x, y: unit.pos_y });
+    };
     /** Mid-swing: it neither moves nor strikes. */
     const windingUp = (unit: CombatUnitState): boolean => !!next.pending?.some(blast => blast.fan && blast.unit === unit.name);
     /** A sweep spares its own side; a blast does not. */
@@ -1577,7 +1604,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             return aliveOnTeam(enemyTeam).filter(eu => touchesBlast(swing, { x: eu.pos_x, y: eu.pos_y }, eu.radius)).length;
         };
 
+        const taunter = (): CombatUnitState | null => (u._taunt && u._taunt.until > tickCount ? aliveEnemies.find(foe => foe.name === u._taunt?.by) ?? null : null);
         const findNearestEnemy = () => {
+            const loud = taunter();
+            if (loud) return loud.name;
             let nearest: string | null = null;
             let best = Infinity;
             for (const eu of aliveEnemies) {
@@ -1891,6 +1921,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
         // in gambits' place, not mere idling. `stop` alone still just idles,
         // exactly as PR3 left it — it has no execution of its own.
         const activeOrder = orders[unitName];
+        if (activeOrder && u._cast) breakCast(u);
         if (activeOrder) {
             if (activeOrder.command === 'move_to' && activeOrder.point) {
                 // Arrival is checked BEFORE moving, using this tick's starting
@@ -2458,7 +2489,115 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             }
         };
 
-        for (const rule of gambits) {
+        /** Tactics: the first line that finds somebody and is ready. See combatTacticsCore. */
+        const followTactics = (ground: CompiledBattlefield, tactics: Tactic[]) => {
+            const stunned = (unit: CombatUnitState) => combatMode === 'mechanics_v1' && !canAct(mechanicsStates[unit.name]);
+            if (stunned(u)) { setAction('ひるみ'); return; }
+            const gap = (a: CombatUnitState, b: CombatUnitState) => dist(a, b) - a.radius - b.radius;
+            const view: TacticView<CombatUnitState> = {
+                self: u, foes: aliveEnemies, friends: aliveAllies, gap, stunned,
+                fallen: roster.filter(unit => unit._dead && unit.team === u.team),
+                preparing: unit => unit._cast !== undefined || windingUp(unit),
+                marked: focusTarget[u.team] ?? null,
+                frail: isBackline,
+            };
+            const skillOf = (id: string) => u.skills?.find(skill => skill.id === id);
+            const loud = taunter();
+            let line = -1;
+            let mark: CombatUnitState | null = null;
+            for (let i = 0; i < tactics.length && line < 0; i++) {
+                const tactic = tactics[i];
+                if (tactic.off || (u._cast && i > u._cast.rule)) continue;
+                if (tactic.use === 'dodge') { if (dangerHere()) line = i; continue; }
+                if ((u._ready?.[tactic.use] ?? 0) > tickCount) continue;
+                mark = pickTarget(view, tactic);
+                if (mark && loud && mark.team !== u.team && skillOf(tactic.use)?.on !== 'self') mark = loud;
+                if (mark) line = i;
+            }
+            const move = line < 0 ? '' : tactics[line].use;
+            if (u._cast && move !== 'dodge') {
+                const cast = u._cast;
+                const skill = skillOf(cast.skill);
+                const target = units[cast.target];
+                if (!skill || !target || (skill.on === 'fallen') !== target._dead) { breakCast(u); return; }
+                u._tactic = cast.rule;
+                if (target !== u) turnTo(u, target.pos_x, target.pos_y);
+                if (tickCount >= cast.endTick) { delete u._cast; land(skill, target); }
+                return;
+            }
+            if (u._tactic !== line) {
+                u._tactic = line;
+                evaluations.push({ tick: tickCount, unit: u.name, cond: line < 0 ? 'fallback' : tactics[line].target, rule_action: line < 0 ? '待機' : move, line });
+            }
+            if (line < 0) { setAction('待機'); return; }
+            if (move === 'dodge') { if (u._cast) breakCast(u); runAction({ action: 'leave_danger' }); return; }
+            if (move === 'back_off') { runAction({ action: 'retreat' }); return; }
+            const target = mark as CombatUnitState;
+            if (move === 'attack') {
+                const reaches = inReach(u, target);
+                setAction(reaches ? '攻撃' : '接近', target.name);
+                if (reaches) tryAttack(target.name); else moveToward(target.name);
+                return;
+            }
+            const skill = skillOf(move) as Skill;
+            const on = skill.on === 'self' ? u : target;
+            setAction(skill.id, on.name);
+            if (on !== u) {
+                const apart = gap(u, on);
+                if (apart > skill.range || (apart > BATTLEFIELD_TUNING.contactReach && !clearShot(ground, { x: u.pos_x, y: u.pos_y }, { x: on.pos_x, y: on.pos_y }))) {
+                    moveTowardPoint(on.pos_x, on.pos_y);
+                    return;
+                }
+                turnTo(u, on.pos_x, on.pos_y);
+            }
+            if (u._cooldown_timer > 0) return;
+            const castTicks = Math.round((skill.castSeconds ?? 0) / delta);
+            if (castTicks === 0) { land(skill, on); return; }
+            u._cast = { skill: skill.id, target: on.name, rule: line, startTick: tickCount, endTick: tickCount + castTicks };
+            skillEvents.push({ tick: tickCount, unit: u.name, skill: skill.id, target: on.name, phase: 'cast', x: on.pos_x, y: on.pos_y, ...(skill.radius ? { radius: skill.radius } : {}) });
+        };
+        const land = (skill: Skill, on: CombatUnitState) => {
+            u._ready = { ...u._ready, [skill.id]: tickCount + Math.round(skill.cooldownSeconds / delta) };
+            u._cooldown_timer = SKILL_RECOVERY_SECONDS;
+            skillEvents.push({ tick: tickCount, unit: u.name, skill: skill.id, target: on.name, phase: 'done', x: on.pos_x, y: on.pos_y, ...(skill.radius ? { radius: skill.radius } : {}) });
+            const radius = skill.radius ?? 0;
+            const reached = radius > 0 ? roster.filter(unit => unit === on || (!unit._dead && unit.team === on.team && dist(unit, on) - unit.radius <= radius)) : [on];
+            for (const unit of reached) {
+                if (skill.damage) {
+                    const reeling = combatMode === 'mechanics_v1' && !canAct(mechanicsStates[unit.name]);
+                    const amount = Math.round(skill.damage * (reeling ? skill.stunnedBonus ?? 1 : 1));
+                    focusTarget[u.team] = on.name;
+                    wound(u.name, skill.id, unit, amount + (skill.pierce ? unit.defense : 0), skill.pierce ? 1 : bear(unit, u, amount, skill.range > SQUAD_TUNING.archerReach));
+                }
+                if (unit._dead && !skill.revive) continue;
+                if (skill.interrupts || skill.stunSeconds) {
+                    if (unit._cast) breakCast(unit);
+                    if (next.pending) next.pending = next.pending.filter(blast => !blast.fan || blast.unit !== unit.name);
+                }
+                // Officers shrug off a stun, but not the interruption.
+                if (skill.stunSeconds && !unit.officer && combatMode === 'mechanics_v1') {
+                    const state = mechanicsStates[unit.name];
+                    mechanicsStates[unit.name] = { ...state, statuses: [...(state.statuses || []).filter(status => status.id !== 'stun'), { id: 'stun', remainingSeconds: skill.stunSeconds, intensity: 1 }] };
+                }
+                const gain = skill.revive && unit._dead ? Math.max(1, Math.round(unit.max_hp * skill.revive)) : skill.heal ? Math.min(unit.max_hp - unit.hp, skill.heal) : 0;
+                if (gain > 0) {
+                    if (unit._dead) { unit._dead = false; unit.hp = 0; unit._cooldown_timer = 1; delete unit._cast; }
+                    unit.hp += gain;
+                    if (combatMode === 'mechanics_v1') mechanicsStates[unit.name] = { ...mechanicsStates[unit.name], hp: unit.hp };
+                    heals.push({ tick: tickCount, unit: unit.name, source: u.name, amount: gain });
+                }
+                if (skill.ward && combatMode === 'mechanics_v1') {
+                    const amount = Math.max(mechanicsStates[unit.name].barrier?.amount ?? 0, skill.ward);
+                    mechanicsStates[unit.name] = { ...mechanicsStates[unit.name], barrier: { amount, blocksVectors: ['physical', 'magical'], blocksStatusApplication: false } };
+                }
+            }
+            if (skill.taunt) for (const foe of aliveOnTeam(enemyTeam)) {
+                if (dist(u, foe) - u.radius - foe.radius <= skill.taunt.radius) foe._taunt = { by: u.name, until: tickCount + Math.round(skill.taunt.seconds / delta) };
+            }
+        };
+
+        if (field && u.tactics) { followTactics(field, u.tactics); ruleMatched = true; }
+        else for (const rule of gambits) {
             if (checkCond(rule) && postAllows(rule)) {
                 const sig = rule.cond + "|" + rule.action;
                 if (lastEvals[u.name] !== sig) {
@@ -2783,6 +2922,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             evaluations, decisions, attacks, heals, deaths, focusChanges, mechanicsReceipts, commandReceipts,
             ...(next.objects ? { objectHits } : {}),
             ...(ctx.armed ? { shots, blasts } : {}),
+            ...(skillEvents.length ? { skills: skillEvents } : {}),
         },
     };
 }
@@ -2802,6 +2942,7 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
     const objectHits: ObjectHitEvent[] = [];
     const shots: ShotEvent[] = [];
     const blasts: BlastEvent[] = [];
+    const skillEvents: SkillEvent[] = [];
 
     while (state.tick <= ctx.timeoutTicks) {
         const terminal = combatTerminalOutcome(state, ctx);
@@ -2822,6 +2963,7 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
         objectHits.push(...(stepped.events.objectHits || []));
         shots.push(...(stepped.events.shots || []));
         blasts.push(...(stepped.events.blasts || []));
+        skillEvents.push(...(stepped.events.skills || []));
     }
 
     let outcome = state.outcome;
@@ -2851,6 +2993,7 @@ export function resolveCombat(spec: BattleSpec): CombatExpectedOutput {
     };
     if (state.objects) output.objectHits = objectHits;
     if (ctx.armed) { output.shots = shots; output.blasts = blasts; }
+    if (skillEvents.length) output.skills = skillEvents;
     if (ctx.combatMode === 'mechanics_v1') output.mechanicsReceipts = mechanicsReceipts;
     if (ctx.commandLog.events.length > 0) {
         output.commandReceipts = commandReceipts;

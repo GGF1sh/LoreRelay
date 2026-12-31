@@ -172,6 +172,10 @@ Implementation status below was checked against `23760fe`. This note does not au
 > 自分が逃げた時、近距離相手なら打ってから逃げればいいけど
 > 遠距離持ちなら射程に入った瞬間引くみたいなことすればまあ逃げ優先みたいになるかねえ？
 
+### 少人数パーティのガンビット戦闘（2026-12-31）
+
+> 真っ当な複数PTガンビット式戦闘がまだかな？4-6人程度の
+
 ### 試作 `gunbitrts` のメモ（2026-06-15）
 
 出典: `D:\Gamecreate\gunbitrts\docs\ideas\USER_IDEAS.md`、`DESIGN_QUESTIONS.md`

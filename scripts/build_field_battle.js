@@ -52,9 +52,9 @@ function writeStandalonePage(dir, core) {
         .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').replace(/ nonce="\{\{nonce\}\}"/g, '')
         .replace('<link ', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700&display=swap">\n<link ');
     fs.writeFileSync(path.join(dir, 'index.html'), renderFieldPage(template, {
-        title: '戦車狩りと小隊長', styleUri: 'field-battle.css', scriptUri: 'field-battle.js', coreUri: 'core.js', cspSource: '', nonce: '',
+        title: '戦車狩りと小隊長', styleUri: 'field-battle.css', scriptUri: 'field-battle.js', partyUri: 'field-party.js', coreUri: 'core.js', cspSource: '', nonce: '',
     }));
-    for (const name of ['field-battle.css', 'field-battle.js']) { fs.copyFileSync(path.join(from, name), path.join(dir, name)); }
+    for (const name of ['field-battle.css', 'field-battle.js', 'field-party.js']) { fs.copyFileSync(path.join(from, name), path.join(dir, name)); }
     fs.writeFileSync(path.join(dir, 'core.js'), core);
 }
 

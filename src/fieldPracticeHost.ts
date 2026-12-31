@@ -36,6 +36,7 @@ export function openFieldPractice(extensionPath: string): void {
         title,
         styleUri: uri(path.join(pageDir, 'field-battle.css')),
         scriptUri: uri(path.join(pageDir, 'field-battle.js')),
+        partyUri: uri(path.join(pageDir, 'field-party.js')),
         coreUri: uri(path.join(coreDir, 'field-core.js')),
         cspSource: panel.webview.cspSource,
         nonce: randomBytes(16).toString('hex'),

@@ -57,6 +57,11 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['combatSquadV1.test.js'],
     },
     {
+        id: 'combat:tactics',
+        description: 'Tactics read from the top (whom, then what), skills with casts, stuns, taunts, wards and raising, and the party scene',
+        files: ['combatTacticsV1.test.js'],
+    },
+    {
         id: 'combat:parts',
         description: 'Big bodies in parts: which part is struck, what stops when it breaks, slow turning, vehicle modules, and the tank scene',
         files: ['combatPartsV1.test.js'],

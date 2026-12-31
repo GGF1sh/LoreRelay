@@ -27,11 +27,11 @@ function fight(core, specName, ticks) {
     assert.ok(state.tick > 0, `${specName} did not move`);
     return JSON.stringify(state);
 }
-for (const scene of ['musouSpec', 'captainSpec', 'tankSpec', 'bridgeDefenceSpec', 'fortressDefenceSpec']) {
+for (const scene of ['musouSpec', 'captainSpec', 'tankSpec', 'partySpec', 'bridgeDefenceSpec', 'fortressDefenceSpec']) {
     assert.strictEqual(fight(page.Core, scene, 40), fight(real, scene, 40), `${scene} differs in the page`);
 }
 
-const parts = { title: 't', styleUri: 's', scriptUri: 'j', coreUri: 'c', cspSource: 'src', nonce: 'n1' };
+const parts = { title: 't', styleUri: 's', scriptUri: 'j', partyUri: 'p', coreUri: 'c', cspSource: 'src', nonce: 'n1' };
 const html = renderFieldPage(read('webview', 'field-battle', 'index.html'), parts);
 assert.ok(!html.includes('{{'), 'a placeholder was left');
 assert.ok(/default-src 'none'/.test(html) && /script-src 'nonce-n1'/.test(html));
@@ -39,7 +39,7 @@ assert.strictEqual((html.match(/<script /g) || []).length, (html.match(/<script 
 assert.ok(!/https?:\/\//.test(html), 'the page must not load from the internet');
 
 // Practice must leave the adventure alone: the page cannot speak to the extension, and the panel does not listen.
-assert.ok(!/acquireVsCodeApi|fetch\(|XMLHttpRequest/.test(read('webview', 'field-battle', 'field-battle.js')));
+assert.ok(!/acquireVsCodeApi|fetch\(|XMLHttpRequest/.test(read('webview', 'field-battle', 'field-battle.js') + read('webview', 'field-battle', 'field-party.js')));
 assert.ok(!/onDidReceiveMessage|workspaceFolders|writeFile|globalState|workspaceState/.test(read('src', 'fieldPracticeHost.ts')));
 
 console.log('test_field_battle_page: ok');

@@ -3,6 +3,7 @@ export interface FieldPageParts {
     title: string;
     styleUri: string;
     scriptUri: string;
+    partyUri: string;
     coreUri: string;
     cspSource: string;
     nonce: string;

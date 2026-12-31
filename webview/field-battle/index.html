@@ -10,13 +10,14 @@
 <body>
 <div id="app">
 <header><div class="top"><h1 id="title">砦の防衛</h1><div id="stat"></div></div><div id="scenes" role="group" aria-label="場面"></div></header>
-<div id="field"><canvas id="cv" aria-label="戦場。仲間を選んでから地面を押すと、そこが持ち場になります"></canvas><div id="hint" role="status"></div><div id="end"></div></div>
+<div id="field"><canvas id="cv" aria-label="戦場。仲間を選んでから地面を押すと、そこが持ち場になります"></canvas><div id="hint" role="status"></div><div id="end"></div></div><div id="plan" role="dialog" aria-label="作戦を組む"></div>
 <footer><div class="row" id="who" role="group" aria-label="命令する相手"></div>
 <div class="row" id="act"><button id="big"><i></i><span>大技（周りを吹き飛ばす）</span></button><button id="rally" class="shout">集まれ</button><button id="charge" class="shout go"><i></i><span>突撃</span><small id="chargeNote"></small></button></div>
 <div class="row" id="shapes" role="group" aria-label="陣形"></div>
-<div class="row"><button id="start" class="go grow">はじめる</button><button id="hand">自分で動かす</button><button id="slow">ゆっくり</button><button id="bowman">隊長: 刀</button><button id="mend">回復</button><button id="mstyle">移動: 押した所</button><button id="stance">持ち場を守る</button><button id="reach" aria-pressed="true">範囲</button><button id="pause">止める</button><button id="speed">1倍</button><button id="skip">結果へ</button></div></footer>
+<div class="row"><button id="start" class="go grow">はじめる</button><button id="tactics">作戦を組む</button><button id="hand">自分で動かす</button><button id="slow">ゆっくり</button><button id="bowman">隊長: 刀</button><button id="mend">回復</button><button id="mstyle">移動: 押した所</button><button id="stance">持ち場を守る</button><button id="reach" aria-pressed="true">範囲</button><button id="pause">止める</button><button id="speed">1倍</button><button id="skip">結果へ</button></div></footer>
 </div>
 <script nonce="{{nonce}}" src="{{coreUri}}"></script>
+<script nonce="{{nonce}}" src="{{partyUri}}"></script>
 <script nonce="{{nonce}}" src="{{scriptUri}}"></script>
 </body>
 </html>

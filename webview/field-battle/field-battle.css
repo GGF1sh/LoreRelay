@@ -1,0 +1,31 @@
+/*
+ * The practice battlefield (docs/RTS_STORY_DESIGN.md, stage 1). Shown by the
+ * extension's panel and by the standalone page: build_field_battle.js --page.
+ */
+:root{color-scheme:dark;--bg:#123038;--deep:#0b2229;--ink:#f7f1de;--soft:#a9c4c2;--hot:#f0653a;--gold:#f3c64f}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:500 15px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;overflow:hidden;color-scheme:dark}
+#app{height:100%;display:flex;flex-direction:column;max-width:1100px;margin:auto}
+header{padding:8px 12px 6px}h1{font:400 20px/1.1 "Dela Gothic One","Yu Gothic",sans-serif;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#stat{font-size:14px;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}#stat b{color:var(--ink)}
+#scenes{display:flex;gap:6px;overflow-x:auto;padding-top:6px}
+button{font:700 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:#1f4a54;border:0;border-radius:10px;min-height:44px;padding:0 13px;cursor:pointer;white-space:nowrap;flex:none}
+button[aria-pressed=true]{background:var(--ink);color:var(--deep)}button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.go{background:var(--hot)!important;color:#fff!important}
+#field{flex:1;min-height:0;position:relative;background:#5f8d4a;overflow:hidden}
+canvas{position:absolute;inset:0;margin:auto;touch-action:manipulation;display:block}
+#hint{position:absolute;left:10px;right:10px;top:8px;margin:auto;width:fit-content;max-width:calc(100% - 20px);background:#0b2229e6;border-radius:10px;padding:6px 12px;font-size:14px;pointer-events:none;text-align:center}#hint:empty{display:none}
+footer{background:var(--deep);padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.row{display:flex;gap:6px;overflow-x:auto}.row+.row{margin-top:6px}.grow{flex:1}
+
+#end{position:absolute;inset:0;background:#0b2229ee;overflow:auto;padding:18px;display:none}#end.on{display:block}
+#end h2{font:400 32px/1.1 "Dela Gothic One",sans-serif;margin:0 0 4px}#end h3{font-size:15px;margin:14px 0 4px;color:var(--gold)}#end p{margin:0 0 6px}
+#end ul{list-style:none;margin:0;padding:0}#end li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid #ffffff1c}#end li span:last-child{color:var(--soft);text-align:right}
+#end .row{margin-top:16px;flex-wrap:wrap}[hidden]{display:none!important}
+#who button{padding:0 6px}
+@media(hover:hover) and (pointer:fine){button[data-key]::after{content:attr(data-key);margin-left:6px;font-size:13px;opacity:.7}}
+.shout{min-height:56px;font-size:19px;flex:1}
+#charge{position:relative;overflow:hidden}#charge i{position:absolute;inset:0 auto 0 0;width:0;background:#a5552f}#charge span{position:relative}#charge small{position:relative;display:block;font-size:13px;line-height:1.2}#charge.short{background:#7a5a4c!important}#charge:disabled{opacity:1}
+#big{min-height:56px;font-size:17px;position:relative;overflow:hidden;flex:1;background:var(--hot)}#big:disabled{background:#1f4a54;opacity:1}#big i{position:absolute;inset:0 auto 0 0;background:#a5552f}#big span{position:relative}#field.musou canvas{touch-action:none}
+@media(min-width:700px){.row{flex-wrap:wrap}}

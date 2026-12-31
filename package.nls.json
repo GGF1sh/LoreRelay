@@ -2,6 +2,7 @@
   "command.aiConnectionStatus": "LoreRelay: AI Connection Status",
   "command.openGame": "LoreRelay: Open Game UI / ゲームUIを開く",
   "command.openBattleView": "LoreRelay: Open Battle View",
+  "command.openFieldPractice": "LoreRelay: Practice Battlefield (experimental, in Japanese)",
   "command.startCampaignCombatDebug": "LoreRelay: Start Campaign Combat (Debug)",
   "command.abortCampaignCombat": "LoreRelay: Abort Campaign Combat",
   "command.applyPendingCombatOutcomes": "LoreRelay: Apply Pending Combat Outcomes",

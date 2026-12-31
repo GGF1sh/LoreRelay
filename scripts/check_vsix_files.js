@@ -7,6 +7,7 @@ const REQUIRED = [
     'webview/vendor/three.min.js', 'webview/vendor/mermaid.min.js',
     'webview/assets/genesis/background_fantasy.png',
     'webview/battle-view/battle-view.js',
+    'webview/field-battle/index.html', 'webview/field-battle/field-battle.js', 'webview/field-battle/field-battle.css', 'out/webview/field-core.js',
     'locales/en.json', 'locales/ja.json', 'locales/zh-CN.json', 'locales/zh-TW.json',
     'resources/browser-start/settings.schema.json', 'resources/combat-abilities/v1-reference-abilities.json',
     'sample-scenarios/', 'remote-player/', 'comfyui/',

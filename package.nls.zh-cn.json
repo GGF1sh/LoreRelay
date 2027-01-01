@@ -1,6 +1,7 @@
 {
   "command.aiConnectionStatus": "LoreRelay: AI 连接状态",
   "command.openGame": "LoreRelay: 打开游戏 UI / Open Game UI",
+  "command.openFieldPractice": "LoreRelay: 练习战场（试验，日语界面）",
   "command.listImageModels": "LoreRelay: 列出图像模型",
   "command.scanLocalModels": "LoreRelay: 扫描本地模型文件",
   "command.loadScenario": "LoreRelay: 加载场景包",

@@ -44,6 +44,8 @@ export interface MechanicsDeliveryContext {
     falloff?: number;
     /** `0.25` when the attacker is beyond the defender's engagement slots, otherwise 1. */
     engagement?: number;
+    /** What a good position or an exposed flank adds to a blow: 1 (default) to 4. Damage only. */
+    power?: number;
 }
 
 const SCALE: Record<WeaponScale, Record<StructureClass, number>> = {
@@ -266,10 +268,12 @@ export function resolveMechanics(input: MechanicsInput): MechanicsResolution {
     // power budget already prices those kinds by magnitude across every target reached.
     const deliveryFalloff = clamp(input.delivery?.falloff ?? 1, 0, 1);
     const engagementMultiplier = clamp(input.delivery?.engagement ?? 1, 0, 1);
+    const powerMultiplier = clamp(input.delivery?.power ?? 1, 1, 4);
     const isAreaDelivery = input.ability.delivery.shape !== 'single_target' && input.ability.delivery.shape !== 'self';
     const swarmMultiplier = isAreaDelivery && isSwarmTarget(target) ? SWARM_MULTIPLIER : 1;
     if (swarmMultiplier !== 1) receipts.push({ stage: 'delivery', kind: 'swarm_bonus', amount: swarmMultiplier });
     if (engagementMultiplier !== 1) receipts.push({ stage: 'delivery', kind: 'engagement_overflow', amount: engagementMultiplier });
+    if (powerMultiplier !== 1) receipts.push({ stage: 'delivery', kind: 'position_bonus', amount: powerMultiplier });
     if (deliveryFalloff !== 1) receipts.push({ stage: 'delivery', kind: 'falloff_applied', amount: deliveryFalloff });
 
     for (const effect of input.ability.effects) {
@@ -292,7 +296,7 @@ export function resolveMechanics(input: MechanicsInput): MechanicsResolution {
             // Delivery falloff, engagement crowding and the anti-horde bonus all land *before* the
             // minimum-damage floor, so every target an area attack reaches still takes at least 1.
             // (Barrier attenuation stays after the floor, where being reduced to nothing is meaningful.)
-            const spread = deliveryFalloff * engagementMultiplier * swarmMultiplier;
+            const spread = deliveryFalloff * engagementMultiplier * swarmMultiplier * powerMultiplier;
             let damage = Math.max(1, Math.trunc(armored * (1 - resist / 100) * spread));
             if (hasStatus(target, 'sleep')) { damage = Math.trunc(damage * 1.5); target.statuses = (target.statuses || []).filter(status => status.id !== 'sleep'); receipts.push({ stage: 'status', kind: 'sleep_broken' }); }
             damage = Math.trunc(damage * factor);

@@ -82,6 +82,10 @@
         "title": "%command.openBattleView%"
       },
       {
+        "command": "textadventure.openFieldPractice",
+        "title": "%command.openFieldPractice%"
+      },
+      {
         "command": "textadventure.startCampaignCombatDebug",
         "title": "%command.startCampaignCombatDebug%"
       },
@@ -908,7 +912,7 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "build:webview": "node scripts/build-webview.js",
-    "compile": "node -e \"fs.rmSync('out',{recursive:true,force:true})\" && npm run build:webview && node scripts/sync_cartography_theme_styles.js && tsc -p ./",
+    "compile": "node -e \"fs.rmSync('out',{recursive:true,force:true})\" && npm run build:webview && node scripts/sync_cartography_theme_styles.js && tsc -p ./ && node scripts/build_field_battle.js",
     "watch": "tsc -watch -p ./",
     "test": "node scripts/run_all_tests.js",
     "qa:live": "node scripts/run_live_extension_qa.js --scenario lifecycle_v1",

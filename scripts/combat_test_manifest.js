@@ -27,6 +27,56 @@ module.exports.COMBAT_TEST_GROUPS = [
         files: ['gambitCombatCore.test.js', 'combatRtsStepExtractV1.test.js'],
     },
     {
+        id: 'combat:large-battles',
+        description: 'Large mixed battles pinned to their 2.2.0 results, with crowds, distance ties and engagement slots',
+        files: ['combatLargeBattleParity.test.js'],
+    },
+    {
+        id: 'combat:battlefield',
+        description: 'Terrain, routes, body contact and front guards; bad ground is refused, results are repeatable',
+        files: ['combatBattlefieldCore.test.js', 'combatBattlefieldV1.test.js'],
+    },
+    {
+        id: 'combat:posts-and-goals',
+        description: 'Posts and stances, enemy waves, gate/slay/hold goals, and the bridge defence scene end to end',
+        files: ['combatPostsAndGoalsV1.test.js'],
+    },
+    {
+        id: 'combat:weapons',
+        description: 'Mounted weapons: arcs, traverse, minimum range, line of fire, shells in the air, blasts and dodging them',
+        files: ['combatWeaponsV1.test.js', 'combatTowersV1.test.js'],
+    },
+    {
+        id: 'combat:musou',
+        description: 'Sweeps shown before they land, steering one hero by hand, knockback, and the one-against-a-hundred scene',
+        files: ['combatMusouV1.test.js'],
+    },
+    {
+        id: 'combat:squad',
+        description: 'Squads that follow, gather and charge, morale when officers fall, and the captain-in-a-great-battle scene',
+        files: ['combatSquadV1.test.js'],
+    },
+    {
+        id: 'combat:tactics',
+        description: 'Tactics read from the top (whom, then what), skills with casts, stuns, taunts, wards and raising, and the party scene',
+        files: ['combatTacticsV1.test.js'],
+    },
+    {
+        id: 'combat:parts',
+        description: 'Big bodies in parts: which part is struck, what stops when it breaks, slow turning, vehicle modules, and the tank scene',
+        files: ['combatPartsV1.test.js'],
+    },
+    {
+        id: 'combat:recovery',
+        description: 'Optional recovery in the field: from blows, rest and spoils',
+        files: ['combatRecoveryV1.test.js'],
+    },
+    {
+        id: 'combat:formation',
+        description: 'Squad formations, front-rank relief, and archers keeping up with their leader',
+        files: ['combatFormationV1.test.js'],
+    },
+    {
         id: 'combat:rts-order-slot',
         description: 'RTS order slot, command application phase, stop/resume_gambit, and the command-receipt skeleton',
         files: ['combatRtsOrderSlotStopResumeV1.test.js', 'combatRtsTickRateAndZeroTickV1.test.js'],

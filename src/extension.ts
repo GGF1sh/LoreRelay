@@ -44,6 +44,7 @@ import { AbilityDefinition, AbilityFixtureDocument, StatusDefinition } from './c
 import { CustomAbilityLibrary, duplicateBuiltinAbility, emptyCustomAbilityLibrary, exportCustomAbilityLibrary, importCustomAbilityLibrary, removeCustomAbility, saveCustomAbility, validateWorkshopAbility, workshopShot } from './combatAbilityWorkshopCore';
 import { loadCustomAbilityLibrary, writeCustomAbilityLibrary } from './combatAbilityWorkshopStore';
 import { CombatLabDocument, CombatLabPlayback, CombatLabRun, compareCombatLabRuns, createCombatLabPlayback, emptyCombatLabDocument, exportCombatLabDocument, importCombatLabDocument, initialCombatLabScenarios, isValidScenario, refreshBuiltInCombatLabScenarios, runCombatLab, swapCombatLabSides } from './combatLabCore';
+import { openFieldPractice } from './fieldPracticeHost';
 import { loadCombatLabDocument, writeCombatLabDocument } from './combatLabStore';
 import { CombatCommandPlaytestHost } from './combatCommandPlaytestHost';
 import { CampaignCombatSessionCoordinator } from './campaignCombatSessionCoordinator';
@@ -916,6 +917,7 @@ export function activate(context: vscode.ExtensionContext) {
         );
     });
 
+    const openFieldPracticeCmd = vscode.commands.registerCommand('textadventure.openFieldPractice', () => openFieldPractice(context.extensionPath));
     const openBattleViewCmd = vscode.commands.registerCommand('textadventure.openBattleView', async () => {
         if (await requireModCanonicalMutationAllowed()) openBattleView(context);
     });
@@ -1008,6 +1010,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         openGameCmd,
         openBattleViewCmd,
+        openFieldPracticeCmd,
         startCampaignCombatDebugCmd,
         abortCampaignCombatCmd,
         applyPendingCombatOutcomesCmd,

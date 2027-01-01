@@ -22,8 +22,12 @@
  */
 
 import { quantizeScalar } from './combatDirectInputCore';
+import { Formation, FORMATIONS } from './combatFormationCore';
 
 export const COMMAND_INPUT_SCHEMA_VERSION = 'combat-command-input-v1';
+/** v1 plus the post verbs. A v1 log means exactly what it always did; v1 readers refuse a v2 log whole. */
+export const COMMAND_INPUT_SCHEMA_VERSION_V2 = 'combat-command-input-v2';
+export type CommandInputSchemaVersion = typeof COMMAND_INPUT_SCHEMA_VERSION | typeof COMMAND_INPUT_SCHEMA_VERSION_V2;
 
 /**
  * Basis for the event-count cap. Matches `COMBAT_TIMEOUT_TICKS` in
@@ -46,13 +50,29 @@ export const RTS_COMMANDS = [
     'resume_gambit',
 ] as const;
 
-export type RtsCommand = typeof RTS_COMMANDS[number];
+/**
+ * Verbs only a v2 log may carry (docs/RTS_BATTLE_DESIGN.md §2). Unlike the five
+ * above they leave gambits working: `take_post` says where to stand, `set_stance`
+ * how far to stray from there, and `fire_at` where to lob the next shell. `steer` is
+ * for one person moved by hand: it goes there, strikes on the way, and then waits
+ * for the next word instead of going back to its gambits (`resume_gambit` does that).
+ * `rally` makes the units follow `targetId` about, and `charge` sends followers at a
+ * point, from which they return by themselves (combatSquadCore). `form_up` tells
+ * leaders which shape their squads keep (combatFormationCore).
+ */
+export const RTS_POST_COMMANDS = ['take_post', 'set_stance', 'fire_at', 'steer', 'rally', 'charge', 'form_up'] as const;
+
+export type RtsCommand = typeof RTS_COMMANDS[number] | typeof RTS_POST_COMMANDS[number];
+
+export const RTS_STANCES = ['hold', 'chase'] as const;
+export type RtsStance = typeof RTS_STANCES[number];
 
 /** Commands that require a destination point. */
-const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move']);
+const POINT_COMMANDS: ReadonlySet<string> = new Set(['move_to', 'attack_move', 'take_post', 'fire_at', 'steer', 'charge']);
 /** Commands that require a target unit. */
-const TARGET_COMMANDS: ReadonlySet<string> = new Set(['attack_target']);
+const TARGET_COMMANDS: ReadonlySet<string> = new Set(['attack_target', 'rally']);
 const COMMAND_SET: ReadonlySet<string> = new Set(RTS_COMMANDS);
+const COMMAND_SET_V2: ReadonlySet<string> = new Set([...RTS_COMMANDS, ...RTS_POST_COMMANDS]);
 
 /**
  * Hard cap on events in one command log.
@@ -124,14 +144,18 @@ export interface CommandInputEvent {
     /** Non-empty. Original order preserved. */
     unitIds: string[];
     command: RtsCommand;
-    /** Present only for `move_to` / `attack_move`. */
+    /** Present only for `move_to` / `attack_move` / `take_post` / `fire_at` / `steer` / `charge`. */
     point?: CommandPoint;
-    /** Present only for `attack_target`. */
+    /** Present only for `attack_target` (an enemy) and `rally` (the friend to follow). */
     targetId?: string;
+    /** Present only for `set_stance`. */
+    stance?: RtsStance;
+    /** Present only for `form_up`. */
+    formation?: Formation;
 }
 
 export interface CommandInputLog {
-    schemaVersion: typeof COMMAND_INPUT_SCHEMA_VERSION;
+    schemaVersion: CommandInputSchemaVersion;
     /** Positive integer. Must agree with the battle's tick rate. */
     tickRate: number;
     /** Sorted by (tick, seq). */
@@ -151,6 +175,8 @@ export type CommandInputNormalizeErrorCode =
     | 'INVALID_TEAM'
     | 'INVALID_POINT'
     | 'INVALID_TARGET_ID'
+    | 'INVALID_STANCE'
+    | 'INVALID_FORMATION'
     | 'NON_FINITE';
 
 export type CommandInputNormalizeResult =
@@ -334,9 +360,10 @@ export function normalizeCommandInputLog(
         return fail('INVALID_SCHEMA_VERSION', 'schemaVersion unreadable');
     }
     const schemaVersion = schemaVersionRead.value;
-    if (schemaVersion !== COMMAND_INPUT_SCHEMA_VERSION) {
+    if (schemaVersion !== COMMAND_INPUT_SCHEMA_VERSION && schemaVersion !== COMMAND_INPUT_SCHEMA_VERSION_V2) {
         return fail('INVALID_SCHEMA_VERSION', describeUntrusted(schemaVersion));
     }
+    const allowedCommands = schemaVersion === COMMAND_INPUT_SCHEMA_VERSION_V2 ? COMMAND_SET_V2 : COMMAND_SET;
 
     const tickRateRead = safeGet(raw, 'tickRate');
     if (!tickRateRead.ok) {
@@ -471,7 +498,7 @@ export function normalizeCommandInputLog(
             return fail('INVALID_COMMAND', `events[${index}].command unreadable`);
         }
         const command = commandRead.value;
-        if (typeof command !== 'string' || !COMMAND_SET.has(command)) {
+        if (typeof command !== 'string' || !allowedCommands.has(command)) {
             return fail('INVALID_COMMAND', `events[${index}].command=${describeUntrusted(command)}`);
         }
 
@@ -536,6 +563,23 @@ export function normalizeCommandInputLog(
             normalized.targetId = targetId;
         }
 
+        if (command === 'set_stance') {
+            const stanceRead = safeGet(source, 'stance');
+            const stance = stanceRead.ok ? stanceRead.value : undefined;
+            if (stance !== 'hold' && stance !== 'chase') {
+                return fail('INVALID_STANCE', `events[${index}].stance=${describeUntrusted(stance)}`);
+            }
+            normalized.stance = stance;
+        }
+        if (command === 'form_up') {
+            const shapeRead = safeGet(source, 'formation');
+            const shape = shapeRead.ok ? shapeRead.value : undefined;
+            if (!FORMATIONS.some(known => known === shape)) {
+                return fail('INVALID_FORMATION', `events[${index}].formation=${describeUntrusted(shape)}`);
+            }
+            normalized.formation = shape as Formation;
+        }
+
         // Anything else the caller attached (a point on `stop`, a stray field) is
         // dropped here rather than carried, keeping the canonical form unique.
         events.push(normalized);
@@ -543,5 +587,5 @@ export function normalizeCommandInputLog(
 
     events.sort((a, b) => (a.tick !== b.tick ? a.tick - b.tick : a.seq - b.seq));
 
-    return { ok: true, log: { schemaVersion: COMMAND_INPUT_SCHEMA_VERSION, tickRate, events } };
+    return { ok: true, log: { schemaVersion, tickRate, events } };
 }

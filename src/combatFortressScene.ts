@@ -20,7 +20,7 @@ const ROWS = 60;
 const RUINS = [[5, 10, 22, 26], [22, 29, 17, 20], [14, 18, 32, 35], [28, 32, 33, 37]] as const;
 
 /** What a bow gains by standing on a tower. */
-const TOWER = { reach: 1.4, power: 1.5 };
+const TOWER = { reach: 1.4, power: 1.5, hp: 160 };
 
 export const FORTRESS_FIELD: BattlefieldV1 = {
     version: 1,
@@ -59,10 +59,18 @@ const catapult = (name: string, x: number, y: number) => ({
     attack_range: 200, attack: 6, gambits: raid(0), weapons: [FORTRESS_WEAPONS.catapult],
 });
 
-const WAVES: ReadonlyArray<{ atSecond: number; units: ReadonlyArray<readonly [KindId | 'catapult', number]> }> = [
+/** Goes past everybody for a tower with a bow on it, and for the gate when there is none. */
+const sapper = (name: string, x: number, y: number) => ({
+    ...member(name, 'spear', x, y), max_hp: 120, hp: 120, move_speed: 42, attack: 20, attack_range: 7,
+    gambits: [{ cond: 'tower_held', action: 'assault_tower' }, ...raid(45)],
+});
+
+const WAVES: ReadonlyArray<{ atSecond: number; units: ReadonlyArray<readonly [KindId | 'catapult' | 'sapper', number]> }> = [
     { atSecond: 0, units: [['grunt', 20]] },
     { atSecond: 20, units: [['grunt', 24], ['archer', 8], ['catapult', 2]] },
-    { atSecond: 48, units: [['grunt', 32], ['spear', 14], ['archer', 9], ['catapult', 3]] },
+    { atSecond: 34, units: [['sapper', 2]] },
+    { atSecond: 48, units: [['grunt', 30], ['spear', 13], ['archer', 9], ['catapult', 3]] },
+    { atSecond: 60, units: [['sapper', 3]] },
 ];
 
 export const FORTRESS_ALLIES = ['hero', 'shield_1', 'shield_2', 'bow_1', 'bow_2', 'healer', 'ballista_1', 'ballista_2', 'mortar'] as const;
@@ -82,9 +90,10 @@ export function fortressDefenceSpec(seed = 1, command?: CommandInputLog, options
         const kinds = wave.units.flatMap(([kind, count]) => Array.from({ length: count }, () => kind));
         const units = kinds.map((kind, index) => {
             const name = `w${waveIndex + 1}_${kind}_${index + 1}`;
-            const x = Math.round(40 + next() * 280);
-            const y = 15 + (index % 6) * 14 + Math.round(next() * 8);
-            return kind === 'catapult' ? catapult(name, x, y) : member(name, kind, x, y);
+            // Sappers slip in along both edges, away from the crowd.
+            const x = kind === 'sapper' ? (index % 2 ? 340 : 20) : Math.round(40 + next() * 280);
+            const y = kind === 'sapper' ? 150 - index * 10 : 15 + (index % 6) * 14 + Math.round(next() * 8);
+            return kind === 'catapult' ? catapult(name, x, y) : kind === 'sapper' ? sapper(name, x, y) : member(name, kind, x, y);
         });
         if (wave.atSecond > 0) spawns.push({ atTick: wave.atSecond * BRIDGE_TICK_RATE, units: units.map(unit => unit.name) });
         return units;

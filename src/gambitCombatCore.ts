@@ -85,6 +85,8 @@ export interface CombatUnitState {
     /** An officer: how far morale swings when it falls, 0 to 1. Only read when the battle has a `field`. */
     officer?: number;
     /** The way it chose out of the warning it is dodging, kept until that one is over. */
+    /** The tower a breaker has set out for. */
+    _razing?: string;
     _evade?: { unit: string; startTick: number; x: number; y: number };
     /** Gets strength back in the field, and lets its squad rest and share spoils. Only read when the battle has a `field`. */
     recovery?: Recovery;
@@ -398,9 +400,10 @@ function getGambits(role: string): any[] {
 
 const f = Math.fround;
 /** Who stands on which tower, by unit name. */
-export function towerHolders(towers: readonly FieldTower[], roster: readonly CombatUnitState[]): Map<string, FieldTower> {
+export function towerHolders(towers: readonly FieldTower[], roster: readonly CombatUnitState[], hpLeft: Record<string, number> = {}): Map<string, FieldTower> {
     const held = new Map<string, FieldTower>();
     for (const tower of towers) {
+        if ((hpLeft[tower.id] ?? 1) <= 0) continue;
         const holder = roster.find(unit => !unit._dead && unit.hp > 0 && !held.has(unit.name) && !unit.weapons?.length && !(unit.heal_power > 0)
             && unit.attack_range > SQUAD_TUNING.archerReach && dist(unit, { pos_x: tower.x, pos_y: tower.y }) <= tower.r);
         if (holder) held.set(holder.name, tower);
@@ -790,8 +793,9 @@ export function createCombatState(spec: BattleSpec): CombatState {
         for (const name of Object.keys(units)) mechanicsStates[name] = enteringMechanics(units[name]);
     }
 
+    const breakables = [...(field?.objects ?? []), ...(field?.towers ?? [])].flatMap(({ id, hp }) => hp === undefined ? [] : [[id, hp] as const]);
     return { tick: 0, outcome: "", units, mechanicsStates, lastEvals: {}, focusTarget: {}, orders: {}, commandCursor: 0,
-        ...(field?.objects.length ? { objects: Object.fromEntries(field.objects.map(object => [object.id, object.hp])) } : {}),
+        ...(breakables.length ? { objects: Object.fromEntries(breakables) } : {}),
     };
 }
 
@@ -1203,7 +1207,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
     const startOfTick = field ? roster.map(unit => ({ x: unit.pos_x, y: unit.pos_y })) : [];
 
     /** The tower a shooter stands on. One shooter each: the first in roster order keeps it. */
-    const towerOf = towerHolders(field?.towers ?? [], roster);
+    const towerOf = towerHolders(field?.towers ?? [], roster, state.objects);
     const towerPower = (unit: CombatUnitState): number => towerOf.get(unit.name)?.power ?? 1;
 
     /**
@@ -1728,6 +1732,17 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             return nearest;
         };
 
+        /** The nearest breakable tower one of the other side stands on. Once picked it stays the goal, even if they climb down. */
+        const findTowerToBreak = (): FieldObject | null => {
+            const holder = (tower: FieldTower) => [...towerOf].find(([, other]) => other === tower)?.[0];
+            const held = (field?.towers ?? []).filter(tower => (next.objects?.[tower.id] ?? 0) > 0).filter(tower => {
+                const by = holder(tower);
+                return by === undefined ? u._razing === tower.id : units[by].team !== u.team;
+            })
+                .sort((a, b) => dist(u, { pos_x: a.x, pos_y: a.y }) - dist(u, { pos_x: b.x, pos_y: b.y }))[0];
+            return held ? { id: held.id, kind: 'gate', x: held.x, y: held.y, hw: held.r, hh: held.r, hp: held.hp ?? 0 } : null;
+        };
+
         /** Holding a post means not backing off from it; chasing may, while there is room. */
         const postAllows = (rule: any): boolean => {
             if (!post) return true;
@@ -1785,6 +1800,7 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                     return goal !== null && dist(u, goal) < param && toCarrier({ x: goal.face_x ?? 0, y: goal.face_y ?? 1 }, { x: u.pos_x - goal.pos_x, y: u.pos_y - goal.pos_y }).x > 0.15;
                 }
                 case "quarry_standing": return quarry() !== null;
+                case "tower_held": return findTowerToBreak() !== null;
                 case "objective_standing": return findObjectToBreak() !== null;
                 default: return false;
             }
@@ -2484,9 +2500,10 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 u.pos_y = f(u.pos_y + away.y * u.move_speed * move_delta);
                 u._evade = { unit: blast.unit, startTick: blast.startTick, x: away.x, y: away.y };
                 leavingDanger = true;
-            } else if (action === "assault_objective") {
-                const object = findObjectToBreak();
+            } else if (action === "assault_objective" || action === "assault_tower") {
+                const object = action === "assault_tower" ? findTowerToBreak() : findObjectToBreak();
                 if (!object) { setAction("待機"); return; }
+                if (action === "assault_tower") u._razing = object.id;
                 const at = nearestPointOn(object, { x: u.pos_x, y: u.pos_y });
                 // Ground is tracked per cell, so a walker may be stopped up to one cell short.
                 const reach = u.radius + (field?.cell ?? 0) + Math.max(u.attack_range, BATTLEFIELD_TUNING.contactReach);

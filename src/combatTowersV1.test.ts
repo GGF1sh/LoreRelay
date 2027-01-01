@@ -61,3 +61,32 @@ test('the fort: bows sent up do more from the same spots than without the towers
     assert.ok(harm(up) > harm(run(false)) * 1.2);
     assert.deepEqual(stableCombatOutputBytes(run(true)), stableCombatOutputBytes(up));
 });
+
+const BREAKER = [{ cond: 'tower_held', action: 'assault_tower' }];
+const breakers = (bow: Record<string, unknown>, hp: number | undefined): BattleSpec => {
+    const spec = battle([unit('bow', 100, 300, bow)], 180, [{ ...TOWER, ...(hp ? { hp } : {}) }] as never);
+    Object.assign(spec.initialState.units.enemies[0], { move_speed: 60, attack: 25, gambits: BREAKER });
+    spec.field!.timeLimitTicks = 400;
+    return spec;
+};
+
+test('a breaker goes for a tower with a shooter on it, and once it falls nobody gains from it', () => {
+    const idle = { gambits: [{ cond: 'never', action: 'none' }] };
+    const result = resolveCombat(breakers(idle, 100));
+    const hits = result.objectHits!.filter(hit => hit.object === 't');
+    assert.deepEqual(hits.map(hit => hit.hp), [75, 50, 25, 0]);
+    const roster = [unit('bow', 100, 300)] as never[];
+    assert.equal(towerHolders([{ ...TOWER, hp: 100 }], roster, { t: 0 }).size, 0);
+    assert.equal(towerHolders([{ ...TOWER, hp: 100 }], roster, { t: 1 }).size, 1);
+});
+
+test('it leaves empty towers and unbreakable ones alone', () => {
+    const idle = { gambits: [{ cond: 'never', action: 'none' }] };
+    assert.equal((resolveCombat(breakers({ ...idle, attack_range: 6 }, 100)).objectHits ?? []).length, 0);
+    assert.equal((resolveCombat(breakers(idle, undefined)).objectHits ?? []).length, 0);
+});
+
+test('a tower may not share its id with an object', () => {
+    const gate = { id: 't', kind: 'gate', x: 20, y: 10, hw: 5, hh: 5, hp: 10 };
+    assert.throws(() => compileBattlefield({ version: 1, cell: 10, cells: ['....', '....'], objects: [gate], towers: [{ ...TOWER, x: 5, y: 5 }] }), /INVALID_FIELD_TOWER/);
+});

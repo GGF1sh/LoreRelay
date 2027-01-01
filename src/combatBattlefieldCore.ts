@@ -81,6 +81,8 @@ export interface FieldTower {
     /** What the shooter's range and damage are multiplied by, 1 to 3. */
     reach: number;
     power: number;
+    /** With hp it can be broken, and then helps nobody. Absent: unbreakable. */
+    hp?: number;
 }
 
 export interface FieldSpawn { atTick: number; units: string[]; }
@@ -163,17 +165,18 @@ function compileObjects(raw: unknown, width: number, height: number): FieldObjec
     });
 }
 
-function compileTowers(raw: unknown, width: number, height: number): FieldTower[] {
+function compileTowers(raw: unknown, objects: readonly FieldObject[], width: number, height: number): FieldTower[] {
     if (raw === undefined) return [];
     if (!Array.isArray(raw) || raw.length > MAX_FIELD_OBJECTS) throw new BattlefieldError('INVALID_FIELD_TOWERS', 'list');
-    const seen = new Set<string>();
+    const seen = new Set<string>(objects.map(object => object.id));
     return raw.map((entry: unknown, index) => {
-        const { id, x, y, r, reach, power } = (isObject(entry) ? entry : {}) as unknown as FieldTower;
+        const { id, x, y, r, reach, power, hp } = (isObject(entry) ? entry : {}) as unknown as FieldTower;
         const good = isId(id) && !seen.has(id) && [x, y, r].every(Number.isFinite) && r > 0
-            && x >= 0 && y >= 0 && x <= width && y <= height && [reach, power].every(value => value >= 1 && value <= 3);
+            && x >= 0 && y >= 0 && x <= width && y <= height && [reach, power].every(value => value >= 1 && value <= 3)
+            && (hp === undefined || (Number.isFinite(hp) && hp > 0));
         if (!good) throw new BattlefieldError('INVALID_FIELD_TOWER', `towers[${index}]`);
         seen.add(id);
-        return { id, x, y, r, reach, power };
+        return { id, x, y, r, reach, power, ...(hp !== undefined ? { hp } : {}) };
     });
 }
 
@@ -233,7 +236,7 @@ export function compileBattlefield(raw: unknown): CompiledBattlefield {
     return {
         cols, rows, cell, width, height, blocked, objects,
         ...(opaque.includes(1) ? { opaque } : {}),
-        towers: compileTowers(towers, width, height),
+        towers: compileTowers(towers, objects, width, height),
         spawns: compileSpawns(spawns),
         objective: compileObjective(objective, objects),
         ...(timeLimitTicks !== undefined ? { timeLimitTicks } : {}),

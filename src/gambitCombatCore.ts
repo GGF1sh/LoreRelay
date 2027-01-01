@@ -1743,6 +1743,16 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
             return held ? { id: held.id, kind: 'gate', x: held.x, y: held.y, hw: held.r, hh: held.r, hp: held.hp ?? 0 } : null;
         };
 
+        /** An empty tower within `sight` that nobody of this unit's kind and side is nearer to. */
+        const findTowerToClimb = (sight: number): FieldTower | null => {
+            if (towerOf.has(u.name) || u.attack_range <= SQUAD_TUNING.archerReach) return null;
+            const taken = new Set(towerOf.values());
+            const gap = (unit: CombatUnitState, tower: FieldTower) => dist(unit, { pos_x: tower.x, pos_y: tower.y });
+            const rivals = aliveAllies.filter(ally => ally !== u && ally.attack_range > SQUAD_TUNING.archerReach && !ally.weapons?.length && !(ally.heal_power > 0) && !towerOf.has(ally.name));
+            return (field?.towers ?? []).filter(tower => !taken.has(tower) && (next.objects?.[tower.id] ?? 1) > 0 && gap(u, tower) <= sight
+                && !rivals.some(ally => gap(ally, tower) < gap(u, tower))).sort((a, b) => gap(u, a) - gap(u, b))[0] ?? null;
+        };
+
         /** Holding a post means not backing off from it; chasing may, while there is room. */
         const postAllows = (rule: any): boolean => {
             if (!post) return true;
@@ -1801,6 +1811,8 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 }
                 case "quarry_standing": return quarry() !== null;
                 case "tower_held": return findTowerToBreak() !== null;
+                case "tower_free": return findTowerToClimb(rule.param ?? Infinity) !== null;
+                case "on_tower": return towerOf.has(u.name);
                 case "objective_standing": return findObjectToBreak() !== null;
                 default: return false;
             }
@@ -2500,6 +2512,11 @@ export function stepCombat(state: CombatState, ctx: CombatStepContext): { state:
                 u.pos_y = f(u.pos_y + away.y * u.move_speed * move_delta);
                 u._evade = { unit: blast.unit, startTick: blast.startTick, x: away.x, y: away.y };
                 leavingDanger = true;
+            } else if (action === "climb_tower") {
+                const tower = findTowerToClimb(Infinity);
+                if (!tower) { setAction("待機"); return; }
+                setAction("登る", tower.id);
+                moveTowardPoint(tower.x, tower.y);
             } else if (action === "assault_objective" || action === "assault_tower") {
                 const object = action === "assault_tower" ? findTowerToBreak() : findObjectToBreak();
                 if (!object) { setAction("待機"); return; }

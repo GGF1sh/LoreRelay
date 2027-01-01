@@ -59,6 +59,12 @@ const catapult = (name: string, x: number, y: number) => ({
     attack_range: 200, attack: 6, gambits: raid(0), weapons: [FORTRESS_WEAPONS.catapult],
 });
 
+/** An archer who takes an empty tower nearby and then shoots from it instead of marching on. */
+const climber = (name: string, x: number, y: number) => ({
+    ...member(name, 'archer', x, y),
+    gambits: [{ cond: 'tower_free', param: 170, action: 'climb_tower' }, raid(0)[0], { cond: 'on_tower', action: 'none' }, ...raid(0).slice(1)],
+});
+
 /** Goes past everybody for a tower with a bow on it, and for the gate when there is none. */
 const sapper = (name: string, x: number, y: number) => ({
     ...member(name, 'spear', x, y), max_hp: 120, hp: 120, move_speed: 42, attack: 20, attack_range: 7,
@@ -93,7 +99,7 @@ export function fortressDefenceSpec(seed = 1, command?: CommandInputLog, options
             // Sappers slip in along both edges, away from the crowd.
             const x = kind === 'sapper' ? (index % 2 ? 340 : 20) : Math.round(40 + next() * 280);
             const y = kind === 'sapper' ? 150 - index * 10 : 15 + (index % 6) * 14 + Math.round(next() * 8);
-            return kind === 'catapult' ? catapult(name, x, y) : kind === 'sapper' ? sapper(name, x, y) : member(name, kind, x, y);
+            return kind === 'catapult' ? catapult(name, x, y) : kind === 'sapper' ? sapper(name, x, y) : kind === 'archer' ? climber(name, x, y) : member(name, kind, x, y);
         });
         if (wave.atSecond > 0) spawns.push({ atTick: wave.atSecond * BRIDGE_TICK_RATE, units: units.map(unit => unit.name) });
         return units;

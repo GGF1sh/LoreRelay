@@ -90,3 +90,20 @@ test('a tower may not share its id with an object', () => {
     const gate = { id: 't', kind: 'gate', x: 20, y: 10, hw: 5, hh: 5, hp: 10 };
     assert.throws(() => compileBattlefield({ version: 1, cell: 10, cells: ['....', '....'], objects: [gate], towers: [{ ...TOWER, x: 5, y: 5 }] }), /INVALID_FIELD_TOWER/);
 });
+
+test('an archer climbs an empty tower in sight, only the nearest one, and never one that is held or broken', () => {
+    const climb = [{ cond: 'tower_free', param: 120, action: 'climb_tower' }, { cond: 'on_tower', action: 'none' }, { cond: 'nearest_enemy_exists', action: 'move_to_nearest_enemy' }];
+    const end = (ally: Record<string, unknown>, tower: Record<string, unknown> = {}, second = 0) => {
+        const spec = battle([unit('bow', 390, 390, { gambits: [{ cond: 'never', action: 'none' }], ...ally })], 220, [{ ...TOWER, ...tower }]);
+        Object.assign(spec.initialState.units.enemies[0], { move_speed: 60, attack_range: 90, gambits: climb });
+        if (second) {
+            spec.initialState.units.enemies.push({ ...unit('foe2', 100, second, { move_speed: 60, attack_range: 90, gambits: climb }) } as never);
+            spec.participantOrder.push('foe2');
+        }
+        const units = resolveCombat(spec).finalState.units as unknown as Array<{ name: string; pos_x: number; pos_y: number }>;
+        return units.filter(u => Math.hypot(u.pos_x - TOWER.x, u.pos_y - TOWER.y) <= TOWER.r).map(u => u.name);
+    };
+    assert.deepEqual(end({}), ['foe']);
+    assert.deepEqual(end({}, {}, 200), ['foe'], 'the farther one leaves it alone');
+    assert.deepEqual(end({ pos_x: 100, pos_y: 300, hp: 5000, max_hp: 5000 }), ['bow']);
+});

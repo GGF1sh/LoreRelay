@@ -17,7 +17,7 @@ const SCENES={party:{name:'5人の作戦',spec:s=>PartyUI.spec(s),party:true,hin
  tank:{name:'戦車狩り',spec:s=>Core.tankSpec(s,undefined,undefined,opts()),mends:true,musou:true,lead:true,hint:'正面の装甲は硬い。横へ回って足回りを壊し、弓で砲塔を黙らせます。戦車を倒せば勝ち'},
  captain:{name:'小隊長の合戦',spec:s=>Core.captainSpec(s,undefined,opts()),mends:true,musou:true,lead:true,hint:'動きたい向きへずらして走ります。隊をまとめ、味方の列と一緒に押し、旗の敵大将を討てば勝ち'},
  musou:{name:'百人斬り',spec:Core.musouSpec,musou:true,hint:'画面のどこかを押したまま、動きたい向きへずらすと走ります。赤い扇は満ちる前に外へ'},
- fort:{name:'砦の防衛',spec:s=>Core.fortressDefenceSpec(s,undefined,{towers}),towers:true,hint:'櫓を押すと弓が登って強くなりますが、橙色の壊し屋に狙われます。地面を押すと、選んだ仲間の持ち場になります'},
+ fort:{name:'砦の防衛',spec:s=>Core.fortressDefenceSpec(s,undefined,{towers}),towers:true,hint:'櫓を押すと弓が登って強くなりますが、橙色の壊し屋に狙われます。空けておくと、敵の弓に奪われます。地面を押すと、選んだ仲間の持ち場になります'},
  bridge:{name:'橋の防衛',spec:Core.bridgeDefenceSpec,hint:'前衛を選んで橋の上を押すと、橋をふさげます'}};
 const NAMES={hero:'アキ',shield:'盾',bow:'弓',healer:'癒し',ballista:'大弩',mortar:'迫撃砲',grunt:'小鬼',sapper:'壊し屋',spear:'槍兵',archer:'射手',catapult:'投石機',captain:'足軽頭',pikeman:'槍持ち',bomber:'焙烙使い',ogre:'大鬼',general:'敵大将',tank:'戦車',officer:'侍大将',guard:'旗本',foot:'足軽',hand:'部下'};
 const kindOf=n=>n.replace(/^(w|ally|foe|picket|guard|squad)\d*_/,'').replace(/_\d+$/,'');
@@ -116,7 +116,7 @@ cv.addEventListener('click',e=>{if(outcome||musou())return;const r=cv.getBoundin
  if(lob){order('fire_at',c.map(u=>u.name),{point});fx.push({k:'ping',x,y,c:'#f3c64f',t:0,d:.6});return}
  const foe=near(units().filter(u=>u.team===1&&alive(u)),9);if(foe){spy=foe.name;order('attack_target',walkers().map(u=>u.name),{targetId:foe.name});fx.push({k:'ping',x:foe.pos_x,y:foe.pos_y,c:'#f0653a',t:0,d:.5});return}
  const tower=spec.field.towers?.find(t=>(st.objects?.[t.id]??1)>0&&Math.hypot(t.x-x,t.y-10-y)<22);if(tower&&!holders().has(near(mine(),5)?.name)){const free=mine().filter(u=>kindOf(u.name)==='bow'),pick=(c.some(u=>free.includes(u))?free.filter(u=>c.includes(u)):free).sort((a,b)=>holders().has(a.name)-holders().has(b.name)||Math.hypot(a.pos_x-tower.x,a.pos_y-tower.y)-Math.hypot(b.pos_x-tower.x,b.pos_y-tower.y))[0];
-  if([...holders().values()].includes(tower))say('この櫓にはもう弓がいます',2500);else if(pick){order('take_post',[pick.name],{point:{x:tower.x,y:tower.y}});fx.push({k:'ping',x:tower.x,y:tower.y,c:'#7fd0ff',t:0,d:.6});say(`弓が櫓へ向かいます。射程${tower.reach}倍、威力${tower.power}倍`,3500);ui()}else say('登れる弓がいません',2500);return}
+  const by=units().find(u=>holders().get(u.name)===tower);if(by?.team){spy=by.name;order('attack_target',walkers().map(u=>u.name),{targetId:by.name});fx.push({k:'ping',x:tower.x,y:tower.y,c:'#f0653a',t:0,d:.5});say('櫓を奪った敵を狙います',2500)}else if(by)say('この櫓にはもう弓がいます',2500);else if(pick){order('take_post',[pick.name],{point:{x:tower.x,y:tower.y}});fx.push({k:'ping',x:tower.x,y:tower.y,c:'#7fd0ff',t:0,d:.6});say(`弓が櫓へ向かいます。射程${tower.reach}倍、威力${tower.power}倍`,3500);ui()}else say('登れる弓がいません',2500);return}
  const pal=near(mine(),5);if(pal){if(party()){sel=sel===pal.name?'all':pal.name;ui();return}one=one===pal.name?'':pal.name;say(one?`${NAMES[kindOf(pal.name)]}に命令します`:'',2500);ui();return}
  const w=walkers();if(party()){for(const[u,px,py]of formation(w,point.x,point.y))order('move_to',[u.name],{point:{x:Math.round(Math.max(12,Math.min(W-12,px))*10)/10,y:Math.round(Math.max(12,Math.min(H-12,py))*10)/10}});fx.push({k:'ping',x,y,c:'#f7f1de',t:0,d:.5});say('そこへ行ってから、作戦に戻ります',2500);return}if(!w.length){say('これは動かせません',2000);return}
  for(const[u,px,py]of formation(w,point.x,point.y))order('take_post',[u.name],{point:{x:Math.round(px*10)/10,y:Math.round(py*10)/10}});
@@ -133,6 +133,7 @@ function step(){if(!fast)steer();outcome=Core.combatTerminalOutcome(st,ctx);if(o
  if(lead())for(const x of ev.deaths){const u=st.units[x.unit];if(u?.officer&&u!==quarry())say(u.team?'敵の侍大将を討った！ 味方が勢いづく':'味方の侍大将が倒れた… 味方が浮き足立つ',4500)}
  if(lead()&&!fast){const k=hero()._formation?.shape;if(k&&k!==shown0){if(shown0&&!byHand)say(`作戦が${SHAPES[k]}に替えました`,2500);shown0=k;flash=st.tick+45;ui()}}
  if(musou()&&(hero()._siege||0)>.35)halt('足元の黄色い輪は包囲ゲージ。満ちる前に離れるか、斬る','siege');
+ if(spec.field.towers?.length)for(const n of holders().keys())if(st.units[n].team)halt('敵の弓に櫓を奪われました。櫓を押すと、選んだ仲間が狙います','seized');
  for(const h of ev.objectHits||[]){const T=spec.field.towers?.find(t=>t.id===h.object);if(T){fx.push({k:'puff',x:T.x,y:T.y,t:0,d:.4});if(h.hp<=0)say('櫓が壊されました。弓の射程と威力が元に戻ります',4500);else halt('橙色の壊し屋が櫓を壊しています。盾や刀で止めましょう','sapper')}const u=st.units[h.unit];if(u)look(u).swing=st.tick;if(!calm)shake=Math.max(shake,2)}
  for(const h of ev.heals){const t=st.units[h.unit];if(t)fx.push({k:'heal',x:t.pos_x,y:t.pos_y,t:0,d:.6})}
  for(const q of ev.shots||[]){const u=st.units[q.unit];if(q.impactTick<=q.tick&&!u?.weapons.find(w=>w.id===q.weapon)?.sweepDegrees)fx.push({k:'arrow',x:q.fromX,y:q.fromY-6,x2:q.x,y2:q.y-6,team:u?.team,big:1,t:0,d:.14});if(u)look(u).swing=st.tick}
